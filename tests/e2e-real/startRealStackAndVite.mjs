@@ -34,7 +34,7 @@ const SERVICE_NAMES = [
 ];
 const MANIFEST_PATH = resolve(
   process.cwd(),
-  "tests/e2e-real/.runtime-stack.json",
+  `tests/e2e-real/.runtime-stack-${Number(process.env.PLAYWRIGHT_REAL_PORT ?? 4173)}.json`,
 );
 
 /**
@@ -126,6 +126,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/bulk-svc/migrations/0008_h5_outbox_delivery.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0009_h5_outbox_delivery_all_destinations.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0010_import_admission_invariant.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0011_export_admission_correlation.sql" },
     ],
   },
 };
@@ -2170,6 +2171,7 @@ async function main() {
         env: {
           ...controlledBaseEnv,
           PLAYWRIGHT_REAL_PORT: String(port),
+          G6_TEST_VITE_PORT: String(port),
           VITE_DATA_MODE: "api",
           VITE_G6_ADMIN_API_ENABLED: "true",
           VITE_GATEWAY_ORIGIN: gatewayUrl,

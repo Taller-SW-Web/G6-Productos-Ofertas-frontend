@@ -69,16 +69,23 @@ test.describe("Contratos HTTP, seguridad G7 y resiliencia React -> Gateway -> Ba
         fields: Object.keys(refresh).sort(),
         hasRefreshToken: typeof refresh.refreshToken === "string" && refresh.refreshToken.startsWith("refresh-"),
         hasUserId: typeof refresh.userId === "string" && refresh.userId.length > 0,
+        hasExpiry: typeof refresh.expiresAt === "number" && refresh.expiresAt > Date.now() &&
+          refresh.expiresAt <= Date.now() + 86_400_000,
       };
     }, storageKey);
     expect(storagePolicy).toEqual({
       persistentCredential: false,
       tabAccessOrPassword: false,
       refreshKeys: [storageKey],
-      fields: ["refreshToken", "userId"],
+      fields: ["expiresAt", "refreshToken", "userId"],
       hasRefreshToken: true,
       hasUserId: true,
+      hasExpiry: true,
     });
+    await page.evaluate(() => localStorage.setItem("g6:refresh-used:expired-fixture", String(Date.now() - 1000)));
+    await page.reload();
+    await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("g6:refresh-used:expired-fixture"))).toBeNull();
   });
 
   test("usuario sin GESTOR_COMERCIAL ve AccessDenied en React sin emitir peticiones administrativas; Gateway devuelve 401 sin firma válida y 403 con JWT válido sin permisos", async ({

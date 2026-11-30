@@ -276,7 +276,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const seedPriceRes = await request.patch(
       `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(targetProductId)}`,
       {
-        headers: { ...headers, "Idempotency-Key": randomUUID() },
+        headers: { ...headers, Connection: "close", "Idempotency-Key": randomUUID() },
         data: {
           accionPrecioOferta: "CONSERVAR",
           priceVersion: 0,
@@ -297,7 +297,12 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(initialPriceDto.precio_regular).toBe(80);
 
     await navigateViaSpa(page, "/precios");
-    await page.getByRole('link', { name: 'Editar precio', exact: true }).click();
+    await page.getByRole("combobox", { name: "Producto", exact: true }).click();
+    await page.getByRole("option", { name: new RegExp(targetSku) }).click();
+    await page.getByRole("button", { name: "Consultar", exact: true }).click();
+    const edit = page.getByRole('link', { name: 'Editar precio', exact: true });
+    await expect(edit).toHaveAttribute("href", new RegExp("target=" + targetProductId));
+    await edit.click();
 
     const regularInput = page.getByLabel(/nuevo precio regular/i).first();
     await expect(regularInput).toBeVisible();
@@ -451,6 +456,15 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect(auditRes.status()).toBe(200);
     await expect(page.getByText(/CAUSAL_AUDIT_E2E|145/).first()).toBeVisible();
+    const audit = (await auditRes.json()).items.find((item: { product_id: string; motivo_cambio: string }) =>
+      item.product_id === causalProductId && item.motivo_cambio === "CAUSAL_AUDIT_E2E");
+    expect(audit?.id_auditoria).toBeTruthy();
+    await page.locator(`a[href^="/precios/auditoria/asientos/${encodeURIComponent(audit.id_auditoria)}"]`).click();
+    const auditDetail = page.getByRole("dialog", { name: "Detalle del cambio de precio" });
+    await expect(auditDetail.getByText("Nombre actual en Catálogo", { exact: false })).toBeVisible();
+    await expect(auditDetail.getByText("Actor y datos informados")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(auditDetail).toBeHidden();
 
     await navigateViaSubLink(page, "/precios/auditoria/exportar/csv");
     const exportBtn = page.getByRole("button", { name: 'Solicitar CSV', exact: true });
@@ -618,9 +632,24 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(foundCoupon?.politicaCancelacion).toBe("RESTAURAR_EN_CANCELACION");
   });
 
-  test("6. Inventory: navegar a /inventario y subpágina /inventario/umbrales, mutar umbral, recargar, restaurar la sesión y verificar valor persistido", async ({
+  test("6. Inventory: persistir umbral y recepción de traslado desde React y acreditar el saldo de destino", async ({
     page,
+    request,
   }) => {
+    const env = assertRealStackPreflight();
+    const transferId = randomUUID();
+    const targetLocationId = randomUUID();
+    const sku = `E2E-TRASLADO-${transferId.slice(0, 8)}`;
+    const code = `E2E-${targetLocationId.slice(0, 8)}`;
+    const location = await request.post(`${env.g5SeedOrigin}/__test/inventory-store-location`, {
+      data: { locationId: targetLocationId, code },
+    });
+    expect(location.status()).toBe(201);
+    const transfer = await request.post(`${env.g5SeedOrigin}/__test/inventory-transfer`, {
+      data: { trasladoId: transferId, sku, targetLocationId },
+    });
+    expect(transfer.status()).toBe(201);
+
     const [stockRes] = await Promise.all([
       page.waitForResponse(
         (res) =>
@@ -669,6 +698,33 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect(afterReload.status()).toBe(200);
     await expect(page.getByLabel('Umbral global de stock bajo', { exact: true })).toHaveValue("12");
+
+    await navigateViaSpa(page, "/inventario/traslados");
+    const row = page.getByRole("row").filter({ hasText: sku });
+    await expect(row).toContainText(`Tienda Cert ${code}`);
+    await row.getByRole("button", { name: /Recepcionar traslado/ }).click();
+    const dialog = page.getByRole("dialog", { name: /Registrar recepción/ });
+    await dialog.getByRole("textbox", { name: "Cantidad recibida físicamente" }).fill("5");
+    const [reception] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === `/api/v1/inventario/traslados/${transferId}/recepciones`,
+      ),
+      dialog.getByRole("button", { name: "Confirmar recepción" }).click(),
+    ]);
+    expect(reception.ok()).toBe(true);
+    await expect(row.getByText("Completado", { exact: true })).toBeVisible();
+    await reloadVerifySameSession(page);
+    await expect(row.getByText("Completado", { exact: true })).toBeVisible();
+
+    const persisted = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: { sql: `SELECT t.estado AS estado, t.quantity_received::int AS recibidas, s.on_hand::int AS saldo
+        FROM inventory.traslados t JOIN inventory.stock_balance s
+          ON s.sku_id = t.sku_id AND s.location_id = t.target_location_id
+        WHERE t.id = '${transferId}'` },
+    });
+    expect(persisted.ok()).toBe(true);
+    expect((await persisted.json()).rows).toEqual([{ estado: "COMPLETADO", recibidas: 5, saldo: 5 }]);
   });
 
   test("7. Combos: preprovisionar dos SKU activos con precios, crear combo via SPA con componentes y precioCombo, recargar y verificar composición", async ({
@@ -813,6 +869,26 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
       { sku: sku1, quantity: 1 }, { sku: sku2, quantity: 1 },
     ]));
     await expect(page.getByRole('heading', { name: comboName, exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Editar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Editar combo" })).toBeVisible();
+    const amendedName = comboName + " revisado";
+    await page.getByRole("textbox", { name: "Nombre", exact: true }).fill(amendedName);
+    const [updateRes] = await Promise.all([
+      page.waitForResponse(res => res.request().method() === "PATCH" &&
+        new URL(res.url()).pathname.includes(comboDto.combo_id)),
+      page.getByRole("button", { name: "Guardar cambios" }).click(),
+    ]);
+    expect(updateRes.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: amendedName, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Desactivar combo" }).click();
+    const confirm = page.getByRole("dialog", { name: "Desactivar combo" });
+    await confirm.getByRole("button", { name: "Desactivar combo" }).click();
+    await expect(page.getByText("INACTIVO", { exact: true }).first()).toBeVisible();
+    const inactive = await request.get(`${env.gatewayUrl}/api/v1/combos/${comboDto.combo_id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(inactive.status()).toBe(200);
+    expect(await inactive.json()).toMatchObject({ combo_id: comboDto.combo_id, status: "INACTIVO" });
   });
 
   test("8a. Bulk (admisión HTTP): descargar plantilla CSV V2, preparar maestros reales de Taxonomy, subir lote válido y verificar 202 QUEUED y persistencia inicial", async ({

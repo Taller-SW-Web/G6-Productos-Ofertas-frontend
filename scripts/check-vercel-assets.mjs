@@ -20,6 +20,11 @@ assert.equal(converted.error, null);
 const fallback = converted.routes.find(route => route.dest === "/index.html");
 assert.ok(fallback, "The official converter must retain the SPA fallback.");
 const navigation = new RegExp(fallback.src);
+const gateway = converted.routes.find(route => route.dest?.startsWith("https://api-gateway."));
+assert.ok(gateway, "El rewrite API debe apuntar al Gateway directo.");
+assert.match(gateway.dest, /\.azurecontainerapps\.io\/api\/v1\//);
+assert.equal(navigation.test("/api/v1/carga-masiva/productos/exportaciones"), false);
+assert.equal(navigation.test("/g7/api/v1/auth/login"), false);
 const js = (await readdir("dist/assets")).find(file => file.endsWith(".js"));
 assert.ok(js, "Build the application before validating its assets.");
 const server = createServer(async (request, response) => {
@@ -46,6 +51,8 @@ try {
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /text\/html/);
     assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.match(response.headers.get("content-security-policy"), /script-src 'self'/);
+    assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
     assert.match(await response.text(), /<script[^>]+src="\/assets\/.+\.js"/);
   }
   const asset = await fetch(`${base}/assets/${js}`);
@@ -57,7 +64,7 @@ try {
   assert.equal(missing.status, 404);
   assert.doesNotMatch(missing.headers.get("content-type"), /html/);
   assert.doesNotMatch(await missing.text(), /<html|<!doctype/i);
-  console.log("PASS: official Vercel route conversion; 2 deep routes HTML/no-store; hashed JS/MIME/immutable; absent chunk 404 without HTML. Local HTTP fixture only.");
+  console.log("PASS: rewrites de Gateway y G7, rutas SPA con CSP y no-store, assets JS inmutables y 404 de chunks ausentes. Ejecución local.");
 } finally {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));

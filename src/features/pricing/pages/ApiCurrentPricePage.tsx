@@ -20,7 +20,7 @@ export function ApiCurrentPricePage({ selection }: { selection: PricingCatalogSe
       title="Gestión de precios"
       description="Consulta los precios vigentes de productos y variantes (SKU)."
       requiresTarget={false}
-      actions={<Button component={Link} to={"/precios/importar?" + params} variant="outline">Importar precios</Button>}
+      actions={<Button component={Link} to={"/precios/importar?" + params} variant="outline">Cargas de precios</Button>}
     >
       {state.status === "loading" && <Text size="sm" role="status">Cargando productos…</Text>}
       {state.status === "error" && (

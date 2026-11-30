@@ -7,7 +7,8 @@ import type { DataMode } from "../../../app/config/dataMode";
 
 export interface ExportJobPanelProps {
   job: BulkExportJob | null;
-  onRequestExport: (format: BulkExportFormat) => Promise<void>;
+  onRequestExport: (format: BulkExportFormat, retryUnconfirmed?: boolean) => Promise<void>;
+  onReconcileExport?: (format: BulkExportFormat) => Promise<boolean>;
   onRefreshJob: () => Promise<void>;
   onDownloadExport: () => Promise<void>;
   submitting?: boolean;
@@ -22,6 +23,7 @@ export interface ExportJobPanelProps {
 export function ExportJobPanel({
   job,
   onRequestExport,
+  onReconcileExport,
   onRefreshJob,
   onDownloadExport,
   submitting = false,
@@ -31,6 +33,7 @@ export function ExportJobPanel({
   dataMode,
 }: ExportJobPanelProps) {
   const [selectedFormat, setSelectedFormat] = useState<BulkExportFormat>("CSV");
+  const [unconfirmedFormat, setUnconfirmedFormat] = useState<BulkExportFormat>();
 
   const isCompleted = job?.status === "COMPLETED";
   const isProcessing = job?.status === "PROCESSING";
@@ -49,7 +52,8 @@ export function ExportJobPanel({
     >
       <Stack gap="lg">
         <Text size="sm">
-          La exportación procesa la totalidad del catálogo activo en segundo plano sin bloquear las consultas transaccionales.
+          El archivo consolida SKU del catálogo activo, precios al momento de la solicitud
+          y saldos observados durante el procesamiento. Cada fuente se consulta por separado.
         </Text>
 
         {/* Format selector & Request action */}
@@ -74,7 +78,24 @@ export function ExportJobPanel({
           >
             Solicitar exportación
           </Button>
+          {onReconcileExport && (
+            <Button variant="outline" disabled={submitting} onClick={async () => {
+              const missing = await onReconcileExport(selectedFormat);
+              setUnconfirmedFormat(missing ? selectedFormat : undefined);
+            }}>
+              Recuperar solicitud pendiente
+            </Button>
+          )}
         </Group>
+        {unconfirmedFormat === selectedFormat && (
+          <FeedbackAlert semantic="warning" title="Admisión sin confirmar"
+            actions={<Button size="xs" variant="outline" disabled={submitting} onClick={async () => {
+              setUnconfirmedFormat(undefined);
+              await onRequestExport(selectedFormat, true);
+            }}>Reintentar la misma solicitud</Button>}>
+            La consulta todavía no encuentra la exportación. Puedes consultar de nuevo o reintentar con la misma referencia.
+          </FeedbackAlert>
+        )}
 
         {/* Active Job Tracking */}
         {job && (

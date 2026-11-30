@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { assertRealStackPreflight, issueTokenFromTrustedG7, loginViaReactUi } from "./realStackPreflight.ts";
 
@@ -42,7 +43,9 @@ test.describe.serial("Bulk exportación interna", () => {
     const headers = { Authorization: "Bearer " + token };
     for (const [service, path, method] of [
       ["catalog-svc", "/productos", "GET"],
+      ["catalog-svc", "/variantes", "POST"],
       ["inventory-svc", "/saldos", "GET"],
+      ["inventory-svc", "/saldos", "POST"],
       ["pricing-svc", "/precios", "POST"],
     ] as const) {
       const options = { method };
@@ -51,6 +54,46 @@ test.describe.serial("Bulk exportación interna", () => {
       expect((await request.fetch(env.gatewayUrl + privatePath + path, { ...options, headers })).status()).toBe(404);
       expect((await request.fetch(env.gatewayUrl + "/api/v1" + privatePath + path, { ...options, headers })).status()).toBe(404);
     }
+  });
+
+  test("INT-01 concilia la respuesta perdida, incluso tras recargar, sin repetir POST", async ({ page, request }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
+    const another = await issueTokenFromTrustedG7(env.g7ApiBase, "otro-gestor@example.test");
+    const url = env.gatewayUrl + exportPath;
+    const correlationId = randomUUID();
+    const query = url + "/por-correlacion/" + correlationId;
+    const headers = { Authorization: "Bearer " + token, "X-Correlation-Id": correlationId };
+    expect((await request.get(query, { headers })).status()).toBe(404);
+    const admission = await request.post(url, { headers, data: { formato: "CSV" } });
+    expect(admission.status()).toBe(202);
+    const admitted = await admission.json() as { export_id: string };
+    expect((await request.get(query, { headers })).status()).toBe(200);
+    const replay = await request.post(url, { headers, data: { formato: "CSV" } });
+    expect(replay.status()).toBe(202);
+    expect(await replay.json()).toMatchObject({ export_id: admitted.export_id });
+    expect((await request.post(url, { headers, data: { formato: "XLSX" } })).status()).toBe(409);
+    expect((await request.get(query, { headers: { Authorization: "Bearer " + another } })).status()).toBe(404);
+
+    await page.goto("/carga-masiva/descargas");
+    await loginViaReactUi(page, "gestor@example.test", "isolated-g7-password");
+    let posts = 0;
+    let acceptedId: string | undefined;
+    await page.route(url, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts++;
+      const response = await route.fetch({ maxRetries: 0 });
+      expect(response.status()).toBe(202);
+      acceptedId = (await response.json()).export_id;
+      await route.abort();
+    });
+    await page.getByRole("button", { name: "Solicitar exportación" }).click();
+    await expect(page.getByText(/No se confirmó el resultado/)).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "Recuperar solicitud pendiente" }).click();
+    expect(acceptedId).toBeTruthy();
+    await expect(page).toHaveURL(new RegExp("export_id=" + acceptedId + "$"));
+    expect(posts).toBe(1);
   });
 
   for (const count of [0, 1, 101, 500]) {
@@ -87,11 +130,7 @@ test.describe.serial("Bulk exportación interna", () => {
           return (await status.json()).status;
         }, { timeout: 35_000 }).toBe("COMPLETED");
         const downloadButton = browserPage.getByRole("button", { name: "Descargar archivo " + format + " consolidado" });
-        if (!(await downloadButton.isEnabled())) {
-          const refresh = browserPage.getByRole("button", { name: "Actualizar estado" });
-          if (await refresh.isVisible()) await refresh.click();
-        }
-        await expect(downloadButton).toBeEnabled();
+        await expect(downloadButton).toBeEnabled({ timeout: 15_000 });
         const [download, response] = await Promise.all([
           browserPage.waitForEvent("download"),
           browserPage.waitForResponse(result => new URL(result.url()).pathname === exportPath + "/" + exportId + "/archivo"),

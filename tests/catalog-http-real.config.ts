@@ -11,6 +11,7 @@ export default defineConfig({
   testDir: ".",
   workers: 1,
   retries: 0,
+  timeout: 90_000,
   reporter: "line",
   use: { browserName: "chromium", baseURL: browserOrigin, headless: true, trace: "off", screenshot: "off", video: "off" },
   webServer: {

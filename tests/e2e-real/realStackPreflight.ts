@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 export const REAL_STACK_MANIFEST_PATH = resolve(
   process.cwd(),
-  "tests/e2e-real/.runtime-stack.json",
+  `tests/e2e-real/.runtime-stack-${Number(process.env.PLAYWRIGHT_REAL_PORT ?? 4173)}.json`,
 );
 
 export interface RealStackEnvironment {

@@ -2,7 +2,7 @@ import type { TaxonomyGatewayTransport } from "./httpProductTypeAdapter";
 import type { CategoryRepository, CategoryListResult } from "../services/categoryRepository";
 import type { CharacteristicRepository } from "../services/characteristicRepository";
 import type { BrandRepository } from "../services/brandRepository";
-import type { SeoRepository } from "../services/seoRepository";
+import { SeoConflictError, type SeoRepository } from "../services/seoRepository";
 import type { CategoryNode, CategoryDetail, CategoryCreateInput, CategoryCreateResult, CategoryUpdateInput, SlugCheckResult, BajaSolicitudResult, ReactivacionResult, CharacteristicListItem, CharacteristicDetail, CharacteristicValue, BrandDetail, SeoCategory, HistorialSlugItem, OperationFollowUpResult } from "../types";
 import { taxonomySend, TaxonomyHttpError, taxonomyHttpStatus, taxonomyHttpCode, reconcileConfirmedTaxonomyResource } from "./taxonomyHttp";
 
@@ -204,7 +204,18 @@ export function createHttpBrandRepository(transport: TaxonomyGatewayTransport): 
 
 export function createHttpSeoRepository(transport: TaxonomyGatewayTransport): SeoRepository {
   const get = (path: string, signal?: AbortSignal) => send(transport, path, "GET", undefined, signal, 200);
-  const map = (value: unknown, nombre: string): SeoCategory => { const dto = row(value); return { id: str(dto.categoriaId), nombre, slug: str(dto.slug), ...(typeof dto.metaTitulo === "string" ? { metaTitulo: dto.metaTitulo } : {}), ...(typeof dto.metaDescripcion === "string" ? { metaDescripcion: dto.metaDescripcion } : {}) }; };
+  const map = (value: unknown, category: Row, id: string): SeoCategory => {
+    const dto = row(value);
+    if (dto.categoriaId !== id || category.categoriaId !== id) throw invalid();
+    const estado = category.estado === "ACTIVO" ? "ACTIVA" :
+      category.estado === "INACTIVO" ? "INACTIVA" : category.estado;
+    if (estado !== "ACTIVA" && estado !== "INACTIVA" && estado !== "PENDING_DEACTIVATION") throw invalid();
+    return {
+      id, estado, nombre: str(category.nombre), slug: str(dto.slug),
+      ...(typeof dto.metaTitulo === "string" ? { metaTitulo: dto.metaTitulo } : {}),
+      ...(typeof dto.metaDescripcion === "string" ? { metaDescripcion: dto.metaDescripcion } : {}),
+    };
+  };
   return {
     async list(signal) {
       const categories = await listAll(transport, "/api/v1/categorias/administracion", "categoriaId", signal);
@@ -217,9 +228,8 @@ export function createHttpSeoRepository(transport: TaxonomyGatewayTransport): Se
           const category = categories[index];
           if (!category) continue;
           try {
-            const estado = category.estado;
-            if (estado !== "ACTIVA" && estado !== "INACTIVA" && estado !== "PENDING_DEACTIVATION") throw invalid();
-            results[index] = { status: "fulfilled", value: { ...map(await get(`/api/v1/categorias/${encodeURIComponent(str(category.categoriaId))}/seo`, signal), str(category.nombre)), estado } };
+            const id = str(category.categoriaId);
+            results[index] = { status: "fulfilled", value: map(await get(`/api/v1/categorias/${encodeURIComponent(id)}/seo`, signal), category, id) };
           }
           catch (reason) {
             if (signal?.aborted || httpStatus(reason) === 401 || httpStatus(reason) === 403) throw reason;
@@ -230,9 +240,28 @@ export function createHttpSeoRepository(transport: TaxonomyGatewayTransport): Se
       const items = results.flatMap(result => result?.status === "fulfilled" && result.value ? [result.value] : []);
       return { items, enrichmentUnavailable: results.filter(result => result?.status === "rejected").length };
     },
-    async obtener(id, signal) { try { const [seo,category]=await Promise.all([get(`/api/v1/categorias/${encodeURIComponent(id)}/seo`,signal),get(`/api/v1/categorias/${encodeURIComponent(id)}`,signal)]); return map(seo,str(row(category).nombre)); } catch (error) { if (httpStatus(error) === 404) return null; throw error; } },
+    async obtener(id, signal) {
+      const path = `/api/v1/categorias/${encodeURIComponent(id)}`;
+      try {
+        const [seo, category] = await Promise.all([get(path + "/seo", signal), get(path, signal)]);
+        return map(seo, row(category), id);
+      } catch (error) { if (httpStatus(error) === 404) return null; throw error; }
+    },
     async proponerSlug(nombre, signal) { const dto = row(await send(transport, "/api/v1/seo/categorias/slug/resolver", "POST", { nombre }, signal, 200, undefined, true)); return { slug: str(dto.slug), colisionResuelta: dto.colisionResuelta === true }; },
-    async guardar(input, signal) { try { const category=await get(`/api/v1/categorias/${encodeURIComponent(input.id)}`,signal); return await send(transport, `/api/v1/categorias/${encodeURIComponent(input.id)}/seo`, "PATCH", { slug: input.slug, metaTitulo: input.metaTitulo, metaDescripcion: input.metaDescripcion }, signal, 200, value => map(value,str(row(category).nombre))); } catch (error) { if (httpStatus(error) === 404) return null; if (httpCode(error) === "SLUG_DUPLICADO") { const { SeoConflictError } = await import("../services/seoRepository"); throw new SeoConflictError(input.slug); } throw error; } },
+    async guardar(input, signal) {
+      const path = `/api/v1/categorias/${encodeURIComponent(input.id)}`;
+      try {
+        const category = row(await get(path, signal));
+        if (category.categoriaId !== input.id) throw invalid();
+        return await send(transport, path + "/seo", "PATCH",
+          { slug: input.slug, metaTitulo: input.metaTitulo, metaDescripcion: input.metaDescripcion },
+          signal, 200, value => map(value, category, input.id));
+      } catch (error) {
+        if (httpStatus(error) === 404) return null;
+        if (httpCode(error) === "SLUG_DUPLICADO") throw new SeoConflictError(input.slug);
+        throw error;
+      }
+    },
     async historial(id, signal) { const values = await get(`/api/v1/categorias/${encodeURIComponent(id)}/seo/historial`, signal); if (!Array.isArray(values)) throw invalid(); return values.map(value => { const dto = row(value); return { slugAnterior: str(dto.oldSlug), slugActual: str(dto.newSlug), fecha: str(dto.changedAt) } satisfies HistorialSlugItem; }); },
   };
 }

@@ -67,7 +67,10 @@ export interface BulkRepository {
   createExport(
     format: BulkExportFormat,
     signal?: AbortSignal,
+    retryUnconfirmed?: boolean,
   ): Promise<BulkExportJob>;
+
+  reconcileExport?(format: BulkExportFormat, signal?: AbortSignal): Promise<BulkExportJob | null>;
 
   getExport(
     exportId: string,

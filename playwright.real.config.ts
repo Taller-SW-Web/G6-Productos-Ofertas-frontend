@@ -17,7 +17,13 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['line'], ['json', { outputFile: 'test-results/real-stack-results.json' }]],
+  outputDir: "test-results/real-stack-traces",
+  reporter: [
+    ["line"],
+    ["json", { outputFile: "test-results/real-stack-results.json" }],
+    ["junit", { outputFile: "test-results/real-stack-junit.xml" }],
+    ["html", { outputFolder: "test-results/real-stack-html", open: "never" }],
+  ],
   timeout: 90_000,
   use: {
     baseURL: `http://127.0.0.1:${port}`,

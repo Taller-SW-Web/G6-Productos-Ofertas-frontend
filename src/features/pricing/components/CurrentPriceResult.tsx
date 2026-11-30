@@ -18,6 +18,11 @@ export function CurrentPriceResult({ query, revision, onRetry, target }: {
 }) {
   const [params] = useSearchParams();
   const mode = useContext(DataModeContext);
+  const actionParams = new URLSearchParams(params);
+  if (mode === "api") {
+    actionParams.set("target", query.targetId);
+    actionParams.set("channel", query.channel);
+  }
   const { state, previous } = useCurrentPrice(query, revision, target);
   const snapshot = state.status === "success" ? state.result : previous;
   const fresh = state.status === "success" && state.result !== null;
@@ -67,7 +72,7 @@ export function CurrentPriceResult({ query, revision, onRetry, target }: {
               </FeedbackAlert>
             )}
           <PriceSummary price={snapshot.price} />
-          {fresh && <PricingLinks suffix={`?${params.toString()}`} canEdit={mode !== "api" ||
+          {fresh && <PricingLinks suffix={`?${actionParams.toString()}`} canEdit={mode !== "api" ||
             (!snapshot.price.inherited && snapshot.price.channel === query.channel)} />}
           <PriceBreakdown rows={snapshot.breakdown} />
         </>

@@ -402,13 +402,13 @@ export function useBulkDownloads(initialExportId?: string) {
   });
 
   const requestExport = useCallback(
-    async (format: BulkExportFormat) => {
+    async (format: BulkExportFormat, retryUnconfirmed = false) => {
       if (exportInFlight.current) return;
       exportInFlight.current = true;
       setSubmittingExport(true);
       setError(null);
       try {
-        const job = await repository.createExport(format);
+        const job = await repository.createExport(format, undefined, retryUnconfirmed);
         setCreatedJob({ routeExportId: initialExportId, job });
       } catch (err: unknown) {
         setError(
@@ -423,6 +423,24 @@ export function useBulkDownloads(initialExportId?: string) {
     },
     [initialExportId, repository],
   );
+
+  const reconcileExport = useCallback(async (format: BulkExportFormat) => {
+    if (!repository.reconcileExport || exportInFlight.current) return false;
+    exportInFlight.current = true;
+    setSubmittingExport(true);
+    setError(null);
+    try {
+      const job = await repository.reconcileExport(format);
+      if (job) setCreatedJob({ routeExportId: initialExportId, job });
+      return job === null;
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo recuperar la exportación.");
+      return false;
+    } finally {
+      exportInFlight.current = false;
+      setSubmittingExport(false);
+    }
+  }, [initialExportId, repository]);
 
   const refreshJob = useCallback(async () => {
     if (!visibleJob || refreshInFlight.current) return;
@@ -519,6 +537,7 @@ export function useBulkDownloads(initialExportId?: string) {
     isStale: exportJobStale,
     canDownloadExport: downloadExportAllowed,
     requestExport,
+    reconcileExport: repository.reconcileExport ? reconcileExport : undefined,
     refreshJob,
     retryInitialQuery,
     downloadExportFile,

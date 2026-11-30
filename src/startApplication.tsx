@@ -160,7 +160,10 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
         getCategories: async () => (await catalogServices.taxonomy.getCategories()).map(item => ({ id: item.id, name: item.nombre, active: item.activo })),
         getBrands: async () => (await catalogServices.taxonomy.getBrands()).map(item => ({ id: item.id, name: item.nombre, active: item.activo })),
         resolveTransferPresentation: async dto => {
-          const [skus, locations] = await Promise.all([listInventoryCatalogSkus(), inventoryRepository.getLocations()]);
+          const [skus, locations] = await Promise.all([
+            resolveInventoryCatalogSkus ? resolveInventoryCatalogSkus([dto.sku]) : listInventoryCatalogSkus(),
+            inventoryRepository.getLocations(),
+          ]);
           const productName = skus.find(item => item.sku === dto.sku)?.productName ?? `SKU ${dto.sku} (nombre no disponible en Catálogo)`;
           return { transferCode: `ID ${dto.traslado_id}`, productName,
             sourceLocationName: locations.find(item => item.id === dto.source_location_id)?.name ?? `Ubicación ${dto.source_location_id} (nombre no disponible)`,

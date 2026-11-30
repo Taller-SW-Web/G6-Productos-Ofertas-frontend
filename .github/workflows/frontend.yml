@@ -612,29 +612,53 @@ jobs:
       - name: Obtener frontend candidato
         uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: frontend
+          persist-credentials: false
+      - name: Resolver revisiones de contratos y Backend
+        env:
+          FRONTEND_PR: ${{ github.event.pull_request.number || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          backend_ref=refs/heads/master
+          if [[ "$FRONTEND_PR" == 111 || "$GITHUB_REF" == refs/heads/trabajo/castilla/correcciones-auditoria-funcional ]]; then
+            backend_ref=refs/pull/323/head
+            echo "CANDIDATE_BACKEND_REF=$backend_ref" >> "$GITHUB_ENV"
+          fi
+          backend_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_ref" | cut -f1)"
+          [[ "$backend_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "EXPECTED_BACKEND_SHA=$backend_sha" >> "$GITHUB_ENV"
+          echo 'EXPECTED_DOCS_SHA=06c2065a239b6c5b6d83209bb9a4d96a050389e0' >> "$GITHUB_ENV"
       - name: Obtener backend candidato H5
         uses: actions/checkout@v7.0.1
         with:
           repository: Taller-SW-Web/G6-Productos-Ofertas-backend
-          ref: 5b850c46a4a08b733e22771f3971e16d28ab6a6f
+          ref: ${{ env.EXPECTED_BACKEND_SHA }}
           path: backend
           persist-credentials: false
       - name: Obtener contratos vigentes
         uses: actions/checkout@v7.0.1
         with:
           repository: Taller-SW-Web/G6-Productos-Ofertas-docs
-          ref: 5f30802129ba4bbc0674dcc5878f10065f443118
+          ref: ${{ env.EXPECTED_DOCS_SHA }}
           path: docs
           persist-credentials: false
       - name: Registrar revisiones efectivas
+        env:
+          EXPECTED_FRONTEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C ../backend rev-parse HEAD)" = '5b850c46a4a08b733e22771f3971e16d28ab6a6f'
-          test "$(git -C ../docs rev-parse HEAD)" = '5f30802129ba4bbc0674dcc5878f10065f443118'
+          test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND_SHA"
+          test "$(git -C ../backend rev-parse HEAD)" = "$EXPECTED_BACKEND_SHA"
+          test "$(git -C ../docs rev-parse HEAD)" = "$EXPECTED_DOCS_SHA"
           printf 'frontend=%s\nbackend=%s\ndocs=%s\n' "$(git rev-parse HEAD)" "$(git -C ../backend rev-parse HEAD)" "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
           cat "$RUNNER_TEMP/real-stack-revisions.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verificar OpenAPI y AsyncAPI del corte
+        run: |
+          python -m pip install --disable-pip-version-check PyYAML==6.0.2
+          python ../backend/scripts/ci/check-h5-contracts.py ../docs "$EXPECTED_DOCS_SHA" > "$RUNNER_TEMP/real-stack-contracts.json"
       - name: Preparar Node.js
         uses: actions/setup-node@v7.1.0
         with:
@@ -647,9 +671,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Compilar backend candidato
         working-directory: backend
+        shell: bash
         run: |
+          set -o pipefail
           npm ci
-          npm run build:all
+          npm run build:all 2>&1 | tee "$RUNNER_TEMP/real-stack-build.log"
       - name: Ejecutar flujos reales aislados
         env:
           VITE_DATA_MODE: api
@@ -658,15 +684,29 @@ jobs:
       - name: Exigir escenarios reales ejecutados
         run: node scripts/ci/verify-real-playwright.mjs test-results/real-stack-results.json
       - name: Certificar exportaciones Bulk con su PostgreSQL descartable
+        if: success() || failure()
         env:
           VITE_DATA_MODE: api
           VITE_G6_ADMIN_API_ENABLED: 'true'
         run: npx playwright test --config playwright.bulk-export.config.ts
       - name: Verificar rechazo de exportación sin fuente configurada
+        if: success() || failure()
         env:
           VITE_DATA_MODE: api
           VITE_G6_ADMIN_API_ENABLED: 'true'
         run: npx playwright test --config playwright.bulk-preadmission.config.ts
+      - name: Exigir escenarios Bulk ejecutados
+        if: success() || failure()
+        run: |
+          node scripts/ci/verify-real-playwright.mjs test-results/bulk-export-results.json bulk-export
+          node scripts/ci/verify-real-playwright.mjs test-results/bulk-preadmission-results.json bulk-preadmission
+      - name: Rechazar un candidato cruzado obsoleto
+        if: env.CANDIDATE_BACKEND_REF != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_REF" | cut -f1)"
+          test "$actual" = "$EXPECTED_BACKEND_SHA"
       - name: Conservar evidencia real y revisiones
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -676,8 +716,12 @@ jobs:
             frontend/test-results/real-stack-results.json
             frontend/test-results/bulk-export-results.json
             frontend/test-results/bulk-preadmission-results.json
+            frontend/test-results/*-junit.xml
+            frontend/test-results/*-html/
             frontend/test-results/**/*.zip
             ${{ runner.temp }}/real-stack-revisions.txt
+            ${{ runner.temp }}/real-stack-build.log
+            ${{ runner.temp }}/real-stack-contracts.json
           if-no-files-found: warn
 
   validacion_integral:

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { createHttpBrandRepository, createHttpCharacteristicRepository } from "./httpTaxonomyAdmin";
+import { createHttpBrandRepository, createHttpCharacteristicRepository, createHttpSeoRepository } from "./httpTaxonomyAdmin";
 import { reconcileConfirmedTaxonomyResource, taxonomySend } from "./taxonomyHttp";
 import type { TaxonomyGatewayTransport } from "./httpProductTypeAdapter";
 import { createMemoryStorage, deferred, fakeOwnerA, fakeOwnerB, jsonResponse } from "../../../../tests/fixtures/h4Controlled";
@@ -17,6 +17,25 @@ const signal = () => new AbortController().signal;
 const characteristic = (nombre: string, version: number) => ({ caracteristicaId: "attr-h4", nombre, tipo: "TEXTO", estado: "ACTIVO", unidadMedida: null, version });
 
 describe("Taxonomy reconciliation H4", () => {
+  it("COV-01 conserva la baja pendiente y la identidad en listado, edición y detalle SEO", async () => {
+    const categories = [
+      { categoriaId: "category-pending", nombre: "Pendiente", estado: "PENDING_DEACTIVATION" },
+      { categoriaId: "category-active", nombre: "Activa", estado: "ACTIVO" },
+    ];
+    const api = transport(vi.fn(async (path) => {
+      if (path.startsWith("/api/v1/categorias/administracion?")) {
+        return jsonResponse(200, { items: categories, meta: { pagina: 1, tamanio: 200, total: 2, totalPaginas: 1 } });
+      }
+      const category = categories.find(row => path.includes("/" + row.categoriaId))!;
+      return jsonResponse(200, path.endsWith("/seo") ? { categoriaId: category.categoriaId, slug: category.categoriaId } : category);
+    }));
+    const seo = createHttpSeoRepository(api);
+    expect((await seo.list(signal())).items.map(category => category.estado)).toEqual(["PENDING_DEACTIVATION", "ACTIVA"]);
+    expect(await seo.obtener("category-pending", signal())).toMatchObject({ estado: "PENDING_DEACTIVATION" });
+    expect(await seo.guardar({ id: "category-pending", slug: "category-pending", metaTitulo: "", metaDescripcion: "" }, signal()))
+      .toMatchObject({ id: "category-pending", estado: "PENDING_DEACTIVATION" });
+  });
+
   it("TAX-H4-01: conserva entity, recurso, payload y versión ante GET anterior y libera solo con GET actualizado", async () => {
     const path = "/api/v1/caracteristicas/attr-h4";
     const io = vi.fn(async () => { throw new Error("timeout luego del despacho"); });

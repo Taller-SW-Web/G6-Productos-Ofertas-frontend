@@ -382,24 +382,57 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
         throw error;
       }
     },
-    async createExport(format: BulkExportFormat, signal) {
+    async createExport(format: BulkExportFormat, signal, retryUnconfirmed = false) {
       const owner = session.snapshot?.().user?.id;
       if (!owner) throw new BulkRepositoryError("Inicia sesión para solicitar una exportación.", "configuration");
       const key = await exportIntentKey(format, owner);
+      let correlationId: string;
       try {
-        if (sessionStorage.getItem(key) === "1") throw new BulkRepositoryError("La solicitud anterior de exportación sigue sin resolverse para esta identidad. No se reenvió.", "unknown");
-        sessionStorage.setItem(key, "1");
+        const pending = sessionStorage.getItem(key);
+        if (pending && (!retryUnconfirmed || !uuidPattern.test(pending))) {
+          throw new BulkRepositoryError("La solicitud anterior sigue sin resolverse. Consulta la solicitud pendiente.", "unknown");
+        }
+        if (retryUnconfirmed && !pending) {
+          throw new BulkRepositoryError("Ya no existe una solicitud pendiente para ese formato.", "rejected");
+        }
+        correlationId = pending ?? crypto.randomUUID();
+        sessionStorage.setItem(key, correlationId);
       } catch (error) {
         if (error instanceof BulkRepositoryError) throw error;
         throw new BulkRepositoryError("No se pudo persistir el bloqueo de exportación; no se envió la solicitud.", "unknown");
       }
       try {
-        const result = mapExport(await json(await send(`${root}/exportaciones`, "POST", signal, JSON.stringify({ formato: format }), true, undefined, owner), 202, signal));
+        const result = mapExport(await json(await send(`${root}/exportaciones`, "POST", signal, JSON.stringify({ formato: format }), true, correlationId, owner), 202, signal));
         if (session.snapshot?.().user?.id !== owner) throw new BulkRepositoryError("La sesión cambió antes de confirmar la exportación.", "unknown");
+        if (result.format !== format) invalid("La respuesta no corresponde al formato solicitado.");
         sessionStorage.removeItem(key);
         return result;
       } catch (error) {
-        if (error instanceof BulkRepositoryError && error.category !== "communication" && error.category !== "unknown") sessionStorage.removeItem(key);
+        if (!retryUnconfirmed && error instanceof BulkRepositoryError && error.category !== "communication" && error.category !== "unknown" && error.status !== 409) {
+          sessionStorage.removeItem(key);
+        }
+        throw error;
+      }
+    },
+    async reconcileExport(format, signal) {
+      const owner = session.snapshot?.().user?.id;
+      if (!owner) throw new BulkRepositoryError("Inicia sesión para consultar la exportación.", "configuration");
+      const key = await exportIntentKey(format, owner);
+      const correlationId = sessionStorage.getItem(key);
+      if (!correlationId) throw new BulkRepositoryError("No hay una solicitud pendiente para el formato seleccionado.", "rejected");
+      if (!uuidPattern.test(correlationId)) {
+        throw new BulkRepositoryError("Esta solicitud se registró sin correlación. Busca su referencia antes de volver a exportar.", "unknown");
+      }
+      try {
+        const path = `${root}/exportaciones/por-correlacion/${encodeURIComponent(correlationId)}`;
+        const job = mapExport(await json(await send(path, "GET", signal, undefined, false, correlationId, owner), 200, signal));
+        if (session.snapshot?.().user?.id !== owner || job.format !== format) {
+          invalid("La respuesta no corresponde a la solicitud pendiente.");
+        }
+        sessionStorage.removeItem(key);
+        return job;
+      } catch (error) {
+        if (error instanceof BulkRepositoryError && error.status === 404 && error.code === "LOTE_NO_ENCONTRADO") return null;
         throw error;
       }
     },

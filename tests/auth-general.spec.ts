@@ -793,6 +793,7 @@ for (const total of [40, 101]) {
     await page.getByRole("link", { name: "Consultar precios", exact: true }).click();
     await expect(page.getByText("Última consulta disponible", { exact: true })).toHaveCount(0);
     await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(1);
+    await expect(page.getByRole("link", { name: "Editar precio", exact: true })).toHaveAttribute("href", new RegExp("target=" + id(1)));
     await expect(page.getByText("Sin precio aplicable", { exact: true })).toHaveCount(0);
     await test.info().attach("peticiones-apertura", { body: JSON.stringify(requests), contentType: "application/json" });
     expect(requests.filter(item => item.startsWith("productos:"))).toEqual(["productos:1"]);
@@ -869,12 +870,17 @@ test("Pricing en rutas secundarias usa la selección puntual y deja en reposo la
     ["/precios/editar?target=" + product, "Editar precio", true],
     ["/precios/programaciones?target=" + product, "Programaciones de precio", true],
     ["/precios/historico?target=" + product + "&at=2026-11-27T10%3A00", "Precio en una fecha", true],
-    ["/precios/importar?target=" + product, "Importar precios", false],
+    ["/precios/importar?target=" + product, "Cargas de precios", false],
     ["/precios/importaciones/" + batch + "?target=" + product, "Resultado de importación", false],
   ] as const) {
     const start = requests.length;
     await go(path);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    if (title === "Cargas de precios") {
+      await expect(page.getByRole("link", { name: "Abrir Carga masiva" })).toHaveAttribute("href", "/carga-masiva");
+      await expect(page.getByRole("button", { name: "Confirmar importación" })).toHaveCount(0);
+      expect(requests.slice(start)).toEqual([]);
+    }
     if (needsCatalog) {
       await expect.poll(() => requests.slice(start).filter(route => route === "/api/v1/productos/" + product).length).toBeGreaterThan(0);
       await expect.poll(() => requests.slice(start).filter(route => route.startsWith("/api/v1/precios/")).length).toBeGreaterThan(0);

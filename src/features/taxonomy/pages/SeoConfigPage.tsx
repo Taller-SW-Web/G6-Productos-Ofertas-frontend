@@ -158,10 +158,15 @@ function SeoConfigContent({ detalle }: { detalle: SeoCategory }) {
     <>
       <SectionCard
         title="Slug (propuesta / actual)"
-        description="El slug resuelto es público. Marketplace ejecuta la redirección permanente (301); la UI no la simula."
+        description="El slug público corresponde a una categoría activa. Marketplace ejecuta las redirecciones permanentes (301)."
       >
         <Stack gap="sm">
           <CampoDato etiqueta="Slug actual">{detalleActual.slug}</CampoDato>
+          {detalleActual.estado === "PENDING_DEACTIVATION" && (
+            <FeedbackAlert semantic="warning" title="Baja de categoría en evaluación">
+              Los metadatos siguen disponibles para administración. La categoría está fuera de la consulta pública SEO.
+            </FeedbackAlert>
+          )}
           <CampoDato etiqueta="Colisión resuelta">
             {detalleActual.colisionResuelta ? "Sí" : "No"}
           </CampoDato>
