@@ -2,11 +2,9 @@
 
 Aplicación web de administración para el módulo Productos y Ofertas. Permite recorrer flujos de catálogo, taxonomía, precios, auditoría de precios, promociones, cupones, recomendaciones, carga masiva, gestión de combos e inventario en modo de demostración. Usa React 19, TypeScript 6, Vite 8, Mantine 9 y Tabler Icons; este repositorio es independiente de [Docs](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs) y Backend. La presencia de puertos y adapters sustituibles facilita una futura integración, pero no acredita conexión HTTP con servicios reales.
 
-## Objetivo vigente — Hito 5
+## Objetivo académico vigente — Hito 6
 
-> CI/CD incluyendo revision Seguridad — Evidencia de Pruebas de integración — Evidencia de Pruebas de performance — Uso de API Management y Mecanismo asincrónico entre Microservicios
-
-Frontend aporta integración autenticada por Gateway/APIM, evidencia de integración y performance de sus flujos. Las pruebas contra arneses HTTP simulados validan el consumidor, pero no equivalen a E2E con Gateway, Backend y servicios reales. La autenticación, identidad y grants dependen de G7; APIM/Gateway y esas autorizaciones deben acreditarse por separado. H4 es antecedente histórico de la demo administrativa y sus fixtures no prueban integración H5. El seguimiento de criterios está en [Docs: HITO_5.md](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/pull/130).
+La entrega está prevista para el **12 de diciembre de 2026**. La rúbrica y los criterios vigentes están en [Docs: HITO_6.md](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/HITO_6.md). Las pruebas con arneses simulados acreditan solo el consumidor; no equivalen a integración real. G7 mantiene autoridad de identidad y grants; cada estado de integración, homologación y despliegue se informa por separado. APIM Chile fue retirado el 29/11/2026 y el frontend publicado usa temporalmente Gateway HTTPS directo. La restauración se planifica poco antes de la presentación; el estado se actualizará solo con verificación real. H4/H5 y sus fixtures/evidencias conservan su carácter histórico o técnico.
 
 ## Inicio rápido
 
