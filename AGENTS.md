@@ -19,11 +19,9 @@
 - **P0:** discrepancia bloqueante de integración/consistencia; **no la resuelves inventando un payload, ruta o estado**.
 - **UI complete:** pantalla visualmente utilizable; **NO equivale a API integrada ni validada**.
 
-## Objetivo vigente — Hito 5
+## Objetivo académico vigente — Hito 6
 
-> CI/CD incluyendo revision Seguridad — Evidencia de Pruebas de integración — Evidencia de Pruebas de performance — Uso de API Management y Mecanismo asincrónico entre Microservicios
-
-H5 es el hito objetivo; H4 es histórico. Los contratos canónicos H5 son OpenAPI y AsyncAPI `0.7.0-rc.1`, sujetos a sus estados de homologación. Los mockups y fixtures H4 no son evidencia de integración H5.
+La entrega está prevista para el 12/12/2026. Docs es la fuente normativa: [expediente H6](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/HITO_6.md), [matriz de aceptación](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/MATRIZ_ACEPTACION_H6.md) y [plan UX/evidencias](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/PLAN_EVIDENCIAS_Y_DEMOS_H6.md). No dupliques la rúbrica ni declares objetivos como completados. H5 y sus identificadores permanecen como historia y compatibilidad técnica; la vigencia contractual procede de versión/aprobación. APIM Chile se retiró el 29/11/2026; el frontend publicado usa temporalmente Gateway HTTPS directo y la restauración se prevé antes de la presentación. No cambies el endpoint productivo ni presentes APIM como activo sin evidencia actual.
 
 ## 1. PRIMER PASO SIEMPRE: identifica dónde estás
 
