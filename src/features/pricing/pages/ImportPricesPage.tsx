@@ -22,7 +22,7 @@ import { UnsavedPriceGuard } from "../components/UnsavedPriceGuard";
 import { useUnsavedPriceNavigation } from "../hooks/useUnsavedPriceNavigation";
 
 export function ImportPricesPage() {
-  const context = usePricingContext();
+  const context = usePricingContext(false, false);
   const form = usePriceImport();
   const [batchId, setBatchId] = useState("");
   const blocker = useUnsavedPriceNavigation(!!form.file, form.preview.busy);

@@ -39,8 +39,8 @@ export function ExportJobPanel({
 
   // Only a completed, current job with a genuine downloadable resource may be
   // downloaded. Mock mode exposes a real CSV artifact and never fakes XLSX.
-  const canDownload =
-    isCompleted && !stale && (dataMode === "api" || job?.format === "CSV");
+  const supportsFormat = dataMode === "api" || job?.format === "CSV";
+  const canDownload = isCompleted && !stale && supportsFormat;
 
   return (
     <SectionCard
@@ -124,8 +124,8 @@ export function ExportJobPanel({
                         : "XLSX completado sin archivo descargable"
                     }
                   >
-                    {job.format === "CSV"
-                      ? job.file_name ?? "catalogo_exportado.csv"
+                    {supportsFormat
+                      ? job.file_name ?? (job.format === "CSV" ? "catalogo_exportado.csv" : "catalogo_exportado.xlsx")
                       : "La exportación terminó, pero el archivo solicitado no está disponible."}
                 </FeedbackAlert>
               )}

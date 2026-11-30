@@ -64,43 +64,6 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
                 scopeId,
                 catalogSelection: createPricingCatalogSelection(commercialCatalog, catalogServices.catalog),
                 canManagePricing: () => session?.snapshot().user?.roles.includes("GESTOR_COMERCIAL") === true,
-                listCatalogTargets: async signal => {
-                const targets = [];
-                const pageSize = 100;
-                let page = 1;
-                let totalPages: number;
-                let reportedTotal: number | undefined;
-                const productIds = new Set<string>();
-                const targetIds = new Set<string>();
-                const skus = new Set<string>();
-                do {
-                  const result = await commercialCatalog.list({ page, pageSize, status: "all" }, undefined, signal);
-                  if (result.page !== page || result.pageSize !== pageSize || (reportedTotal !== undefined && reportedTotal !== result.total) || result.items.length !== Math.min(pageSize, Math.max(0, result.total - (page - 1) * pageSize))) throw new Error("Paginación de Catálogo incompatible.");
-                  reportedTotal = result.total;
-                  totalPages = Math.ceil(result.total / pageSize);
-                  const productsWithVariants = result.items.filter(product => product.hasVariants);
-                  const variantsByProduct = await listVariantsByProduct(commercialCatalog, productsWithVariants, pageSize, signal);
-                  for (const product of result.items) {
-                    if (!product.id || productIds.has(product.id) || !(product.commerciallyActive === true || product.status === "ACTIVO")) throw new Error("Catálogo devolvió una identidad de producto duplicada o no comercialmente activa.");
-                    productIds.add(product.id);
-                    const productTargetId = product.id;
-                    if (targetIds.has(productTargetId)) throw new Error("Catálogo devolvió un objetivo de Pricing duplicado.");
-                    targetIds.add(productTargetId);
-                    targets.push({ id: productTargetId, label: product.name, productId: product.id, kind: "product" as const, ...(product.skuBase ? { referenceSku: product.skuBase } : {}) });
-                    if (product.hasVariants) {
-                      for (const variant of variantsByProduct.get(product.id) ?? []) if (variant.status === "ACTIVA") {
-                        if (!variant.sku || skus.has(variant.sku) || targetIds.has(`sku:${variant.sku}`)) throw new Error("Catálogo devolvió un SKU u objetivo de Pricing duplicado.");
-                        skus.add(variant.sku);
-                        targetIds.add(`sku:${variant.sku}`);
-                        targets.push({ id: `sku:${variant.sku}`, label: `${product.name} · ${variant.sku}`, productId: product.id, kind: "variant" as const, sku: variant.sku, productTargetId });
-                      }
-                    }
-                  }
-                  page++;
-                } while (page <= totalPages);
-                if (productIds.size !== (reportedTotal ?? 0)) throw new Error("La selección de Pricing no cubre el catálogo completo.");
-                return targets;
-                },
               }),
           }
         : {}),

@@ -9,6 +9,8 @@ export const PricingContext = createContext<{
   retryCatalog: () => void;
   watchCatalog: () => () => void;
 } | null>(null);
+export const RoutePricingCatalogContext = createContext<RequestState<PriceTarget[]> | null>(null);
+
 export function usePricingRuntime() {
   const context = useContext(PricingContext);
   if (!context) throw new Error("Pricing requiere un PricingProvider.");

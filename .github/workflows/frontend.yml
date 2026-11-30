@@ -617,7 +617,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: Taller-SW-Web/G6-Productos-Ofertas-backend
-          ref: d83954d469b010c9d2ce72e00b7e023e44879f3a
+          ref: 76303e863763b0839ee99584d0d298d2b0d094da
           path: backend
           persist-credentials: false
       - name: Obtener contratos vigentes
@@ -631,7 +631,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C ../backend rev-parse HEAD)" = 'd83954d469b010c9d2ce72e00b7e023e44879f3a'
+          test "$(git -C ../backend rev-parse HEAD)" = '76303e863763b0839ee99584d0d298d2b0d094da'
           test "$(git -C ../docs rev-parse HEAD)" = '5f30802129ba4bbc0674dcc5878f10065f443118'
           printf 'frontend=%s\nbackend=%s\ndocs=%s\n' "$(git rev-parse HEAD)" "$(git -C ../backend rev-parse HEAD)" "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
           cat "$RUNNER_TEMP/real-stack-revisions.txt" >> "$GITHUB_STEP_SUMMARY"
@@ -657,6 +657,11 @@ jobs:
         run: npx playwright test --config playwright.real.config.ts
       - name: Exigir escenarios reales ejecutados
         run: node scripts/ci/verify-real-playwright.mjs test-results/real-stack-results.json
+      - name: Verificar rechazo de exportación sin fuente configurada
+        env:
+          VITE_DATA_MODE: api
+          VITE_G6_ADMIN_API_ENABLED: 'true'
+        run: npx playwright test --config playwright.bulk-preadmission.config.ts
       - name: Conservar evidencia real y revisiones
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -664,6 +669,7 @@ jobs:
           name: api-real-${{ github.sha }}
           path: |
             frontend/test-results/real-stack-results.json
+            frontend/test-results/bulk-preadmission-results.json
             frontend/test-results/**/*.zip
             ${{ runner.temp }}/real-stack-revisions.txt
           if-no-files-found: warn

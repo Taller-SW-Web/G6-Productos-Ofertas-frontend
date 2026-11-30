@@ -115,9 +115,9 @@ function PriceSelectionForm({ selection, products, initialProduct, target, chann
 }) {
   const [product, setProduct] = useState<PricingProductOption | undefined>(() => initialProduct ?? (target ? {
     target: target.kind === "product" ? target : {
-      id: target.productId, productId: target.productId, label: target.productId, kind: "product",
+      id: target.productId, productId: target.productId, label: target.productName ?? target.label, kind: "product",
     },
-    hasVariants: true,
+    hasVariants: target.kind === "variant" || target.hasVariants === true,
   } : undefined));
   const [variant, setVariant] = useState(target?.kind === "variant" ? target : undefined);
   const [draftChannel, setDraftChannel] = useState(channel);

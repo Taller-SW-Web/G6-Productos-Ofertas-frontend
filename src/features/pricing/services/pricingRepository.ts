@@ -16,8 +16,8 @@ interface TargetContext {
   productId: string;
 }
 export type PriceTarget =
-  | (TargetContext & { kind: "product"; referenceSku?: string; initialRegular?: string })
-  | (TargetContext & { kind: "variant"; sku: string; productTargetId: string });
+  | (TargetContext & { kind: "product"; referenceSku?: string; initialRegular?: string; hasVariants?: boolean })
+  | (TargetContext & { kind: "variant"; sku: string; productTargetId: string; productName?: string });
 export interface PriceView {
   id: string;
   name: string;

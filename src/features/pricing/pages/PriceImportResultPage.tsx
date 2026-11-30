@@ -30,7 +30,7 @@ export function PriceImportResultPage() {
   );
 }
 function BatchContent({ id }: { id: string }) {
-  const context = usePricingContext();
+  const context = usePricingContext(false, false);
   const response = usePriceBatch(id);
   const batch =
     response.state.status === "success"

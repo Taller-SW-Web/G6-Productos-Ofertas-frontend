@@ -9,6 +9,9 @@ import { createCatalogServices } from "../src/features/catalog/services/catalogS
 import { MockTaxonomyRepository } from "../src/features/catalog/adapters/mockTaxonomyRepository";
 import type { AttributeSchema, TaxonomyRepository } from "../src/features/catalog/services/taxonomyRepository";
 
+// Node tests share the singleton with other specs running in the same worker.
+test.afterEach(() => mockCatalogRepository.reset());
+
 test("POM-04: explicit mock Taxonomy injection also governs Catalog writes", async () => {
   const taxonomy: TaxonomyRepository = {
     getCategories: async () => [{ id: "provider-category", nombre: "Categoría del provider", activo: true }],

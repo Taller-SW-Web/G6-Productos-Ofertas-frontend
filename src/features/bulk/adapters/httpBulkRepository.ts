@@ -252,8 +252,14 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
     }
     if (expectedOwner && session.snapshot?.().user?.id !== expectedOwner) throw new BulkRepositoryError("La sesión cambió mientras se procesaba la admisión. Se conserva la intención original sin atribuir la respuesta a otra identidad.", "unknown");
     if (!response.ok) {
-      const problem = await response.clone().json().catch(() => null) as { code?: unknown } | null;
+      const problem = await response.clone().json().catch(() => null) as { code?: unknown; status?: unknown; type?: unknown } | null;
       const code = typeof problem?.code === "string" ? problem.code : "ERROR_HTTP";
+      if (method === "POST" && path === root + "/exportaciones" &&
+          response.status === 503 && problem?.status === 503 &&
+          code === "SERVICIO_NO_DISPONIBLE" && problem.type === "/errores/bulk-exportacion-no-admitida/v1" &&
+          response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/problem+json") {
+        throw new BulkRepositoryError("La exportación no fue admitida. Puedes volver a solicitarla cuando el servicio esté disponible.", "rejected", 503, code);
+      }
       const statusMessage: Record<number, string> = {
         401: "El servicio rechazó el acceso a esta operación. Conserva el contexto y consulta su estado antes de repetirla.",
         403: "Tu cuenta no tiene permiso para esta operación.",

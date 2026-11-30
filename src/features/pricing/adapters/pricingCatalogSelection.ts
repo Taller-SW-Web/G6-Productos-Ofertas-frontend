@@ -13,13 +13,14 @@ function productOption(product: ProductView): PricingProductOption {
       label: product.name,
       productId: product.id,
       kind: "product",
+      hasVariants: product.hasVariants,
       ...(product.skuBase ? { referenceSku: product.skuBase } : {}),
     },
     hasVariants: product.hasVariants,
   };
 }
 
-function variantTarget(productId: string, label: string, sku: string): PriceTarget {
+function variantTarget(productId: string, label: string, sku: string): Extract<PriceTarget, { kind: "variant" }> {
   return { id: "sku:" + sku, label, productId, productTargetId: productId, kind: "variant", sku };
 }
 
@@ -52,7 +53,7 @@ export function createPricingCatalogSelection(
         const [result] = await administrative.resolveComboSkus([sku], signal);
         if (!result?.productId || !result.productoPadre || result.productoPadre.estado !== "ACTIVO" ||
             result.variante?.estado !== "ACTIVA" || result.resultado === "NO_ENCONTRADO") return null;
-        return variantTarget(result.productId, result.nombre ?? sku, sku);
+        return { ...variantTarget(result.productId, result.nombre ?? sku, sku), productName: result.productoPadre.nombre };
       }
       if (!commercial.getIdentity) throw new Error("Catálogo no ofrece la lectura de identidad.");
       const product = await commercial.getIdentity(targetId, signal);

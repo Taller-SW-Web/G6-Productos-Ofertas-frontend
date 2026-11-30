@@ -1,3 +1,4 @@
+import { expect, type Page } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -240,13 +241,14 @@ export async function navigateViaSubLink(
   await subLink.click();
 }
 
-export async function reloadVerifySessionLostAndReauth(
-  page: SpaPageLike,
-  correo = "gestor@example.test",
-): Promise<void> {
-  await page.reload();
-  await page.getByRole("heading", { name: "Iniciar sesión", exact: true }).waitFor({
-    state: "visible",
-  });
-  await loginViaReactUi(page, correo, "isolated-g7-password");
+export async function reloadVerifySameSession(page: Page): Promise<void> {
+  const [renewed] = await Promise.all([
+    page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/auth/refresh")
+    ),
+    page.reload(),
+  ]);
+  expect(renewed.status()).toBe(200);
+  await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Iniciar sesión", exact: true })).toHaveCount(0);
 }

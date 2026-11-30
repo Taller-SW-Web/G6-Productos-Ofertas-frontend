@@ -10,7 +10,7 @@ import {
   loginViaReactUi,
   navigateViaSpa,
   navigateViaSubLink,
-  reloadVerifySessionLostAndReauth,
+  reloadVerifySameSession,
   verifyGatewayAndServicesReady,
 } from "./realStackPreflight.ts";
 
@@ -31,7 +31,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     await expect(page.getByRole("main")).toBeVisible();
   });
 
-  test("1. Catalog: preparar maestros en Taxonomy, crear producto BORRADOR completo via SPA, recargar, reautenticar y verificar lectura administrativa y preparación", async ({
+  test("1. Catalog: preparar maestros en Taxonomy, crear producto BORRADOR completo via SPA, recargar, restaurar la sesión y verificar lectura administrativa y preparación", async ({
     page,
     request,
   }) => {
@@ -130,7 +130,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const createdDto = (await createRes.json()) as { product_id: string };
     expect(createdDto.product_id).toBeTruthy();
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const [listRes] = await Promise.all([
       page.waitForResponse(
         (res) =>
@@ -177,7 +177,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     }, { timeout: 10000 }).toEqual(['COMPLETED', 'COMPLETED']);
   });
 
-  test("2. Taxonomy: crear categoría via SPA, recargar, reautenticar y consultar por categoriaId", async ({
+  test("2. Taxonomy: crear categoría via SPA, recargar, restaurar la sesión y consultar por categoriaId", async ({
     page,
   }) => {
     const catName = `CatE2E-${randomUUID().slice(0, 6)}`;
@@ -208,7 +208,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const catDto = (await createRes.json()) as { categoriaId?: string };
     expect(catDto.categoriaId).toBeTruthy();
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const [treeRes] = await Promise.all([
       page.waitForResponse(
         (res) =>
@@ -335,7 +335,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(dto.price_version).toBeGreaterThan(initialPriceDto.price_version);
     expect(dto.precio_regular).toBe(99.5);
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const persistedRes = await request.get(
       `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(targetProductId)}`,
       { headers: { Authorization: `Bearer ${token}` } },
@@ -597,7 +597,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect([200, 201]).toContain(createRes.status());
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const verifyCouponRes = await request.get(
       `${env.gatewayUrl}/api/v1/cupones?codigo=${encodeURIComponent(code)}`,
       { headers: { Authorization: `Bearer ${token}` } },
@@ -618,7 +618,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(foundCoupon?.politicaCancelacion).toBe("RESTAURAR_EN_CANCELACION");
   });
 
-  test("6. Inventory: navegar a /inventario y subpágina /inventario/umbrales, mutar umbral, recargar, reautenticar y verificar valor persistido", async ({
+  test("6. Inventory: navegar a /inventario y subpágina /inventario/umbrales, mutar umbral, recargar, restaurar la sesión y verificar valor persistido", async ({
     page,
   }) => {
     const [stockRes] = await Promise.all([
@@ -657,7 +657,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect([200, 204]).toContain(putRes.status());
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     await navigateViaSpa(page, "/inventario");
     const [afterReload] = await Promise.all([
       page.waitForResponse(
@@ -793,7 +793,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const comboDto = (await createRes.json()) as { combo_id: string };
     expect(comboDto.combo_id).toBeTruthy();
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     await navigateViaSpa(page, "/combos");
     const [detailRes] = await Promise.all([
       page.waitForResponse(
@@ -1123,16 +1123,4 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect([400, 422]).toContain(response.status());
   });
 
-  test("8d. Bulk devuelve 503 antes de admitir una exportación sin fuente autorizada", async ({ request }) => {
-    const env = assertRealStackPreflight();
-    const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
-    for (const formato of ["CSV", "XLSX"]) {
-      const response = await request.post(`${env.gatewayUrl}/api/v1/carga-masiva/productos/exportaciones`, {
-        headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() },
-        data: { formato },
-      });
-      expect(response.status()).toBe(503);
-      expect(await response.json()).toMatchObject({ code: "SERVICIO_NO_DISPONIBLE" });
-    }
-  });
 });

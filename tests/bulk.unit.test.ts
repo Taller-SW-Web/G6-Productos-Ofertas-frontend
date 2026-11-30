@@ -396,6 +396,23 @@ describe("adaptador HTTP de Bulk", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it.each([true, false])("V-01: permite otro intento solo si 503 certifica preadmisión (%s)", async (preadmission) => {
+    const storage = createMemoryStorage(); vi.stubGlobal("sessionStorage", storage);
+    const type = preadmission ? "/errores/bulk-exportacion-no-admitida/v1" : "about:blank";
+    const request = vi.fn(async () => new Response(JSON.stringify({ type, status: 503, code: "SERVICIO_NO_DISPONIBLE" }), {
+      status: 503, headers: { "content-type": "application/problem+json" },
+    }));
+    const session = { ...testSession, snapshot: () => ({ user: { id: fakeOwnerA, nombreCompleto: "H4", correo: "a@example.invalid", roles: [] }, mfa: false, busy: false, notice: "", expiresAt: null }) };
+    try {
+      const repository = createHttpBulkRepository({ request }, session);
+      const category = preadmission ? "rejected" : "unknown";
+      await expect(repository.createExport("CSV")).rejects.toMatchObject({ category });
+      await expect(repository.createExport("CSV")).rejects.toMatchObject({ category });
+      expect(request).toHaveBeenCalledTimes(preadmission ? 2 : 1);
+      expect(storage.length).toBe(preadmission ? 0 : 1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("BUL-13: exportación confirmada conserva export_id y permite seguimiento GET sin repetir POST", async () => {
     const storage = createMemoryStorage(); vi.stubGlobal("sessionStorage", storage);
     const exportId = "33333333-3333-4333-8333-333333333333";
