@@ -35,7 +35,7 @@ describe("habilitación administrativa explícita para un backend compatible", (
     expect(supportsAdministrativeContracts(true, gateway)).toBe(true);
   });
   it("conserva el proxy fijo de Vercel sin alterar su destino", () => {
-    const proxy = resolveGatewayOrigin("https://apim-g6-productos-chile.azure-api.net", location, true);
+    const proxy = resolveGatewayOrigin(azure, location, true);
     expect(proxy).toBe(location.origin);
     expect(supportsAdministrativeContracts(false, proxy)).toBe(false);
     expect(supportsAdministrativeContracts(true, proxy)).toBe(true);

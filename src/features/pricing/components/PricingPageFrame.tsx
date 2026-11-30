@@ -26,7 +26,7 @@ export function PricingPageFrame({
   requiresTarget?: boolean;
   actions?: ReactNode;
 }) {
-  const context = usePricingContext();
+  const context = usePricingContext(false, requiresTarget);
   const runtime = usePricingRuntime();
   const retryCatalog = useRetryPricingCatalog();
   const Tools = runtime.ReviewTools;

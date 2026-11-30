@@ -26,6 +26,8 @@ function createCsvSummaryScanner(exactHeaders = false) {
   let rowFieldCount = 1;
   let currentRowHasData = false;
   let skipLineFeed = false;
+  let needsLineFeed = false;
+  const lineEndingError = "Los saltos de línea CSV deben usar CRLF según RFC 4180.";
   let headers: string[] | undefined;
   let dataRows = 0;
   let malformedRow: CsvFileSummary["malformedRow"];
@@ -82,6 +84,14 @@ function createCsvSummaryScanner(exactHeaders = false) {
       const char = chunk[i] ?? "";
       const nextChar = chunk[i + 1];
 
+      if (exactHeaders) {
+        if ((needsLineFeed && char !== "\n") || (!needsLineFeed && char === "\n")) {
+          error = lineEndingError;
+          break;
+        }
+        needsLineFeed = char === "\r";
+      }
+
       if (skipLineFeed) {
         skipLineFeed = false;
         if (char === "\n") continue;
@@ -133,7 +143,7 @@ function createCsvSummaryScanner(exactHeaders = false) {
         continue;
       }
 
-      if (afterClosingQuote && char !== " " && char !== "\t") {
+      if (afterClosingQuote && (exactHeaders || (char !== " " && char !== "\t"))) {
         error = "El archivo CSV contiene caracteres después de cerrar comillas sin un delimitador de columna.";
         continue;
       }
@@ -147,6 +157,7 @@ function createCsvSummaryScanner(exactHeaders = false) {
   };
 
   const finish = (): CsvFileSummary => {
+    if (!error && exactHeaders && needsLineFeed) error = lineEndingError;
     if (pendingQuote) {
       pendingQuote = false;
       insideQuotes = false;

@@ -124,6 +124,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/bulk-svc/migrations/0007_bulk_retry_v1.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0008_h5_outbox_delivery.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0009_h5_outbox_delivery_all_destinations.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0010_import_admission_invariant.sql" },
     ],
   },
 };

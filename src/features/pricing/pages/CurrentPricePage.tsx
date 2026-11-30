@@ -1,18 +1,20 @@
-import { useContext, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Button, Skeleton, Stack, Text } from "@mantine/core";
-import { EmptyState, FeedbackAlert } from "../../../components/shared";
-import { PriceSummary } from "../components/PriceSummary";
-import { priceChannelLabel } from "../services/pricePresentation";
-import { PriceBreakdown } from "../components/PriceBreakdown";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Button, Stack } from "@mantine/core";
+import { CurrentPriceResult } from "../components/CurrentPriceResult";
 import { PriceFilters } from "../components/PriceFilters";
-import { useCurrentPrice } from "../hooks/useCurrentPrice";
+import { ApiCurrentPricePage } from "./ApiCurrentPricePage";
+import { usePricingRuntime } from "../services/PricingContext";
 import { usePricingContext } from "../hooks/usePricingContext";
 import type { PriceQuery } from "../services/pricingRepository";
-import { PricingLinks, PricingPageFrame } from "../components/PricingPageFrame";
-import { DataModeContext } from "../../../app/config/DataModeContext";
+import { PricingPageFrame } from "../components/PricingPageFrame";
 
 export function CurrentPricePage() {
+  const { catalogSelection } = usePricingRuntime().service;
+  return catalogSelection ? <ApiCurrentPricePage selection={catalogSelection} /> : <LocalCurrentPricePage />;
+}
+
+function LocalCurrentPricePage() {
   const context = usePricingContext();
   return (
     <PricingPageFrame
@@ -51,13 +53,8 @@ function CurrentPriceContent({
   onApply: (query: PriceQuery) => void;
 }) {
   const context = usePricingContext();
-  const [params] = useSearchParams();
-  const mode = useContext(DataModeContext);
   const [draft, setDraft] = useState(query);
   const [revision, setRevision] = useState(0);
-  const { state, previous } = useCurrentPrice(query, revision);
-  const snapshot = state.status === "success" ? state.result : previous;
-  const fresh = state.status === "success" && state.result !== null;
   return (
     <Stack gap="lg">
       <PriceFilters
@@ -70,61 +67,7 @@ function CurrentPriceContent({
           setRevision((value) => value + 1);
         }}
       />
-      {state.status === "loading" && (
-        <Stack gap="sm" role="status">
-          <Text size="sm">
-            {previous ? "Actualizando consulta…" : "Cargando precio…"}
-          </Text>
-          {!previous && <Skeleton height={120} radius="md" />}
-        </Stack>
-      )}
-      {state.status === "error" && (
-        <FeedbackAlert
-          semantic="error"
-          title="Precio no disponible"
-          actions={
-            <Button
-              variant="outline"
-              onClick={() => setRevision((value) => value + 1)}
-            >
-              Volver a consultar
-            </Button>
-          }
-        >
-          {state.message}
-        </FeedbackAlert>
-      )}
-      {snapshot && (
-        <>
-          {!fresh && (
-            <FeedbackAlert
-              semantic="warning"
-              title="Última consulta disponible"
-            >
-              Se conserva la última lectura de este objetivo; no se presenta
-              como una consulta actualizada. Las acciones que requieren lectura
-              vigente están bloqueadas.
-            </FeedbackAlert>
-          )}
-          {query.channel !== "global" &&
-            snapshot.price.channel === "global" && (
-              <FeedbackAlert semantic="info" title="Fallback al precio global">
-                Para el canal {priceChannelLabel(query.channel)} seleccionado, el precio disponible
-                corresponde al alcance global.
-              </FeedbackAlert>
-            )}
-          <PriceSummary price={snapshot.price} />
-          {fresh && <PricingLinks suffix={`?${params.toString()}`} canEdit={mode !== "api" ||
-            (!snapshot.price.inherited && snapshot.price.channel === query.channel)} />}
-          <PriceBreakdown rows={snapshot.breakdown} />
-        </>
-      )}
-      {state.status === "success" && !state.result && (
-        <EmptyState
-          title="Sin precio aplicable"
-          description="No hay un precio disponible para la selección."
-        />
-      )}
+      <CurrentPriceResult query={query} revision={revision} onRetry={() => setRevision(value => value + 1)} />
     </Stack>
   );
 }

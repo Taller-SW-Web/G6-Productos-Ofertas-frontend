@@ -14,11 +14,11 @@ export function usePricingRuntime() {
   if (!context) throw new Error("Pricing requiere un PricingProvider.");
   return context.runtime;
 }
-export function usePricingCatalog() {
+export function usePricingCatalog(enabled = true) {
   const context = useContext(PricingContext);
   if (!context) throw new Error("Pricing requiere un PricingProvider.");
   const { watchCatalog } = context;
-  useEffect(watchCatalog, [watchCatalog]);
+  useEffect(() => enabled ? watchCatalog() : undefined, [enabled, watchCatalog]);
   return context.catalog;
 }
 export function useRetryPricingCatalog() {

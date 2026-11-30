@@ -10,11 +10,11 @@ test("H74-01: buildCommand usa el script y respeta el limite de 256 caracteres",
 });
 
 test("el build aplica los valores por defecto solo si no estan definidos", () => {
-  const original = { PATH: "existing-path", VITE_DATA_MODE: undefined, VITE_GATEWAY_ORIGIN: "https://apim-g6-productos-chile.azure-api.net", VITE_G7_API_BASE: "https://g7.example.test/api/v1" };
+  const original = { PATH: "existing-path", VITE_DATA_MODE: undefined, VITE_GATEWAY_ORIGIN: "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io", VITE_G7_API_BASE: "https://g7.example.test/api/v1" };
   assert.deepEqual(vercelBuildEnvironment(original), {
     PATH: "existing-path",
     VITE_DATA_MODE: "api",
-    VITE_GATEWAY_ORIGIN: "https://apim-g6-productos-chile.azure-api.net",
+    VITE_GATEWAY_ORIGIN: "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io",
     VITE_G7_API_BASE: "https://g7.example.test/api/v1",
     VITE_G6_READ_DEMO: "false",
     VITE_G6_ADMIN_API_ENABLED: "false",
@@ -55,12 +55,20 @@ test("el wrapper propaga fallos del build y termina en error si no hay estado", 
   assert.equal(buildVercel({ VITE_DATA_MODE: "mock" }, () => ({ status: null, signal: "SIGTERM" })), 1);
 });
 
-test("API sin configuración explícita o con bypass ACA falla antes del build", () => {
+test("API requiere un Gateway HTTPS directo y un origen G7 explícito", async () => {
+  const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const rewrite = config.rewrites.find(rule => rule.source === "/api/v1/:path*");
+  const gateway = new URL(rewrite.destination);
+  assert.equal(gateway.origin, "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io");
+  assert.equal(gateway.pathname, "/api/v1/:path*");
+  assert.equal(config.rewrites[0].source, "/g7/api/v1/:path*");
   assert.throws(() => vercelBuildEnvironment({}), /VITE_GATEWAY_ORIGIN/);
-  assert.throws(() => vercelBuildEnvironment({ VITE_GATEWAY_ORIGIN: "https://apim.example.test" }), /VITE_G7_API_BASE/);
-  assert.throws(() => vercelBuildEnvironment({ VITE_GATEWAY_ORIGIN: "https://gateway.example.azurecontainerapps.io", VITE_G7_API_BASE: "https://g7.example.test/api/v1" }), /APIM/);
-  assert.throws(() => vercelBuildEnvironment({ VITE_GATEWAY_ORIGIN: "https://gateway.example.azurecontainerapps.io.", VITE_G7_API_BASE: "https://g7.example.test/api/v1" }), /APIM/);
-  assert.doesNotThrow(() => vercelBuildEnvironment({ VITE_GATEWAY_ORIGIN: "https://notazurecontainerapps.io", VITE_G7_API_BASE: "https://g7.example.test/api/v1" }));
+  assert.throws(() => vercelBuildEnvironment({ VITE_GATEWAY_ORIGIN: gateway.origin }), /VITE_G7_API_BASE/);
+  const env = { VITE_G7_API_BASE: "https://g7.example.test/api/v1" };
+  assert.doesNotThrow(() => vercelBuildEnvironment({ ...env, VITE_GATEWAY_ORIGIN: gateway.origin }));
+  for (const origin of ["https://old.azure-api.net", "https://old.azure-api.net.", "http://host.test", "https://host.test/api/v1"]) {
+    assert.throws(() => vercelBuildEnvironment({ ...env, VITE_GATEWAY_ORIGIN: origin }), /VITE_GATEWAY_ORIGIN/);
+  }
 });
 
 test("SPA conserva rutas profundas y excluye assets y rutas API ausentes", async () => {

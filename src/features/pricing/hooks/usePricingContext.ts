@@ -5,10 +5,10 @@ import type { PriceQuery } from "../services/pricingRepository";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 const channels: PriceQuery["channel"][] = ["global", "retail", "marketplace", "chatbot", "ventas"];
 
-export function usePricingContext(skuLookup = false) {
+export function usePricingContext(skuLookup = false, watchCatalog = true) {
   const [params, setParams] = useSearchParams();
   const mode = useContext(DataModeContext);
-  const catalog = usePricingCatalog();
+  const catalog = usePricingCatalog(watchCatalog);
   const targets = catalog.status === "success" ? catalog.result : [];
   const raw = params.get("target");
   // Default only to an available product. Never select a variant or fabricate an ID.

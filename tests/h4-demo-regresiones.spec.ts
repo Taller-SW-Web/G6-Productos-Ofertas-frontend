@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 const csv = [
   "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial",
   "ALTA,,,SKU-H4-E2E,,Producto H4,Prueba contractual,44444444-4444-4444-8444-444444444444,55555555-5555-4555-8555-555555555555,66666666-6666-4666-8666-666666666666,false,49.90,[],,,0",
-].join("\n") + "\n";
+].join("\r\n") + "\r\n";
 const csvBytes = Buffer.from(csv);
 function deterministicBatch(correlation: string, file: Buffer): string {
   const contentHash = createHash("sha256").update(file).digest("hex");

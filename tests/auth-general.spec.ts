@@ -88,7 +88,7 @@ for (const scenario of ["selected", "uncertain", "pending-late", "logout", "othe
     const headers = "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial";
     await page.locator('input[type="file"]').setInputFiles({
       name: "borrador-audit.csv", mimeType: "text/csv",
-      buffer: Buffer.from(`${headers}\nALTA,,,SKU-AUDIT,,Borrador,,,,,false,10,,,,0\n`),
+      buffer: Buffer.from(`${headers}\r\nALTA,,,SKU-AUDIT,,Borrador,,,,,false,10,,,,0\r\n`),
     });
     await page.getByRole("button", { name: "Continuar a revisión", exact: true }).click();
     await expect(page.getByText("borrador-audit.csv", { exact: true })).toBeVisible();
@@ -742,3 +742,85 @@ test("una respuesta JWE inesperada no abre una sesion de G6", async ({ page }) =
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }))).not.toMatch(/eyJ|refreshToken|challengeToken/);
 });
+
+for (const total of [40, 101]) {
+  test("Pricing /precios acota consultas de catálogo y precio con " + total + " productos", async ({ page }) => {
+    test.setTimeout(65_000);
+    adminApi = true;
+    const requests: string[] = [];
+    const id = (n: number) => "b1000000-0000-4000-8000-" + String(n).padStart(12, "0");
+    const products = Array.from({ length: total }, (_, i) => ({
+      product_id: id(i + 1), name: "Producto precios " + (i + 1), sku_base: "BASE-" + (i + 1),
+      tiene_variantes: true, categoria_id: id(800), marca_id: id(801), tipo_producto_id: id(802),
+    }));
+    let priceStatus = 200;
+    await page.route(`http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}/api/v1/**`, async route => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const pagina = Number(searchParams.get("pagina") ?? 1);
+      const tamanio = Number(searchParams.get("tamanio") ?? 100);
+      if (pathname === "/api/v1/productos") {
+        requests.push("productos:" + pagina);
+        return route.fulfill({ json: {
+          pagina, tamanio, total, items: products.slice((pagina - 1) * tamanio, pagina * tamanio),
+        } });
+      }
+      if (pathname.endsWith("/variantes")) {
+        const productId = pathname.split("/").at(-2);
+        const items = Array.from({ length: 6 }, (_, i) => ({
+          variant_id: id(1000 + Number(productId?.slice(-3)) * 6 + i),
+          sku: "SKU-" + productId?.slice(-3) + "-" + (i + 1), status: "ACTIVA",
+        }));
+        requests.push("variantes:" + productId + ":" + pagina);
+        return route.fulfill({ json: { items, meta: { pagina, tamanio, total: items.length } } });
+      }
+      if (pathname.startsWith("/api/v1/precios/")) {
+        requests.push("precio:" + pathname + (searchParams.size ? "?" + searchParams : ""));
+        if (priceStatus !== 200) return route.fulfill({
+          status: priceStatus, headers: { "Retry-After": "1" },
+          json: { code: priceStatus === 401 ? "TOKEN_INVALIDO" : "SERVICIO_NO_DISPONIBLE" },
+        });
+        const sku = pathname.includes("/skus/") ? pathname.split("/").at(-1) : undefined;
+        return route.fulfill({ json: {
+          ...(sku ? { sku, origen: "SKU_OVERRIDE", vigencia_id: id(900) } : { product_id: pathname.split("/").at(-1) }),
+          precio_regular: 35, precio_oferta: null, currency: "PEN", channel_id: searchParams.get("canal"),
+          valid_from: "2026-10-01T00:00:00Z", valid_until: null, price_version: 1,
+        } });
+      }
+      return route.fulfill({ status: 403, json: { code: "SCOPE_INSUFICIENTE" } });
+    });
+    await page.goto("/cupones");
+    await login(page);
+    await page.getByRole("link", { name: "Consultar precios", exact: true }).click();
+    await expect(page.getByText("Última consulta disponible", { exact: true })).toHaveCount(0);
+    await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(1);
+    await expect(page.getByText("Sin precio aplicable", { exact: true })).toHaveCount(0);
+    await test.info().attach("peticiones-apertura", { body: JSON.stringify(requests), contentType: "application/json" });
+    expect(requests.filter(item => item.startsWith("productos:"))).toEqual(["productos:1"]);
+    expect(requests.filter(item => item.startsWith("variantes:"))).toEqual([]);
+
+    await page.getByRole("combobox", { name: "Variante (SKU)" }).click();
+    await expect(page.getByRole("option", { name: "SKU-001-3", exact: true })).toBeVisible();
+    await page.getByRole("option", { name: "SKU-001-3", exact: true }).click();
+    await page.getByRole("button", { name: "Consultar", exact: true }).click();
+    await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(2);
+    await expect.poll(() => requests.filter(item => item.startsWith("variantes:"))).toEqual(["variantes:" + id(1) + ":1"]);
+
+    if (total > 40) {
+      await page.getByRole("button", { name: "Siguientes productos" }).click();
+      await expect.poll(() => requests.filter(item => item.startsWith("productos:"))).toEqual(["productos:1", "productos:2"]);
+    }
+    for (const status of [429, 503, 401]) {
+      priceStatus = status;
+      const before = requests.filter(item => item.startsWith("precio:")).length;
+      const button = status === 429 ? "Consultar" : "Volver a consultar";
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await expect(page.getByText("Precio no disponible", { exact: true })).toBeVisible();
+      // The common transport may refresh once after a confirmed TOKEN_INVALIDO.
+      await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(before + (status === 401 ? 2 : 1));
+    }
+    const settled = requests.slice();
+    await new Promise(resolve => setTimeout(resolve, 25_000));
+    expect(requests).toEqual(settled);
+    await expect(page.getByRole("link", { name: "Consultar precios", exact: true })).toBeVisible();
+  });
+}

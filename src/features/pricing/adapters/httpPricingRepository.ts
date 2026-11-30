@@ -44,6 +44,7 @@ export interface HttpPricingRepositoryDependencies {
   transport: PricingHttpTransport;
   scopeId?: () => string | null;
   listCatalogTargets?: (signal: AbortSignal) => Promise<PriceTarget[]>;
+  catalogSelection?: import("../services/pricingRepository").PricingCatalogSelection;
   canManagePricing?: () => boolean;
   channelIds?: PricingChannelIds;
   onUpdated?: (
@@ -211,8 +212,9 @@ export function createHttpPricingRepository(
     signal: AbortSignal,
     fresh = true,
   ): Promise<PriceTarget> {
-    const targets = await catalogTargets(signal, fresh);
-    const target = targets.find((item) => item.id === targetId);
+    const target = dependencies.catalogSelection
+      ? await dependencies.catalogSelection.resolve(targetId, signal)
+      : (await catalogTargets(signal, fresh)).find((item) => item.id === targetId);
     if (!target) {
       throw new PricingFailure(
         "error",
@@ -374,13 +376,16 @@ export function createHttpPricingRepository(
   }
 
   return {
+    catalogSelection: dependencies.catalogSelection,
     async listTargets(signal) {
       return catalogTargets(signal, true);
     },
 
-    async read(query: PriceQuery, signal) {
+    async read(query: PriceQuery, signal, selectedTarget) {
       const owner = dependencies.scopeId?.();
-      const target = await targetById(query.targetId, signal, false);
+      const target = selectedTarget?.id === query.targetId
+        ? selectedTarget
+        : await targetById(query.targetId, signal, false);
       const price = await readTarget(target, query.channel, signal);
       if (dependencies.scopeId?.() !== owner) throw new PricingFailure("unknown", "La sesión cambió durante la lectura de Pricing.");
       return price ? { price, breakdown: [] } : null;

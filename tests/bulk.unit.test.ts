@@ -935,6 +935,13 @@ describe("Bulk local file checks", () => {
     const row = BULK_TEMPLATE_V2_HEADERS.map(() => "x").join(",");
     const headers = BULK_TEMPLATE_V2_HEADERS.join(",");
     expect((await checkLocalFile(new File([`${headers}\r\n${row}\r\n`], "TEST_G6_AUDIT.csv"), undefined, 2)).valid).toBe(true);
+    for (const separator of ["\n", "\r"]) {
+      expect((await checkLocalFile(new File([headers + separator + row], "saltos.csv"), undefined, 2)).errors[0]).toContain("CRLF");
+      const quoted = row.replace("x", '"con coma, texto' + separator + 'otra línea"');
+      expect((await checkLocalFile(new File([headers + "\r\n" + quoted], "celda.csv"), undefined, 2)).errors[0]).toContain("CRLF");
+    }
+    const quoted = row.replace("x", '"España, ""Perú""\r\nsegunda línea"');
+    expect((await checkLocalFile(new File(["\uFEFF" + headers + "\r\n" + quoted], "unicode.csv"), undefined, 2)).valid).toBe(true);
     for (const invalid of ["COLUMNA_INVALIDA\r\nx\r\n", `${headers.toUpperCase()}\r\n${row}\r\n`, `${[...BULK_TEMPLATE_V2_HEADERS].reverse().join(",")}\r\n${row}\r\n`]) {
       const result = await checkLocalFile(new File([invalid], "TEST_G6_AUDIT.csv"), undefined, 2);
       expect(result.valid).toBe(false);

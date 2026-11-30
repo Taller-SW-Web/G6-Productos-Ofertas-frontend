@@ -128,7 +128,7 @@ describe("consultas contractuales de lectura", () => {
     if (fileResult.kind === "file") expect(fileResult.filename).toBe("errores.csv");
   });
   it("en Vercel utiliza el proxy al mismo origen y mantiene el destino explícito fuera de Vercel", () => {
-    const azure = "https://apim-g6-productos-chile.azure-api.net";
+    const azure = "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io";
     expect(resolveGatewayOrigin(azure, { hostname: "fork.vercel.app", origin }, true)).toBe(origin);
     expect(resolveGatewayOrigin(azure, { hostname: "localhost", origin }, false)).toBe(azure);
     expect(resolveGatewayOrigin("https://otro.example.test", { hostname: "fork.vercel.app", origin }, true)).toBe("https://otro.example.test");

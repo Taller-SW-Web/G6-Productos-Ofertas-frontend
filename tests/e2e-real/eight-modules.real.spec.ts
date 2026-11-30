@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import {
   assertRealStackPreflight,
@@ -934,7 +935,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect((initialSnap.rows ?? []).length).toBeGreaterThanOrEqual(1);
   });
 
-  test("8b. Bulk (procesamiento integral con mensajería): exige COMPLETED, conteo íntegro de filas, cero errores y sin conciliación pendiente", async ({
+  for (const format of ["CSV", "XLSX"] as const) test(`8b. Bulk ${format} termina en COMPLETED con datos en los tres dominios`, async ({
     page,
     request,
   }) => {
@@ -973,16 +974,14 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect([200, 201]).toContain(typeRes.status());
     const typeDto = (await typeRes.json()) as { tipoProductoId: string };
 
-    await navigateViaSpa(page, "/carga-masiva");
-    const fileInput = page.locator('input[type="file"]').first();
-    await expect(fileInput).toBeAttached();
     const v2Headers =
       "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial";
+    const sku = "BULK-E2E-INT-" + randomUUID().slice(0, 6).toUpperCase();
     const integralRow = [
       "ALTA",
       "",
       "",
-      `BULK-E2E-INT-${randomUUID().slice(0, 6).toUpperCase()}`,
+      sku,
       "",
       "Prod Bulk Integral",
       "Descripcion valida para procesamiento integral V2",
@@ -995,13 +994,35 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
       "",
       "https://example.test/bulk-integral-e2e.png",
       "10",
-    ].join(",");
-    const csvContent = `${v2Headers}\r\n${integralRow}\r\n`;
-    await fileInput.setInputFiles({
-      name: "lote-integral-e2e.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(csvContent, "utf8"),
-    });
+    ];
+    const file = format === "CSV"
+      ? { name: "lote-integral.csv", mimeType: "text/csv", buffer: Buffer.from(v2Headers + "\r\n" + integralRow.join(",") + "\r\n") }
+      : await (async () => {
+          const mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+          await navigateViaSpa(page, "/carga-masiva/descargas");
+          await page.getByRole("radio", { name: "XLSX", exact: true }).check();
+          const [template, download] = await Promise.all([
+            page.waitForResponse(response => response.url().endsWith("/plantilla?formato=XLSX")),
+            page.waitForEvent("download"),
+            page.getByRole("button", { name: "Descargar XLSX", exact: true }).click(),
+          ]);
+          expect(template.status()).toBe(200);
+          expect(template.headers()["content-type"]).toContain(mimeType);
+          expect(download.suggestedFilename()).toMatch(/\.xlsx$/i);
+          const downloaded = await download.path();
+          expect(downloaded).not.toBeNull();
+          expect(readFileSync(downloaded!).subarray(0, 4).toString("hex")).toBe("504b0304");
+          const workbook = resolve(
+            process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+            "dist/apps/bulk-svc/domain/bulk-template-v2.js",
+          );
+          const { createBulkTemplateXlsx } = await import(pathToFileURL(workbook).href) as {
+            createBulkTemplateXlsx(rows: readonly (readonly string[])[]): Buffer;
+          };
+          return { name: "lote-integral.xlsx", mimeType, buffer: createBulkTemplateXlsx([integralRow]) };
+        })();
+    await navigateViaSpa(page, "/carga-masiva");
+    await page.locator('input[type="file"]').first().setInputFiles(file);
     await page.getByRole('button', { name: 'Continuar a revisión', exact: true }).click();
     const uploadBtn = page.getByRole('button', { name: 'Confirmar importación', exact: true }).first();
     await expect(uploadBtn).toBeVisible();
@@ -1065,51 +1086,53 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(Array.isArray(batchSnapshot.rows)).toBe(true);
     expect((batchSnapshot.rows ?? []).length).toBe(batchSnapshot.total_rows);
     expect(batchSnapshot.rows?.[0]?.status).toBe("COMPLETED");
+    const persisted = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: { sql: `SELECT
+        (SELECT count(*)::int FROM catalog.products WHERE sku_base = '${sku}') AS products,
+        (SELECT count(*)::int FROM pricing.prices p JOIN pricing.price_validities v ON v.price_id = p.id
+          WHERE p.sku = '${sku}' AND v.precio_regular = 25.00 AND NOT v.is_cancelled) AS prices,
+        (SELECT coalesce(sum(on_hand), 0)::int FROM inventory.stock_balance WHERE sku_id = '${sku}') AS on_hand` },
+    });
+    expect(persisted.ok()).toBe(true);
+    expect((await persisted.json()).rows).toEqual([{ products: 1, prices: 1, on_hand: 10 }]);
   });
 
-  test("8c. Bulk (CSV inválido): falla de forma explícita (400/422 o FAILED_GENERAL separado del caso positivo)", async ({
-    page,
-    request,
-  }) => {
+  test("8c. Bulk rechaza un CSV inválido antes del POST y en el Gateway", async ({ page, request }) => {
     const env = assertRealStackPreflight();
     await navigateViaSpa(page, "/carga-masiva");
-    const fileInput = page.locator('input[type="file"]').first();
-    await expect(fileInput).toBeAttached();
-    const invalidCsv = "columna_invalida\nvalor_invalido\n";
-    await fileInput.setInputFiles({
-      name: "lote-invalido-e2e.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(invalidCsv, "utf8"),
+    let posts = 0;
+    page.on("request", outgoing => {
+      if (outgoing.method() === "POST" && outgoing.url().endsWith("/carga-masiva/productos/importaciones")) posts++;
     });
-    await page.getByRole('button', { name: 'Continuar a revisión', exact: true }).click();
-    const uploadBtn = page.getByRole('button', { name: 'Confirmar importación', exact: true }).first();
-    await expect(uploadBtn).toBeVisible();
-    const [importRes] = await Promise.all([
-      page.waitForResponse(
-        (res) =>
-          res.request().method() === "POST" &&
-          new URL(res.url()).pathname === "/api/v1/carga-masiva/productos/importaciones",
-      ),
-      uploadBtn.click(),
-    ]);
-    if (importRes.status() === 202) {
-      const batchDto = (await importRes.json()) as { batch_id?: string };
-      expect(batchDto.batch_id).toBeTruthy();
-      const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
-      let snap: { status?: string; failed_rows?: number } = {};
-      for (let attempt = 0; attempt < 25; attempt += 1) {
-        const pollRes = await request.get(
-          `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(batchDto.batch_id!)}`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
-        expect(pollRes.status()).toBe(200);
-        snap = (await pollRes.json()) as typeof snap;
-        if (snap.status === "COMPLETED" || snap.status === "FAILED_GENERAL") break;
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      expect(snap.status).toBe("FAILED_GENERAL");
-    } else {
-      expect([400, 422]).toContain(importRes.status());
+    const invalid = Buffer.from("columna_invalida\r\nvalor_invalido\r\n");
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: "lote-invalido-e2e.csv", mimeType: "text/csv", buffer: invalid,
+    });
+    await expect(page.getByText(/El encabezado no corresponde a la plantilla v2/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar a revisión", exact: true })).toBeDisabled();
+    expect(posts).toBe(0);
+
+    const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
+    const response = await request.post(`${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`, {
+      headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() },
+      multipart: {
+        template_version: "2",
+        archivo: { name: "lote-invalido-e2e.csv", mimeType: "text/csv", buffer: invalid },
+      },
+    });
+    expect([400, 422]).toContain(response.status());
+  });
+
+  test("8d. Bulk devuelve 503 antes de admitir una exportación sin fuente autorizada", async ({ request }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
+    for (const formato of ["CSV", "XLSX"]) {
+      const response = await request.post(`${env.gatewayUrl}/api/v1/carga-masiva/productos/exportaciones`, {
+        headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() },
+        data: { formato },
+      });
+      expect(response.status()).toBe(503);
+      expect(await response.json()).toMatchObject({ code: "SERVICIO_NO_DISPONIBLE" });
     }
   });
 });

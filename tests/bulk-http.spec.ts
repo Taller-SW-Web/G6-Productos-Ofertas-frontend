@@ -13,7 +13,7 @@ const typeId = "66666666-6666-4666-8666-666666666666";
 const validBulkV2Csv = [
   "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial",
   `ALTA,,,SKU-HTTP-9,,"HTTP producto","Producto de prueba contractual",${categoryId},${brandId},${typeId},false,49.90,[],,,0`,
-].join("\n") + "\n";
+].join("\r\n") + "\r\n";
 const iso = "2026-11-02T12:00:00.000Z";
 function json(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}` });

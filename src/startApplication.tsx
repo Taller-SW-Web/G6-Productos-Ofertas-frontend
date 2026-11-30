@@ -11,6 +11,7 @@ import { DataModeContext } from "./app/config/DataModeContext";
 import { PromotionApiContext } from "./app/config/PromotionApiContext";
 import { AuthSessionContext } from "./app/config/AuthSessionContext";
 import { createAuthenticatedGatewayClient } from "./app/config/authenticatedGatewayClient";
+import { createPricingCatalogSelection } from "./features/pricing/adapters/pricingCatalogSelection";
 import { createHttpPricingRepository } from "./features/pricing/adapters/httpPricingRepository";
 import { configureInventoryApi } from "./features/inventory/services/inventoryProvider";
 import { createHttpInventoryRepository } from "./features/inventory/adapters/apiInventoryAdapter";
@@ -61,6 +62,7 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
               createHttpPricingRepository({
                 transport: gatewayClient,
                 scopeId,
+                catalogSelection: createPricingCatalogSelection(commercialCatalog, catalogServices.catalog),
                 canManagePricing: () => session?.snapshot().user?.roles.includes("GESTOR_COMERCIAL") === true,
                 listCatalogTargets: async signal => {
                 const targets = [];

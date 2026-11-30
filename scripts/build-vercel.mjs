@@ -16,8 +16,11 @@ export function vercelBuildEnvironment(environment) {
     }
     const gateway = new URL(configured.VITE_GATEWAY_ORIGIN);
     const host = gateway.hostname.replace(/\.$/, "");
-    if (host === "azurecontainerapps.io" || host.endsWith(".azurecontainerapps.io"))
-      throw new Error("Configura APIM como ingreso G6; no se permite omitirlo mediante ACA.");
+    if (gateway.protocol !== "https:" || gateway.username || gateway.password ||
+        gateway.pathname !== "/" || gateway.search || gateway.hash ||
+        host === "azure-api.net" || host.endsWith(".azure-api.net")) {
+      throw new Error("VITE_GATEWAY_ORIGIN debe ser un origen HTTPS directo del Gateway G6.");
+    }
   }
   return configured;
 }

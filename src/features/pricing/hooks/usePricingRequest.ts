@@ -42,7 +42,11 @@ export function usePricingRead<T>(
       stop = () => reject(new Error("La consulta excedió el tiempo permitido. Vuelve a consultar."));
       bounded.addEventListener("abort", stop, { once: true });
     });
-    void Promise.race([Promise.resolve().then(() => readCurrent(bounded)), deadline]).then(
+    const request = Promise.resolve().then(() => {
+      bounded.throwIfAborted();
+      return readCurrent(bounded);
+    });
+    void Promise.race([request, deadline]).then(
       (result) => {
         if (controller.signal.aborted) return;
         readCache.set(scopedIdentity, result);

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createElement, StrictMode, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { usePricingRead } from "../pricing/hooks/usePricingRequest";
@@ -41,4 +42,12 @@ it("PRI-04 concluye en error recuperable aunque el proveedor ignore la cancelaci
   deadline.abort();
   await waitFor(() => expect(hook.result.current.state.status).toBe("error"));
   expect(hook.result.current.state).toMatchObject({ message: expect.stringContaining("Vuelve a consultar") });
+});
+
+it("PRI-01 StrictMode no despacha la lectura que se abortó durante el montaje", async () => {
+  const read = vi.fn(async () => "una respuesta");
+  const wrapper = ({ children }: { children?: ReactNode }) => createElement(StrictMode, null, children);
+  const hook = renderHook(() => usePricingRead("strict-mount", read), { wrapper });
+  await waitFor(() => expect(hook.result.current.state).toEqual({ status: "success", result: "una respuesta" }));
+  expect(read).toHaveBeenCalledTimes(1);
 });
