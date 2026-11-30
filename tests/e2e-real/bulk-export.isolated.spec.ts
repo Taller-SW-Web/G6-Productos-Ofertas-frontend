@@ -113,7 +113,8 @@ test.describe.serial("Bulk exportación interna", () => {
       for (const { rows, format } of files) {
         expect(rows[0]).toContain("product_id");
         expect(rows[0]).toContain("inventory_observed_at");
-        const data = rows.slice(1).filter(row => row[1]?.startsWith("BULK-EXPORT-"));
+        const data = rows.slice(1);
+        expect(data.every(row => row[1]?.startsWith("BULK-EXPORT-"))).toBe(true);
         expect(data, format).toHaveLength(count === 0 ? 0 : count + 1);
         expect(data.some(row => row[2] === "BULK-EXPORT-INACTIVE")).toBe(false);
         if (count > 0) {
