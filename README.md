@@ -8,7 +8,7 @@ La entrega está prevista para el **12 de diciembre de 2026**. La rúbrica, [mat
 
 ## Pruebas locales H6
 
-Usa la [guía única de entorno integrado H6](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/GUIA_ENTORNO_LOCAL_INTEGRADO_H6.md) para distinguir UI aislada y backend real. `VITE_DATA_MODE=mock` utiliza fixtures y debe identificarse así en capturas/GIF; `VITE_DATA_MODE=api` por sí solo no habilita Gateway, upstreams ni autenticación G7. No apuntes variables locales a hosts productivos. La integración API local permanece condicionada a Gateway y sesión autorizada.
+Usa la [guía local de pruebas H6](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/ENTORNO_LOCAL_PARA_PRUEBAS.md) para distinguir UI aislada y backend real. `VITE_DATA_MODE=mock` utiliza fixtures y debe identificarse así en capturas/GIF; `VITE_DATA_MODE=api` por sí solo no habilita Gateway, upstreams ni autenticación G7. No apuntes variables locales a hosts productivos. La integración API local permanece condicionada a Gateway y sesión autorizada.
 ## Inicio rápido
 
 Requisitos: Node.js `>=22.12.0 <23` (definido en `package.json`) y npm. El lockfile fija las dependencias; usa npm para instalarlas.
