@@ -634,7 +634,7 @@ jobs:
           backend_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_ref" | cut -f1)"
           [[ "$backend_sha" =~ ^[0-9a-f]{40}$ ]]
           echo "EXPECTED_BACKEND_SHA=$backend_sha" >> "$GITHUB_ENV"
-          echo 'EXPECTED_DOCS_SHA=06c2065a239b6c5b6d83209bb9a4d96a050389e0' >> "$GITHUB_ENV"
+          echo 'EXPECTED_DOCS_SHA=9885c84e62283f79259e333cfbf41b697e5277f7' >> "$GITHUB_ENV"
       - name: Obtener backend candidato H5
         uses: actions/checkout@v7.0.1
         with:
