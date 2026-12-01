@@ -316,4 +316,3 @@ No hace escrituras comerciales, no registra credenciales y no genera trazas.
 Seguir el [procedimiento bilateral y acta de aceptación MFA](docs/ACEPTACION_BILATERAL_G7_MFA.md).
 La aceptación externa de cada provider continúa siendo necesaria. Evidencia y límites reales en
 [LOGIN_GENERAL.md](docs/LOGIN_GENERAL.md) y [auditoría](docs/AUDITORIA_LOGIN_PR70.md).
-
