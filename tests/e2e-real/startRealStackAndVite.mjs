@@ -51,6 +51,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/taxonomy-svc/migrations/0004_product_type_pending_version.sql" },
       { root: "backend", path: "apps/taxonomy-svc/migrations/0005_configurable_list_values.sql" },
       { root: "backend", path: "apps/taxonomy-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
+      { root: "backend", path: "apps/taxonomy-svc/migrations/0007_taxonomy_function_search_path.sql" },
     ],
   },
   catalog: {
@@ -64,6 +65,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0002_taxonomy_reply_transport.sql" },
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0003_bulk_retry_receipts.sql" },
+      { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0004_bulk_retry_fk_indexes.sql" },
     ],
   },
   pricing: {
@@ -111,6 +113,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "docs", path: "datos/inventory-svc/migrations/0002_order_id_operaciones_disponibilidad.sql" },
       { root: "backend", path: "apps/inventory-svc/migrations/20261104_0001_lifecycle_offline_reconciliation.sql" },
       { root: "backend", path: "apps/inventory-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
+      { root: "backend", path: "apps/inventory-svc/migrations/20261201_0001_inventory_search_path_and_fk_index.sql" },
     ],
   },
   bulk: {
@@ -127,6 +130,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/bulk-svc/migrations/0009_h5_outbox_delivery_all_destinations.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0010_import_admission_invariant.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0011_export_admission_correlation.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0012_bulk_search_path_and_fk_index.sql" },
     ],
   },
 };

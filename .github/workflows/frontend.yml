@@ -624,7 +624,12 @@ jobs:
           backend_ref=refs/heads/master
           if [[ "$FRONTEND_PR" == 111 || "$GITHUB_REF" == refs/heads/trabajo/castilla/correcciones-auditoria-funcional ]]; then
             backend_ref=refs/pull/323/head
+            backend_h6_ref=refs/pull/343/head
             echo "CANDIDATE_BACKEND_REF=$backend_ref" >> "$GITHUB_ENV"
+            echo "CANDIDATE_BACKEND_H6_REF=$backend_h6_ref" >> "$GITHUB_ENV"
+            backend_h6_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_h6_ref" | cut -f1)"
+            [[ "$backend_h6_sha" =~ ^[0-9a-f]{40}$ ]]
+            echo "EXPECTED_BACKEND_H6_SHA=$backend_h6_sha" >> "$GITHUB_ENV"
           fi
           backend_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_ref" | cut -f1)"
           [[ "$backend_sha" =~ ^[0-9a-f]{40}$ ]]
@@ -636,7 +641,17 @@ jobs:
           repository: Taller-SW-Web/G6-Productos-Ofertas-backend
           ref: ${{ env.EXPECTED_BACKEND_SHA }}
           path: backend
+          fetch-depth: 0
           persist-credentials: false
+      - name: Integrar hardening PostgreSQL del candidato H6 (#343)
+        if: env.EXPECTED_BACKEND_H6_SHA != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C ../backend fetch --no-tags https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF"
+          test "$(git -C ../backend rev-parse FETCH_HEAD)" = "$EXPECTED_BACKEND_H6_SHA"
+          git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" merge --no-edit "$EXPECTED_BACKEND_H6_SHA"
+          test -z "$(git -C ../backend status --porcelain)"
       - name: Obtener contratos vigentes
         uses: actions/checkout@v7.0.1
         with:
@@ -651,9 +666,21 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND_SHA"
-          test "$(git -C ../backend rev-parse HEAD)" = "$EXPECTED_BACKEND_SHA"
           test "$(git -C ../docs rev-parse HEAD)" = "$EXPECTED_DOCS_SHA"
-          printf 'frontend=%s\nbackend=%s\ndocs=%s\n' "$(git rev-parse HEAD)" "$(git -C ../backend rev-parse HEAD)" "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+          if [[ -n "${EXPECTED_BACKEND_H6_SHA:-}" ]]; then
+            git -C ../backend merge-base --is-ancestor "$EXPECTED_BACKEND_SHA" HEAD
+            git -C ../backend merge-base --is-ancestor "$EXPECTED_BACKEND_H6_SHA" HEAD
+            printf 'frontend=%s\nbackend=%s\nbackend_323=%s\nbackend_343=%s\nbackend_integrated_tree=%s\ndocs=%s\n' \
+              "$(git rev-parse HEAD)" \
+              "$(git -C ../backend rev-parse HEAD)" \
+              "$EXPECTED_BACKEND_SHA" \
+              "$EXPECTED_BACKEND_H6_SHA" \
+              "$(git -C ../backend rev-parse HEAD^{tree})" \
+              "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+          else
+            test "$(git -C ../backend rev-parse HEAD)" = "$EXPECTED_BACKEND_SHA"
+            printf 'frontend=%s\nbackend=%s\ndocs=%s\n' "$(git rev-parse HEAD)" "$(git -C ../backend rev-parse HEAD)" "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+          fi
           cat "$RUNNER_TEMP/real-stack-revisions.txt" >> "$GITHUB_STEP_SUMMARY"
       - name: Verificar OpenAPI y AsyncAPI del corte
         run: |
@@ -707,6 +734,10 @@ jobs:
           set -euo pipefail
           actual="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_REF" | cut -f1)"
           test "$actual" = "$EXPECTED_BACKEND_SHA"
+          if [[ -n "${CANDIDATE_BACKEND_H6_REF:-}" ]]; then
+            actual_h6="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF" | cut -f1)"
+            test "$actual_h6" = "$EXPECTED_BACKEND_H6_SHA"
+          fi
       - name: Conservar evidencia real y revisiones
         if: always()
         uses: actions/upload-artifact@v7.0.2
