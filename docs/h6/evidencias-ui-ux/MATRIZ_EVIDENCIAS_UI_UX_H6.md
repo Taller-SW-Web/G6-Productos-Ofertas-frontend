@@ -2,7 +2,7 @@
 
 Esta matriz controla los artefactos de cada una de las 21 mejoras del [Plan UI/UX H6 en Docs](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/PLAN_MEJORAS_UI_UX_H6.md). Responsable de implementación y evidencia: Miguel Taco. Auditor funcional/UI: Miguel Taco según criterios; auditoría de código y revisión visual: Marco Castilla.
 
-**Política obligatoria:** cada mejora implementada incluye artefactos visuales reales en este repositorio Frontend, enlazados en el issue y PR. Criterio dinámico (transición, interacción, carga, foco, animación, persistencia o respuesta temporal) requiere GIF. Skeleton loading `UX-P0-02` requiere GIF de inicio de solicitud → skeleton real → respuesta → contenido reemplaza skeleton → estabilidad visual; PNG aislado no basta. Criterio estático admite PNG. Si hay dimensiones estáticas y dinámicas distintas, entregar ambos. Evidencia visual no sustituye pruebas automatizadas ni verificación funcional.
+**Política de evidencia:** conservar los 21 IDs y su prioridad para seguimiento; un mismo GIF puede demostrar varias mejoras relacionadas y no se duplica por subcriterio. El skeleton loading `UX-P0-02` requiere GIF de solicitud → skeleton real → respuesta → reemplazo → estabilidad; las interacciones/transiciones dinámicas se demuestran con GIF y los resultados estáticos con PNG. La evidencia visual no sustituye pruebas focalizadas relevantes ni verificación funcional. Cada issue registra lo entregado y lo pendiente; la implementación no tiene que bloquearse hasta completar los 21 IDs.
 
 ## Reglas de captura y almacenamiento
 
@@ -15,7 +15,8 @@ ffmpeg -y -i .\captura.mp4 -vf "fps=10,scale=960:-1:flags=lanczos,split[a][b];[a
 ```
 
 - No exponer datos reales, tokens, correos privados ni secretos. Fixtures se declaran como tales; una demo/mock no se representa como integración real. Si el detalle no es legible en GIF, añadir PNG o video original como artefacto acotado en PR/CI.
-- Completar issue/PR, commit SHA, entorno y condición de prueba, paso de reproducción, pruebas automatizadas, resultado real, revisión y observaciones. Dejar campos vacíos o `PENDIENTE`; no inventar links, SHA, resultados ni estado de revisión. No marcar verificado solo por adjuntar imagen.
+- Registrar issue/PR, SHA probado, entorno y resultado. Añadir reproducción y prueba focalizada cuando el comportamiento lo amerite. Dejar campos `PENDIENTE` hasta que exista evidencia; no inventar links, SHA, resultados ni revisión. Para un caso sencillo exitoso basta el resultado y la evidencia visual necesaria al tipo de cambio.
+- Priorizar el viewport Desktop previsto por el diseño; probar responsive de forma proporcional a las pantallas y cambios incluidos.
 
 ## P0 — Mejoras prioritarias
 
@@ -27,7 +28,7 @@ ffmpeg -y -i .\captura.mp4 -vf "fps=10,scale=960:-1:flags=lanczos,split[a][b];[a
 | UX-P0-04 | Validación y foco de formularios | GIF obligatorio | Intento inválido, error contextual, salto/foco al campo, corrección y recuperación; sin perder entradas válidas | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 | UX-P0-05 | Protección de cambios sin guardar | GIF obligatorio | Editar, intentar navegar/cerrar, observar advertencia y elegir conservar o descartar explícitamente | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 | UX-P0-06 | Prevención de envíos duplicados | GIF obligatorio + registro/test no visual | Mostrar doble activación y feedback; adjuntar prueba o registro que confirme una sola solicitud/mutación según contrato | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
-| UX-P0-07 | Optimización HTTP/rendimiento percibido | GIF si demuestra interacción/refresh; comparación cuantitativa complementaria | Mostrar consulta/filtro y contexto conservado; adjuntar medición reproducible antes/después si se afirma mejora de solicitudes/latencia | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
+| UX-P0-07 | Optimización HTTP/rendimiento percibido | GIF si demuestra interacción/refresh | Mostrar consulta/filtro y contexto conservado; prueba focalizada de respuesta obsoleta o solicitudes redundantes según el cambio. No se exige p50/p95 si solo se eliminan solicitudes redundantes o respuestas obsoletas | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 | UX-P0-08 | Operación Bulk y progreso | GIF obligatorio | Mostrar únicamente transiciones/contadores que el contrato y runtime entregan; no fabricar porcentaje ni finalización | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 
 ## P1 — Mejoras de experiencia
@@ -39,8 +40,8 @@ ffmpeg -y -i .\captura.mp4 -vf "fps=10,scale=960:-1:flags=lanczos,split[a][b];[a
 | UX-P1-03 | Navegación/jerarquía | PNG; GIF cuando se verifica navegación/retorno | Composición final y jerarquía legibles; si aceptación depende del flujo, registrar navegación en GIF | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 | UX-P1-04 | Tablas/información | PNG por vista representativa | Capturar encabezados, unidades, estados textuales, null/cero y disposición; no incluir datos sensibles | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 | UX-P1-05 | Búsqueda/filtros/paginación | GIF obligatorio | Mostrar criterio aplicado, cambio de resultados y conservación del estado/contexto al abrir detalle/regresar cuando aplique | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
-| UX-P1-06 | Accesibilidad/teclado | GIF obligatorio + resultados de pruebas | Mostrar recorrido solo teclado, diálogo abre/cierra con Escape y foco retorna al control iniciador; adjuntar resultado a11y real | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
-| UX-P1-07 | Responsive | PNG a tamaños identificados; GIF si interacción cambia | Capturar viewport desktop, tablet/móvil relevantes con escala/tamaño declarados; si el criterio es táctil/interactivo, incluir GIF | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
+| UX-P1-06 | Accesibilidad/teclado | GIF para la interacción demostrada; resultado de test existente si aplica | Mostrar recorrido relevante con teclado; reutilizar pruebas existentes o agregar una focalizada si la lógica/corrección lo amerita. No constituye certificación WCAG completa | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
+| UX-P1-07 | Responsive | PNG para el viewport representativo; GIF si la interacción cambia | Priorizar viewport Desktop del diseño; añadir tablet/móvil según el alcance y el riesgo visual del cambio | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 | UX-P1-08 | Confirmaciones/prevención de errores | GIF obligatorio | Mostrar impacto, cancelar sin efecto o confirmar con resultado real; cubrir timeout/desconocido si forma parte del cambio | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE | PENDIENTE |
 
 ## P2 — Personalización
@@ -55,4 +56,4 @@ ffmpeg -y -i .\captura.mp4 -vf "fps=10,scale=960:-1:flags=lanczos,split[a][b];[a
 
 ## Estado de certificación
 
-La matriz es una plantilla de seguimiento, no un reporte de resultados. Solo se marca una fila verificada cuando se completaron los criterios funcionales y automatizados aplicables, Marco revisó código/evidencia y la demostración en vivo permanece planificada o realizada con el alcance indicado. Los 21 IDs se mantienen alineados con el plan Docs; no crear variantes o renumeraciones locales.
+La matriz es una plantilla de seguimiento, no un reporte de resultados. Marcar solo el alcance realmente entregado, con PR/SHA y el resultado observado; dejar pendientes los demás criterios y comunicar ese alcance en el issue. Las pruebas automatizadas se aplican según riesgo y pueden reutilizarse si son suficientes; un GIF o PNG no demuestra por sí solo lógica crítica. Los 21 IDs se mantienen alineados con el plan Docs; no crear variantes o renumeraciones locales.

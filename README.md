@@ -6,6 +6,9 @@ Aplicación web de administración para el módulo Productos y Ofertas. Permite 
 
 La entrega está prevista para el **12 de diciembre de 2026**. La rúbrica, [matriz de aceptación](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/MATRIZ_ACEPTACION_H6.md) y [plan de evidencias](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/PLAN_EVIDENCIAS_Y_DEMOS_H6.md) están en [Docs: HITO_6.md](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/HITO_6.md). Las pruebas con arneses simulados acreditan solo el consumidor; no equivalen a integración real. G7 mantiene autoridad de identidad y grants; cada estado de integración, homologación y despliegue se informa por separado. APIM Chile fue retirado el 29/11/2026 y el frontend publicado usa temporalmente Gateway HTTPS directo. La restauración se planifica poco antes de la presentación; el estado se actualizará solo con verificación real. H4/H5 y sus fixtures/evidencias conservan su carácter histórico o técnico.
 
+## Pruebas locales H6
+
+Usa la [guía local de pruebas H6](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs/blob/master/hitos/h6/ENTORNO_LOCAL_PARA_PRUEBAS.md) para distinguir UI aislada y backend real. `VITE_DATA_MODE=mock` utiliza fixtures y debe identificarse así en capturas/GIF; `VITE_DATA_MODE=api` por sí solo no habilita Gateway, upstreams ni autenticación G7. No apuntes variables locales a hosts productivos. La integración API local permanece condicionada a Gateway y sesión autorizada.
 ## Inicio rápido
 
 Requisitos: Node.js `>=22.12.0 <23` (definido en `package.json`) y npm. El lockfile fija las dependencias; usa npm para instalarlas.
