@@ -650,7 +650,13 @@ jobs:
           set -euo pipefail
           git -C ../backend fetch --no-tags https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF"
           test "$(git -C ../backend rev-parse FETCH_HEAD)" = "$EXPECTED_BACKEND_H6_SHA"
-          git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" merge --no-edit "$EXPECTED_BACKEND_H6_SHA"
+          if ! git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" merge --no-edit "$EXPECTED_BACKEND_H6_SHA"; then
+            conflicted="$(git -C ../backend diff --name-only --diff-filter=U)"
+            test "$conflicted" = ".github/workflows/ci.yml"
+            git -C ../backend checkout --theirs -- .github/workflows/ci.yml
+            git -C ../backend add .github/workflows/ci.yml
+            git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" commit --no-edit
+          fi
           test -z "$(git -C ../backend status --porcelain)"
       - name: Obtener contratos vigentes
         uses: actions/checkout@v7.0.1
