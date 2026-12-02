@@ -26,6 +26,17 @@ function setup(request: AuthenticatedGatewayClient["request"], catalogPort = cat
 const query = { status: "TODOS" as const, page: 1, pageSize: 20 };
 
 describe("Combos HTTP reconciliation H4", () => {
+  it("desactiva mediante el POST contractual sin cuerpo ni Content-Type", async () => {
+    const { repository, request } = setup(async (path, init) => {
+      expect(path).toBe("/api/v1/combos/combo-h4/desactivar");
+      expect(init.method).toBe("POST");
+      expect(init.body).toBeUndefined();
+      expect(new Headers(init.headers).get("content-type")).toBeNull();
+      return jsonResponse(200, comboDto("combo-h4", { status: "INACTIVO", version: 2 }));
+    });
+    await expect(repository.deactivate("combo-h4")).resolves.toMatchObject({ status: "INACTIVO", version: 2 });
+    expect(request).toHaveBeenCalledOnce();
+  });
   it("COM-H4-01: el DTO principal trae la disponibilidad informativa sin llamada auxiliar", async () => {
     const { repository, request } = setup(async () => jsonResponse(200, { items: [comboDto("combo-h4", { informative_availability: 3, calculated_at: "2026-11-07T12:00:00Z", freshness: "ACTUALIZADA" })], meta: { pagina: 1, tamanio: 20, total: 1 } }));
     const result = await repository.list(query);

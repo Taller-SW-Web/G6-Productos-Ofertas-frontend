@@ -11,6 +11,7 @@ import { DataModeContext } from "./app/config/DataModeContext";
 import { PromotionApiContext } from "./app/config/PromotionApiContext";
 import { AuthSessionContext } from "./app/config/AuthSessionContext";
 import { createAuthenticatedGatewayClient } from "./app/config/authenticatedGatewayClient";
+import { createPricingCatalogSelection } from "./features/pricing/adapters/pricingCatalogSelection";
 import { createHttpPricingRepository } from "./features/pricing/adapters/httpPricingRepository";
 import { configureInventoryApi } from "./features/inventory/services/inventoryProvider";
 import { createHttpInventoryRepository } from "./features/inventory/adapters/apiInventoryAdapter";
@@ -24,12 +25,14 @@ import { createOptionalCatalogHttpServices } from "./features/catalog/services/c
 import { createApplicationCombosRuntime } from "./features/combos/services/combosService";
 import { CombosProvider } from "./features/combos/components/CombosProvider";
 import { BulkRepositoryContext } from "./features/bulk/services/BulkRepositoryContext";
+import { BulkUploadProvider } from "./features/bulk/context/BulkUploadContext";
 import { createBulkFetchTransport, createHttpBulkRepository } from "./features/bulk/adapters/httpBulkRepository";
 import { verifyBulkHomologationManifest } from "./features/bulk/adapters/bulkHomologationManifest";
 import { GatewayOriginContext } from "./app/config/GatewayOriginContext";
 import { AdminApiContext } from "./app/config/AdminApiContext";
 import { createAuthenticatedInventoryTransport } from "./features/inventory/adapters/authenticatedInventoryTransport";
 import { listVariantsByProduct } from "./features/inventory/adapters/catalogSkuSnapshot";
+import { createInventoryCatalogResolver } from "./features/inventory/adapters/catalogMetadataResolver";
 
 export async function startApplication(root: Root, mode: "mock" | "api", session: G7Session | null, gatewayOrigin?: string, securityApiBase?: string, adminApiEnabled = false) {
   let gateway: string | undefined;
@@ -59,51 +62,16 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
               createHttpPricingRepository({
                 transport: gatewayClient,
                 scopeId,
+                catalogSelection: createPricingCatalogSelection(commercialCatalog, catalogServices.catalog),
                 canManagePricing: () => session?.snapshot().user?.roles.includes("GESTOR_COMERCIAL") === true,
-                listCatalogTargets: async signal => {
-                const targets = [];
-                const pageSize = 100;
-                let page = 1;
-                let totalPages: number;
-                let reportedTotal: number | undefined;
-                const productIds = new Set<string>();
-                const targetIds = new Set<string>();
-                const skus = new Set<string>();
-                do {
-                  const result = await commercialCatalog.list({ page, pageSize, status: "all" }, undefined, signal);
-                  if (result.page !== page || result.pageSize !== pageSize || (reportedTotal !== undefined && reportedTotal !== result.total) || result.items.length !== Math.min(pageSize, Math.max(0, result.total - (page - 1) * pageSize))) throw new Error("Paginación de Catálogo incompatible.");
-                  reportedTotal = result.total;
-                  totalPages = Math.ceil(result.total / pageSize);
-                  const productsWithVariants = result.items.filter(product => product.hasVariants);
-                  const variantsByProduct = await listVariantsByProduct(commercialCatalog, productsWithVariants, pageSize, signal);
-                  for (const product of result.items) {
-                    if (!product.id || productIds.has(product.id) || !(product.commerciallyActive === true || product.status === "ACTIVO")) throw new Error("Catálogo devolvió una identidad de producto duplicada o no comercialmente activa.");
-                    productIds.add(product.id);
-                    const productTargetId = product.id;
-                    if (targetIds.has(productTargetId)) throw new Error("Catálogo devolvió un objetivo de Pricing duplicado.");
-                    targetIds.add(productTargetId);
-                    targets.push({ id: productTargetId, label: product.name, productId: product.id, kind: "product" as const, ...(product.skuBase ? { referenceSku: product.skuBase } : {}) });
-                    if (product.hasVariants) {
-                      for (const variant of variantsByProduct.get(product.id) ?? []) if (variant.status === "ACTIVA") {
-                        if (!variant.sku || skus.has(variant.sku) || targetIds.has(`sku:${variant.sku}`)) throw new Error("Catálogo devolvió un SKU u objetivo de Pricing duplicado.");
-                        skus.add(variant.sku);
-                        targetIds.add(`sku:${variant.sku}`);
-                        targets.push({ id: `sku:${variant.sku}`, label: `${product.name} · ${variant.sku}`, productId: product.id, kind: "variant" as const, sku: variant.sku, productTargetId });
-                      }
-                    }
-                  }
-                  page++;
-                } while (page <= totalPages);
-                if (productIds.size !== (reportedTotal ?? 0)) throw new Error("La selección de Pricing no cubre el catálogo completo.");
-                return targets;
-                },
               }),
           }
         : {}),
     }),
     createAuditRuntime(mode, {
       ...(adminApi && gatewayClient
-        ? { api: async () => createHttpAuditRepository(gatewayClient) }
+        ? { api: async () => createHttpAuditRepository(gatewayClient, async (id, signal) =>
+          (await catalogServices.catalog.getIdentity?.(id, signal))?.name ?? null) }
         : {}),
     }),
   ]);
@@ -181,20 +149,29 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
         }),
     });
     const inventoryTransport = createAuthenticatedInventoryTransport(gateway, session);
-    configureInventoryApi(() =>
-      createHttpInventoryRepository({
+    const resolveInventoryCatalogSkus = adminApi ? createInventoryCatalogResolver(catalogServices, scopeId) : undefined;
+    configureInventoryApi(() => {
+      const inventoryRepository: import("./features/inventory/adapters/apiInventoryAdapter").HttpInventoryRepository = createHttpInventoryRepository({
         transport: inventoryTransport,
         currentUserScope: scopeId,
         physicalStockEnabled: adminApi,
         listCatalogSkus: listInventoryCatalogSkus,
+        resolveCatalogSkus: resolveInventoryCatalogSkus,
         getCategories: async () => (await catalogServices.taxonomy.getCategories()).map(item => ({ id: item.id, name: item.nombre, active: item.activo })),
         getBrands: async () => (await catalogServices.taxonomy.getBrands()).map(item => ({ id: item.id, name: item.nombre, active: item.activo })),
         resolveTransferPresentation: async dto => {
-          const productName = (await listInventoryCatalogSkus()).find(item => item.sku === dto.sku)?.productName ?? `SKU ${dto.sku} (nombre no disponible en Catálogo)`;
-          return { transferCode: `ID ${dto.traslado_id}`, productName, sourceLocationName: `ID ${dto.source_location_id}`, targetLocationName: `ID ${dto.target_location_id}` };
+          const [skus, locations] = await Promise.all([
+            resolveInventoryCatalogSkus ? resolveInventoryCatalogSkus([dto.sku]) : listInventoryCatalogSkus(),
+            inventoryRepository.getLocations(),
+          ]);
+          const productName = skus.find(item => item.sku === dto.sku)?.productName ?? `SKU ${dto.sku} (nombre no disponible en Catálogo)`;
+          return { transferCode: `ID ${dto.traslado_id}`, productName,
+            sourceLocationName: locations.find(item => item.id === dto.source_location_id)?.name ?? `Ubicación ${dto.source_location_id} (nombre no disponible)`,
+            targetLocationName: locations.find(item => item.id === dto.target_location_id)?.name ?? `Ubicación ${dto.target_location_id} (nombre no disponible)` };
         },
-      }),
-    );
+      });
+      return inventoryRepository;
+    });
   } else {
     configureInventoryApi(null);
   }
@@ -235,7 +212,7 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
                     <PromotionApiContext.Provider value={promotions?.services ?? null}>
                       <CombosProvider mode={mode} runtime={combosRuntime}>
                         <GatewayOriginContext.Provider value={gateway}>
-                          <AdminApiContext.Provider value={adminApi}><App /></AdminApiContext.Provider>
+                          <AdminApiContext.Provider value={adminApi}><BulkUploadProvider><App /></BulkUploadProvider></AdminApiContext.Provider>
                         </GatewayOriginContext.Provider>
                       </CombosProvider>
                     </PromotionApiContext.Provider>

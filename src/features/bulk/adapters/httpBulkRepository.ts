@@ -243,27 +243,32 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
       throw new BulkRepositoryError("No se pudo conectar con Gateway. Revisa la conexión e inténtalo de nuevo.", "communication");
     }
     if (await isGatewayTokenInvalid(response)) {
-      if (method === "POST") session.invalidateAccessToken(token);
-      else {
-        const renewed = await session.refreshAccessToken(token, bounded).catch(() => null);
-        if (renewed && !/[\r\n]/.test(renewed)) {
+      const renewed = await session.refreshAccessToken(token, bounded).catch(() => null);
+      if (renewed && !/[\r\n]/.test(renewed)) {
+        if (method === "GET") {
           response = await request(renewed).catch(() => { throw new BulkRepositoryError("No se pudo conectar con Gateway.", "communication"); });
-          if (await isGatewayTokenInvalid(response)) session.invalidateAccessToken(renewed);
-        } else session.invalidateAccessToken(token);
-      }
+        }
+      } else session.invalidateAccessToken(token);
     }
     if (expectedOwner && session.snapshot?.().user?.id !== expectedOwner) throw new BulkRepositoryError("La sesión cambió mientras se procesaba la admisión. Se conserva la intención original sin atribuir la respuesta a otra identidad.", "unknown");
     if (!response.ok) {
-      const problem = await response.clone().json().catch(() => null) as { code?: unknown } | null;
+      const problem = await response.clone().json().catch(() => null) as { code?: unknown; status?: unknown; type?: unknown } | null;
       const code = typeof problem?.code === "string" ? problem.code : "ERROR_HTTP";
+      if (method === "POST" && path === root + "/exportaciones" &&
+          response.status === 503 && problem?.status === 503 &&
+          code === "SERVICIO_NO_DISPONIBLE" && problem.type === "/errores/bulk-exportacion-no-admitida/v1" &&
+          response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/problem+json") {
+        throw new BulkRepositoryError("La exportación no fue admitida. Puedes volver a solicitarla cuando el servicio esté disponible.", "rejected", 503, code);
+      }
       const statusMessage: Record<number, string> = {
-        401: "La sesión expiró o no es válida. Inicia sesión de nuevo.",
-        403: "Tu sesión no tiene permiso para esta operación (SCOPE_INSUFICIENTE).",
+        401: "El servicio rechazó el acceso a esta operación. Conserva el contexto y consulta su estado antes de repetirla.",
+        403: "Tu cuenta no tiene permiso para esta operación.",
         404: "El recurso solicitado no existe o la operación aún no está disponible en el backend.",
         409: "El lote cambió o tiene un conflicto; actualiza su estado antes de volver a intentarlo.",
+        429: "Se alcanzó el límite de solicitudes. Espera antes de volver a consultar.",
         503: "El servicio de carga masiva no está disponible temporalmente.",
       };
-      throw new BulkRepositoryError(`HTTP ${response.status}. ${statusMessage[response.status] ?? "La solicitud falló."} Código: ${code}.`, response.status === 401 || response.status === 403 ? "configuration" : (response.status >= 500 || response.status === 408) && method === "POST" ? "unknown" : response.status >= 500 ? "communication" : "rejected", response.status, code);
+      throw new BulkRepositoryError(statusMessage[response.status] ?? "No se pudo completar la solicitud.", response.status === 401 || response.status === 403 ? "configuration" : (response.status >= 500 || response.status === 408) && method === "POST" ? "unknown" : response.status >= 500 ? "communication" : "rejected", response.status, code);
     }
     return response;
   }
@@ -377,24 +382,57 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
         throw error;
       }
     },
-    async createExport(format: BulkExportFormat, signal) {
+    async createExport(format: BulkExportFormat, signal, retryUnconfirmed = false) {
       const owner = session.snapshot?.().user?.id;
       if (!owner) throw new BulkRepositoryError("Inicia sesión para solicitar una exportación.", "configuration");
       const key = await exportIntentKey(format, owner);
+      let correlationId: string;
       try {
-        if (sessionStorage.getItem(key) === "1") throw new BulkRepositoryError("La solicitud anterior de exportación sigue sin resolverse para esta identidad. No se reenvió.", "unknown");
-        sessionStorage.setItem(key, "1");
+        const pending = sessionStorage.getItem(key);
+        if (pending && (!retryUnconfirmed || !uuidPattern.test(pending))) {
+          throw new BulkRepositoryError("La solicitud anterior sigue sin resolverse. Consulta la solicitud pendiente.", "unknown");
+        }
+        if (retryUnconfirmed && !pending) {
+          throw new BulkRepositoryError("Ya no existe una solicitud pendiente para ese formato.", "rejected");
+        }
+        correlationId = pending ?? crypto.randomUUID();
+        sessionStorage.setItem(key, correlationId);
       } catch (error) {
         if (error instanceof BulkRepositoryError) throw error;
         throw new BulkRepositoryError("No se pudo persistir el bloqueo de exportación; no se envió la solicitud.", "unknown");
       }
       try {
-        const result = mapExport(await json(await send(`${root}/exportaciones`, "POST", signal, JSON.stringify({ formato: format }), true, undefined, owner), 202, signal));
+        const result = mapExport(await json(await send(`${root}/exportaciones`, "POST", signal, JSON.stringify({ formato: format }), true, correlationId, owner), 202, signal));
         if (session.snapshot?.().user?.id !== owner) throw new BulkRepositoryError("La sesión cambió antes de confirmar la exportación.", "unknown");
+        if (result.format !== format) invalid("La respuesta no corresponde al formato solicitado.");
         sessionStorage.removeItem(key);
         return result;
       } catch (error) {
-        if (error instanceof BulkRepositoryError && error.category !== "communication" && error.category !== "unknown") sessionStorage.removeItem(key);
+        if (!retryUnconfirmed && error instanceof BulkRepositoryError && error.category !== "communication" && error.category !== "unknown" && error.status !== 409) {
+          sessionStorage.removeItem(key);
+        }
+        throw error;
+      }
+    },
+    async reconcileExport(format, signal) {
+      const owner = session.snapshot?.().user?.id;
+      if (!owner) throw new BulkRepositoryError("Inicia sesión para consultar la exportación.", "configuration");
+      const key = await exportIntentKey(format, owner);
+      const correlationId = sessionStorage.getItem(key);
+      if (!correlationId) throw new BulkRepositoryError("No hay una solicitud pendiente para el formato seleccionado.", "rejected");
+      if (!uuidPattern.test(correlationId)) {
+        throw new BulkRepositoryError("Esta solicitud se registró sin correlación. Busca su referencia antes de volver a exportar.", "unknown");
+      }
+      try {
+        const path = `${root}/exportaciones/por-correlacion/${encodeURIComponent(correlationId)}`;
+        const job = mapExport(await json(await send(path, "GET", signal, undefined, false, correlationId, owner), 200, signal));
+        if (session.snapshot?.().user?.id !== owner || job.format !== format) {
+          invalid("La respuesta no corresponde a la solicitud pendiente.");
+        }
+        sessionStorage.removeItem(key);
+        return job;
+      } catch (error) {
+        if (error instanceof BulkRepositoryError && error.status === 404 && error.code === "LOTE_NO_ENCONTRADO") return null;
         throw error;
       }
     },

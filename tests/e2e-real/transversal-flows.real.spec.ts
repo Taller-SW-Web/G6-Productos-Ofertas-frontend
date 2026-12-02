@@ -426,6 +426,7 @@ test.describe("Recorridos transversales encadenados Frontend <-> Gateway <-> Mic
     expect(env.g5SeedOrigin.startsWith("http://127.0.0.1:")).toBe(true);
 
     const skuForCoupon = skuBase;
+    const inventorySourceLocationId = "00000000-0000-4000-8000-000000000101";
     const stockSeedRes = await request.post(`${env.g5SeedOrigin}/__test/inventory-stock`, {
       data: { sku: skuForCoupon, on_hand: 25 },
     });
@@ -442,7 +443,7 @@ test.describe("Recorridos transversales encadenados Frontend <-> Gateway <-> Mic
         operation_id: reserveOpId,
         order_id: orderId,
         channel_id: "MARKETPLACE",
-        lines: [{ sku: skuForCoupon, quantity: 1 }],
+        lines: [{ sku: skuForCoupon, quantity: 1, location_id: inventorySourceLocationId }],
       },
     });
     expect([200, 202]).toContain(createReserveRes.status());
@@ -674,7 +675,7 @@ test.describe("Recorridos transversales encadenados Frontend <-> Gateway <-> Mic
         operation_id: missingReserveOpId,
         order_id: missingOrderId,
         channel_id: "MARKETPLACE",
-        lines: [{ sku: skuForCoupon, quantity: 1 }],
+        lines: [{ sku: skuForCoupon, quantity: 1, location_id: inventorySourceLocationId }],
       },
     });
     expect([200, 202]).toContain(missingReserveReq.status());

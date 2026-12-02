@@ -13,6 +13,7 @@ export interface ConfirmDialogProps {
   error?: ReactNode;
   destructive?: boolean;
   returnFocus?: boolean;
+  onExitTransitionEnd?: () => void;
 }
 export function ConfirmDialog({
   opened,
@@ -26,11 +27,13 @@ export function ConfirmDialog({
   error,
   destructive = false,
   returnFocus = true,
+  onExitTransitionEnd,
 }: ConfirmDialogProps) {
   return (
     <Modal
       opened={opened}
       returnFocus={returnFocus}
+      onExitTransitionEnd={onExitTransitionEnd}
       onClose={onCancel}
       title={title}
       closeOnClickOutside={!submitting}

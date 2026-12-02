@@ -62,7 +62,7 @@ export function ProductCreatePage() {
         title="Crear producto"
         description="Ingresa los datos mínimos para guardar el producto en BORRADOR. La preparación de precio e inventario se inicia automáticamente al guardar."
         breadcrumbs={[
-          { label: "Inicio", to: "/precios" },
+          { label: "Inicio", to: "/productos" },
           { label: "Catálogo", to: "/productos" },
           { label: "Productos", to: "/productos" },
           { label: "Crear producto" },
@@ -77,8 +77,6 @@ export function ProductCreatePage() {
       {writeOutcomeUnknown && <Button variant="outline" onClick={async () => { const id = await reconcileCreateBySku(); if (id) navigate(`/productos/${id}`); }}>Consultar Catálogo por SKU</Button>}
       {reconciledProductId && <Button variant="subtle" onClick={() => navigate(`/productos/${reconciledProductId}`)}>Abrir producto encontrado</Button>}
 
-      {schemaLoading && <FeedbackAlert semantic="info" title="Cargando esquema">Confirmando las características de Taxonomía…</FeedbackAlert>}
-      {schemaError && <FeedbackAlert semantic="error" title="Esquema no disponible">{schemaError}<Button onClick={retrySchema} variant="subtle">Reintentar esquema</Button></FeedbackAlert>}
       <form noValidate onSubmit={handleSubmit}>
         <Stack gap="xl">
           <ProductFormFields
@@ -93,6 +91,9 @@ export function ProductCreatePage() {
             schemaConfirmed={schemaConfirmed}
             isEdit={false}
           />
+
+          {schemaLoading && <FeedbackAlert semantic="info" title="Cargando esquema">Confirmando las características de Taxonomía…</FeedbackAlert>}
+          {schemaError && <FeedbackAlert semantic="error" title="Esquema no disponible">{schemaError}<Button onClick={retrySchema} variant="subtle">Reintentar esquema</Button></FeedbackAlert>}
 
           <Group justify="flex-start" gap="md" mt="md">
             <Button

@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
+import { bulkExportFixtureSql } from "./seedBulkExport.mjs";
 import { tlsOwnerCommand } from "./tls-owner.mjs";
 import { createServer as createNetServer } from "node:net";
 import { once } from "node:events";
@@ -33,7 +34,7 @@ const SERVICE_NAMES = [
 ];
 const MANIFEST_PATH = resolve(
   process.cwd(),
-  "tests/e2e-real/.runtime-stack.json",
+  `tests/e2e-real/.runtime-stack-${Number(process.env.PLAYWRIGHT_REAL_PORT ?? 4173)}.json`,
 );
 
 /**
@@ -50,6 +51,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/taxonomy-svc/migrations/0004_product_type_pending_version.sql" },
       { root: "backend", path: "apps/taxonomy-svc/migrations/0005_configurable_list_values.sql" },
       { root: "backend", path: "apps/taxonomy-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
+      { root: "backend", path: "apps/taxonomy-svc/migrations/0007_taxonomy_function_search_path.sql" },
     ],
   },
   catalog: {
@@ -63,6 +65,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0002_taxonomy_reply_transport.sql" },
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0003_bulk_retry_receipts.sql" },
+      { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0004_bulk_retry_fk_indexes.sql" },
     ],
   },
   pricing: {
@@ -110,6 +113,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "docs", path: "datos/inventory-svc/migrations/0002_order_id_operaciones_disponibilidad.sql" },
       { root: "backend", path: "apps/inventory-svc/migrations/20261104_0001_lifecycle_offline_reconciliation.sql" },
       { root: "backend", path: "apps/inventory-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
+      { root: "backend", path: "apps/inventory-svc/migrations/20261201_0001_inventory_search_path_and_fk_index.sql" },
     ],
   },
   bulk: {
@@ -124,6 +128,9 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/bulk-svc/migrations/0007_bulk_retry_v1.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0008_h5_outbox_delivery.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0009_h5_outbox_delivery_all_destinations.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0010_import_admission_invariant.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0011_export_admission_correlation.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0012_bulk_search_path_and_fk_index.sql" },
     ],
   },
 };
@@ -444,6 +451,18 @@ async function startSingleLocalG7Server() {
         id: gestorId,
         password: "isolated-g7-password",
         nombreCompleto: "Gestor Comercial E2E",
+        roles: ["GESTOR_COMERCIAL"],
+        permisos: gestorScopes.split(" "),
+        scope: gestorScopes,
+        status: "ACTIVO",
+      },
+    ],
+    [
+      "otro-gestor@example.test",
+      {
+        id: randomUUID(),
+        password: "isolated-g7-password",
+        nombreCompleto: "Otro Gestor Comercial E2E",
         roles: ["GESTOR_COMERCIAL"],
         permisos: gestorScopes.split(" "),
         scope: gestorScopes,
@@ -1046,6 +1065,7 @@ async function startLocalG5EvidenceServer({
   seedCatalogActiveProduct,
   seedCatalogPendingPreparation,
   seedBulkMarkRetryable,
+  seedBulkExport,
   pgQuery,
   seedInventoryStoreLocation,
   seedCatalogBarcode,
@@ -1132,6 +1152,22 @@ async function startLocalG5EvidenceServer({
       return;
     }
     const url = req.url ?? "/";
+    if (req.method === "POST" && url === "/__test/seed-bulk-export") {
+      try {
+        const { count } = await readJsonBody(req);
+        const sql = bulkExportFixtureSql(count);
+        if (!sql) {
+          res.writeHead(400).end();
+          return;
+        }
+        await seedBulkExport(sql);
+        res.writeHead(201).end();
+      } catch (error) {
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: error.message }));
+      }
+      return;
+    }
     if (req.method === "POST" && url === "/__test/g5-snapshots") {
       const body = await readJsonBody(req);
       if (typeof body.order_id !== "string" || !body.order_id) {
@@ -1813,6 +1849,7 @@ async function main() {
         `;
         await runPsql(pg.containerName, "g6_e2e_test", sql, `seed-bulk-retryable:${safeId}`);
       },
+      seedBulkExport: (sql) => runPsql(pg.containerName, "g6_e2e_test", sql, "seed-bulk-export"),
       pgQuery: async (sql, extraArgs = []) => runPsql(pg.containerName, "g6_e2e_test", sql, "pg-query", extraArgs),
     });
 
@@ -1845,9 +1882,16 @@ async function main() {
       serviceUrls[svc] = `http://127.0.0.1:${p}`;
     }
 
+    const bulkExportKeys = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    const bulkExportPublicKeys = JSON.stringify({ "bulk-e2e": bulkExportKeys.publicKey });
     const perServiceEnv = {
       "catalog-svc": {
         ...controlledBaseEnv,
+        G6_INTERNAL_BULK_EXPORT_PUBLIC_KEYS: bulkExportPublicKeys,
         PORT: String(servicePorts["catalog-svc"]),
         PGUSER: "catalog_app",
         G6_DATABASE_SCHEMA: "catalog",
@@ -1886,6 +1930,7 @@ async function main() {
       },
       "pricing-svc": {
         ...controlledBaseEnv,
+        G6_INTERNAL_BULK_EXPORT_PUBLIC_KEYS: bulkExportPublicKeys,
         PORT: String(servicePorts["pricing-svc"]),
         PGUSER: "pricing_app",
         DATABASE_URL: pg.urlFor("pricing_app"),
@@ -1955,6 +2000,7 @@ async function main() {
       },
       "inventory-svc": {
         ...controlledBaseEnv,
+        G6_INTERNAL_BULK_EXPORT_PUBLIC_KEYS: bulkExportPublicKeys,
         PORT: String(servicePorts["inventory-svc"]),
         PGUSER: "inventory_app",
         G7_JWT_ISSUER: g7.issuer,
@@ -1988,11 +2034,16 @@ async function main() {
         BULK_CATALOG_V3_ENABLED: "true",
         BULK_CATALOG_V3_AUTHORIZATION_VERIFIED: "true",
         BULK_RETRY_CATALOG_V1_ENABLED: "true",
-        BULK_EXPORT_CATALOG_URL: serviceUrls["catalog-svc"],
-        BULK_EXPORT_PRICING_URL: serviceUrls["pricing-svc"],
-        BULK_EXPORT_INVENTORY_URL: serviceUrls["inventory-svc"],
-        BULK_EXPORT_TOKEN_URL: g7.tokenUrl,
-        BULK_EXPORT_CLIENT_SECRET: "e2e-bulk-secret",
+        ...(process.env.G6_TEST_DISABLE_INTERNAL_BULK_EXPORT === "1" ? {} : {
+          G6_INTERNAL_BULK_EXPORT_KID: "bulk-e2e",
+          G6_INTERNAL_BULK_EXPORT_PRIVATE_KEY: bulkExportKeys.privateKey,
+          G6_INTERNAL_BULK_EXPORT_CATALOG_ORIGIN: serviceUrls["catalog-svc"],
+          G6_INTERNAL_BULK_EXPORT_PRICING_ORIGIN: serviceUrls["pricing-svc"],
+          G6_INTERNAL_BULK_EXPORT_INVENTORY_ORIGIN: serviceUrls["inventory-svc"],
+          G6_INTERNAL_BULK_EXPORT_ALLOWED_ORIGINS: [
+            serviceUrls["catalog-svc"], serviceUrls["pricing-svc"], serviceUrls["inventory-svc"],
+          ].join(","),
+        }),
         BULK_DEFAULT_LOCATION_ID: "00000000-0000-4000-8000-000000000101",
       },
     };
@@ -2124,6 +2175,7 @@ async function main() {
         env: {
           ...controlledBaseEnv,
           PLAYWRIGHT_REAL_PORT: String(port),
+          G6_TEST_VITE_PORT: String(port),
           VITE_DATA_MODE: "api",
           VITE_G6_ADMIN_API_ENABLED: "true",
           VITE_GATEWAY_ORIGIN: gatewayUrl,

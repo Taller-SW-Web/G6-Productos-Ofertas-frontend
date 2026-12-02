@@ -35,18 +35,28 @@ async function select(page: Page, label: string, value: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: value, exact: true }).click();
 }
-async function noPersistentSession(page: Page) {
-  expect(
-    await page.evaluate(() =>
-      JSON.stringify({
-        local: { ...localStorage },
-        session: { ...sessionStorage },
-        cookie: document.cookie,
+async function expectSessionStoragePolicy(page: Page, active = false) {
+  const storage = await page.evaluate(() => {
+    const credential = /accessToken|refreshToken|challengeToken|eyJ|isolated-g7-password/;
+    const entries = Object.entries(sessionStorage);
+    const sessions = entries.filter(([key]) => key.startsWith("g6:session:v1:"));
+    return {
+      credentialsElsewhere: credential.test(JSON.stringify({
+        local: { ...localStorage }, cookie: document.cookie,
+        otherTabEntries: entries.filter(([key]) => !key.startsWith("g6:session:v1:")),
+      })),
+      tabSessions: sessions.length,
+      tabSessionsValid: sessions.every(([, raw]) => {
+        const value = JSON.parse(raw);
+        const now = Date.now();
+        return Object.keys(value).sort().join(",") === "expiresAt,refreshToken,userId" &&
+          typeof value.refreshToken === "string" && value.refreshToken.length > 0 &&
+          typeof value.userId === "string" && Number.isSafeInteger(value.expiresAt) &&
+          value.expiresAt > now && value.expiresAt <= now + 24 * 60 * 60 * 1000;
       }),
-    ),
-  ).not.toMatch(
-    /accessToken|refreshToken|challengeToken|eyJ|isolated-g7-password/,
-  );
+    };
+  });
+  expect(storage).toEqual({ credentialsElsewhere: false, tabSessions: active ? 1 : 0, tabSessionsValid: true });
   await expect(
     page.getByText("Datos de demostración", { exact: true }),
   ).toHaveCount(0);
@@ -103,16 +113,14 @@ test("#78: login real del cliente, CRUD por Gateway/PG, 409, recarga y logout", 
     page.getByRole("status", { name: "Estado actualizado", exact: true }),
   ).toBeVisible();
   const detail = page.url();
+  const reloadRefresh = page.waitForResponse(response => new URL(response.url()).pathname === "/g7/api/v1/auth/refresh");
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Iniciar sesión", exact: true }),
-  ).toBeVisible();
-  await login(page);
+  expect((await reloadRefresh).status()).toBe(200);
   await expect(
     page.getByRole("heading", { name: "Cupón — UI_SESSION", exact: true }),
   ).toBeVisible();
   expect(page.url()).toBe(detail);
-  await noPersistentSession(page);
+  await expectSessionStoragePolicy(page, true);
   await page.screenshot({
     path: join(evidence!, "session-gateway-coupon-1440.png"),
     fullPage: true,
@@ -140,6 +148,7 @@ test("#78: login real del cliente, CRUD por Gateway/PG, 409, recarga y logout", 
   await expect(
     page.getByRole("heading", { name: "Iniciar sesión", exact: true }),
   ).toBeVisible();
+  await expectSessionStoragePolicy(page);
 });
 
 test("#78: MFA no accede al Gateway antes de verificar el código", async ({
@@ -158,6 +167,7 @@ test("#78: MFA no accede al Gateway antes de verificar el código", async ({
   });
   await expect(code).toBeVisible();
   expect(requests).toEqual([]);
+  await expectSessionStoragePolicy(page);
   await page
     .getByRole("button", { name: "Enviar código al correo", exact: true })
     .click();
@@ -184,7 +194,7 @@ test("#78: MFA no accede al Gateway antes de verificar el código", async ({
   await expect(
     page.getByRole("link", { name: "Ver detalle de UI_SESSION", exact: true }),
   ).toBeVisible();
-  await noPersistentSession(page);
+  await expectSessionStoragePolicy(page, true);
   await page.screenshot({
     path: join(evidence!, "session-gateway-mfa-1440.png"),
     fullPage: true,
@@ -214,7 +224,7 @@ test("#78: JWT expirado rechazado por Gateway renueva una vez y consulta PG", as
   await expect(
     page.getByRole("heading", { name: "Iniciar sesión", exact: true }),
   ).toBeVisible();
-  await noPersistentSession(page);
+  await expectSessionStoragePolicy(page);
 });
 
 test("#78: refresh revocado devuelve al login sin bucle de reintentos", async ({
@@ -244,15 +254,28 @@ test("#78: refresh revocado devuelve al login sin bucle de reintentos", async ({
 test("#78: usuario CLIENTE recibe 403 real y no puede administrar cupones", async ({
   page,
 }) => {
+  const couponRequests: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/v1/cupones")) couponRequests.push(path);
+  });
   await page.goto("/cupones");
+  const loginResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/g7/api/v1/auth/login");
   await login(page, "reader");
   await expect(
-    page.getByRole("status", { name: "Acceso no disponible", exact: true }),
-  ).toContainText("permiso");
+    page.getByText(/acceso denegado|no tienes permisos/i).first(),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Crear cupón", exact: true }),
-  ).toHaveAttribute("data-disabled", "true");
-  await noPersistentSession(page);
+  ).toHaveCount(0);
+  expect(couponRequests).toEqual([]);
+  const { accessToken: token } = await (await loginResponse).json();
+  expect(typeof token).toBe("string");
+  const forbidden = await page.request.get("/api/v1/cupones", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(forbidden.status()).toBe(403);
+  await expectSessionStoragePolicy(page, true);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

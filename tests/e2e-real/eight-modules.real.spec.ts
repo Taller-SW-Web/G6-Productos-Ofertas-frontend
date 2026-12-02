@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import {
   assertRealStackPreflight,
@@ -9,7 +10,7 @@ import {
   loginViaReactUi,
   navigateViaSpa,
   navigateViaSubLink,
-  reloadVerifySessionLostAndReauth,
+  reloadVerifySameSession,
   verifyGatewayAndServicesReady,
 } from "./realStackPreflight.ts";
 
@@ -30,7 +31,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     await expect(page.getByRole("main")).toBeVisible();
   });
 
-  test("1. Catalog: preparar maestros en Taxonomy, crear producto BORRADOR completo via SPA, recargar, reautenticar y verificar lectura administrativa y preparación", async ({
+  test("1. Catalog: preparar maestros en Taxonomy, crear producto BORRADOR completo via SPA, recargar, restaurar la sesión y verificar lectura administrativa y preparación", async ({
     page,
     request,
   }) => {
@@ -129,7 +130,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const createdDto = (await createRes.json()) as { product_id: string };
     expect(createdDto.product_id).toBeTruthy();
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const [listRes] = await Promise.all([
       page.waitForResponse(
         (res) =>
@@ -176,7 +177,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     }, { timeout: 10000 }).toEqual(['COMPLETED', 'COMPLETED']);
   });
 
-  test("2. Taxonomy: crear categoría via SPA, recargar, reautenticar y consultar por categoriaId", async ({
+  test("2. Taxonomy: crear categoría via SPA, recargar, restaurar la sesión y consultar por categoriaId", async ({
     page,
   }) => {
     const catName = `CatE2E-${randomUUID().slice(0, 6)}`;
@@ -207,7 +208,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const catDto = (await createRes.json()) as { categoriaId?: string };
     expect(catDto.categoriaId).toBeTruthy();
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const [treeRes] = await Promise.all([
       page.waitForResponse(
         (res) =>
@@ -275,7 +276,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const seedPriceRes = await request.patch(
       `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(targetProductId)}`,
       {
-        headers: { ...headers, "Idempotency-Key": randomUUID() },
+        headers: { ...headers, Connection: "close", "Idempotency-Key": randomUUID() },
         data: {
           accionPrecioOferta: "CONSERVAR",
           priceVersion: 0,
@@ -296,7 +297,12 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(initialPriceDto.precio_regular).toBe(80);
 
     await navigateViaSpa(page, "/precios");
-    await page.getByRole('link', { name: 'Editar precio', exact: true }).click();
+    await page.getByRole("combobox", { name: "Producto", exact: true }).click();
+    await page.getByRole("option", { name: new RegExp(targetSku) }).click();
+    await page.getByRole("button", { name: "Consultar", exact: true }).click();
+    const edit = page.getByRole('link', { name: 'Editar precio', exact: true });
+    await expect(edit).toHaveAttribute("href", new RegExp("target=" + targetProductId));
+    await edit.click();
 
     const regularInput = page.getByLabel(/nuevo precio regular/i).first();
     await expect(regularInput).toBeVisible();
@@ -334,7 +340,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(dto.price_version).toBeGreaterThan(initialPriceDto.price_version);
     expect(dto.precio_regular).toBe(99.5);
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const persistedRes = await request.get(
       `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(targetProductId)}`,
       { headers: { Authorization: `Bearer ${token}` } },
@@ -450,6 +456,15 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect(auditRes.status()).toBe(200);
     await expect(page.getByText(/CAUSAL_AUDIT_E2E|145/).first()).toBeVisible();
+    const audit = (await auditRes.json()).items.find((item: { product_id: string; motivo_cambio: string }) =>
+      item.product_id === causalProductId && item.motivo_cambio === "CAUSAL_AUDIT_E2E");
+    expect(audit?.id_auditoria).toBeTruthy();
+    await page.locator(`a[href^="/precios/auditoria/asientos/${encodeURIComponent(audit.id_auditoria)}"]`).click();
+    const auditDetail = page.getByRole("dialog", { name: "Detalle del cambio de precio" });
+    await expect(auditDetail.getByText("Nombre actual en Catálogo", { exact: false })).toBeVisible();
+    await expect(auditDetail.getByText("Actor y datos informados")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(auditDetail).toBeHidden();
 
     await navigateViaSubLink(page, "/precios/auditoria/exportar/csv");
     const exportBtn = page.getByRole("button", { name: 'Solicitar CSV', exact: true });
@@ -596,7 +611,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect([200, 201]).toContain(createRes.status());
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     const verifyCouponRes = await request.get(
       `${env.gatewayUrl}/api/v1/cupones?codigo=${encodeURIComponent(code)}`,
       { headers: { Authorization: `Bearer ${token}` } },
@@ -617,9 +632,24 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(foundCoupon?.politicaCancelacion).toBe("RESTAURAR_EN_CANCELACION");
   });
 
-  test("6. Inventory: navegar a /inventario y subpágina /inventario/umbrales, mutar umbral, recargar, reautenticar y verificar valor persistido", async ({
+  test("6. Inventory: persistir umbral y recepción de traslado desde React y acreditar el saldo de destino", async ({
     page,
+    request,
   }) => {
+    const env = assertRealStackPreflight();
+    const transferId = randomUUID();
+    const targetLocationId = randomUUID();
+    const sku = `E2E-TRASLADO-${transferId.slice(0, 8)}`;
+    const code = `E2E-${targetLocationId.slice(0, 8)}`;
+    const location = await request.post(`${env.g5SeedOrigin}/__test/inventory-store-location`, {
+      data: { locationId: targetLocationId, code },
+    });
+    expect(location.status()).toBe(201);
+    const transfer = await request.post(`${env.g5SeedOrigin}/__test/inventory-transfer`, {
+      data: { trasladoId: transferId, sku, targetLocationId },
+    });
+    expect(transfer.status()).toBe(201);
+
     const [stockRes] = await Promise.all([
       page.waitForResponse(
         (res) =>
@@ -656,7 +686,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect([200, 204]).toContain(putRes.status());
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     await navigateViaSpa(page, "/inventario");
     const [afterReload] = await Promise.all([
       page.waitForResponse(
@@ -668,6 +698,33 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     ]);
     expect(afterReload.status()).toBe(200);
     await expect(page.getByLabel('Umbral global de stock bajo', { exact: true })).toHaveValue("12");
+
+    await navigateViaSpa(page, "/inventario/traslados");
+    const row = page.getByRole("row").filter({ hasText: sku });
+    await expect(row).toContainText(`Tienda Cert ${code}`);
+    await row.getByRole("button", { name: /Recepcionar traslado/ }).click();
+    const dialog = page.getByRole("dialog", { name: /Registrar recepción/ });
+    await dialog.getByRole("textbox", { name: "Cantidad recibida físicamente" }).fill("5");
+    const [reception] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === `/api/v1/inventario/traslados/${transferId}/recepciones`,
+      ),
+      dialog.getByRole("button", { name: "Confirmar recepción" }).click(),
+    ]);
+    expect(reception.ok()).toBe(true);
+    await expect(row.getByText("Completado", { exact: true })).toBeVisible();
+    await reloadVerifySameSession(page);
+    await expect(row.getByText("Completado", { exact: true })).toBeVisible();
+
+    const persisted = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: { sql: `SELECT t.estado AS estado, t.quantity_received::int AS recibidas, s.on_hand::int AS saldo
+        FROM inventory.traslados t JOIN inventory.stock_balance s
+          ON s.sku_id = t.sku_id AND s.location_id = t.target_location_id
+        WHERE t.id = '${transferId}'` },
+    });
+    expect(persisted.ok()).toBe(true);
+    expect((await persisted.json()).rows).toEqual([{ estado: "COMPLETADO", recibidas: 5, saldo: 5 }]);
   });
 
   test("7. Combos: preprovisionar dos SKU activos con precios, crear combo via SPA con componentes y precioCombo, recargar y verificar composición", async ({
@@ -792,7 +849,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     const comboDto = (await createRes.json()) as { combo_id: string };
     expect(comboDto.combo_id).toBeTruthy();
 
-    await reloadVerifySessionLostAndReauth(page);
+    await reloadVerifySameSession(page);
     await navigateViaSpa(page, "/combos");
     const [detailRes] = await Promise.all([
       page.waitForResponse(
@@ -812,6 +869,26 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
       { sku: sku1, quantity: 1 }, { sku: sku2, quantity: 1 },
     ]));
     await expect(page.getByRole('heading', { name: comboName, exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Editar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Editar combo" })).toBeVisible();
+    const amendedName = comboName + " revisado";
+    await page.getByRole("textbox", { name: "Nombre", exact: true }).fill(amendedName);
+    const [updateRes] = await Promise.all([
+      page.waitForResponse(res => res.request().method() === "PATCH" &&
+        new URL(res.url()).pathname.includes(comboDto.combo_id)),
+      page.getByRole("button", { name: "Guardar cambios" }).click(),
+    ]);
+    expect(updateRes.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: amendedName, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Desactivar combo" }).click();
+    const confirm = page.getByRole("dialog", { name: "Desactivar combo" });
+    await confirm.getByRole("button", { name: "Desactivar combo" }).click();
+    await expect(page.getByText("INACTIVO", { exact: true }).first()).toBeVisible();
+    const inactive = await request.get(`${env.gatewayUrl}/api/v1/combos/${comboDto.combo_id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(inactive.status()).toBe(200);
+    expect(await inactive.json()).toMatchObject({ combo_id: comboDto.combo_id, status: "INACTIVO" });
   });
 
   test("8a. Bulk (admisión HTTP): descargar plantilla CSV V2, preparar maestros reales de Taxonomy, subir lote válido y verificar 202 QUEUED y persistencia inicial", async ({
@@ -934,7 +1011,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect((initialSnap.rows ?? []).length).toBeGreaterThanOrEqual(1);
   });
 
-  test("8b. Bulk (procesamiento integral con mensajería): exige COMPLETED, conteo íntegro de filas, cero errores y sin conciliación pendiente", async ({
+  for (const format of ["CSV", "XLSX"] as const) test(`8b. Bulk ${format} termina en COMPLETED con datos en los tres dominios`, async ({
     page,
     request,
   }) => {
@@ -973,16 +1050,14 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect([200, 201]).toContain(typeRes.status());
     const typeDto = (await typeRes.json()) as { tipoProductoId: string };
 
-    await navigateViaSpa(page, "/carga-masiva");
-    const fileInput = page.locator('input[type="file"]').first();
-    await expect(fileInput).toBeAttached();
     const v2Headers =
       "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial";
+    const sku = "BULK-E2E-INT-" + randomUUID().slice(0, 6).toUpperCase();
     const integralRow = [
       "ALTA",
       "",
       "",
-      `BULK-E2E-INT-${randomUUID().slice(0, 6).toUpperCase()}`,
+      sku,
       "",
       "Prod Bulk Integral",
       "Descripcion valida para procesamiento integral V2",
@@ -995,13 +1070,35 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
       "",
       "https://example.test/bulk-integral-e2e.png",
       "10",
-    ].join(",");
-    const csvContent = `${v2Headers}\r\n${integralRow}\r\n`;
-    await fileInput.setInputFiles({
-      name: "lote-integral-e2e.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(csvContent, "utf8"),
-    });
+    ];
+    const file = format === "CSV"
+      ? { name: "lote-integral.csv", mimeType: "text/csv", buffer: Buffer.from(v2Headers + "\r\n" + integralRow.join(",") + "\r\n") }
+      : await (async () => {
+          const mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+          await navigateViaSpa(page, "/carga-masiva/descargas");
+          await page.getByRole("radio", { name: "XLSX", exact: true }).check();
+          const [template, download] = await Promise.all([
+            page.waitForResponse(response => response.url().endsWith("/plantilla?formato=XLSX")),
+            page.waitForEvent("download"),
+            page.getByRole("button", { name: "Descargar XLSX", exact: true }).click(),
+          ]);
+          expect(template.status()).toBe(200);
+          expect(template.headers()["content-type"]).toContain(mimeType);
+          expect(download.suggestedFilename()).toMatch(/\.xlsx$/i);
+          const downloaded = await download.path();
+          expect(downloaded).not.toBeNull();
+          expect(readFileSync(downloaded!).subarray(0, 4).toString("hex")).toBe("504b0304");
+          const workbook = resolve(
+            process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+            "dist/apps/bulk-svc/domain/bulk-template-v2.js",
+          );
+          const { createBulkTemplateXlsx } = await import(pathToFileURL(workbook).href) as {
+            createBulkTemplateXlsx(rows: readonly (readonly string[])[]): Buffer;
+          };
+          return { name: "lote-integral.xlsx", mimeType, buffer: createBulkTemplateXlsx([integralRow]) };
+        })();
+    await navigateViaSpa(page, "/carga-masiva");
+    await page.locator('input[type="file"]').first().setInputFiles(file);
     await page.getByRole('button', { name: 'Continuar a revisión', exact: true }).click();
     const uploadBtn = page.getByRole('button', { name: 'Confirmar importación', exact: true }).first();
     await expect(uploadBtn).toBeVisible();
@@ -1065,51 +1162,41 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect(Array.isArray(batchSnapshot.rows)).toBe(true);
     expect((batchSnapshot.rows ?? []).length).toBe(batchSnapshot.total_rows);
     expect(batchSnapshot.rows?.[0]?.status).toBe("COMPLETED");
+    const persisted = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: { sql: `SELECT
+        (SELECT count(*)::int FROM catalog.products WHERE sku_base = '${sku}') AS products,
+        (SELECT count(*)::int FROM pricing.prices p JOIN pricing.price_validities v ON v.price_id = p.id
+          WHERE p.sku = '${sku}' AND v.precio_regular = 25.00 AND NOT v.is_cancelled) AS prices,
+        (SELECT coalesce(sum(on_hand), 0)::int FROM inventory.stock_balance WHERE sku_id = '${sku}') AS on_hand` },
+    });
+    expect(persisted.ok()).toBe(true);
+    expect((await persisted.json()).rows).toEqual([{ products: 1, prices: 1, on_hand: 10 }]);
   });
 
-  test("8c. Bulk (CSV inválido): falla de forma explícita (400/422 o FAILED_GENERAL separado del caso positivo)", async ({
-    page,
-    request,
-  }) => {
+  test("8c. Bulk rechaza un CSV inválido antes del POST y en el Gateway", async ({ page, request }) => {
     const env = assertRealStackPreflight();
     await navigateViaSpa(page, "/carga-masiva");
-    const fileInput = page.locator('input[type="file"]').first();
-    await expect(fileInput).toBeAttached();
-    const invalidCsv = "columna_invalida\nvalor_invalido\n";
-    await fileInput.setInputFiles({
-      name: "lote-invalido-e2e.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(invalidCsv, "utf8"),
+    let posts = 0;
+    page.on("request", outgoing => {
+      if (outgoing.method() === "POST" && outgoing.url().endsWith("/carga-masiva/productos/importaciones")) posts++;
     });
-    await page.getByRole('button', { name: 'Continuar a revisión', exact: true }).click();
-    const uploadBtn = page.getByRole('button', { name: 'Confirmar importación', exact: true }).first();
-    await expect(uploadBtn).toBeVisible();
-    const [importRes] = await Promise.all([
-      page.waitForResponse(
-        (res) =>
-          res.request().method() === "POST" &&
-          new URL(res.url()).pathname === "/api/v1/carga-masiva/productos/importaciones",
-      ),
-      uploadBtn.click(),
-    ]);
-    if (importRes.status() === 202) {
-      const batchDto = (await importRes.json()) as { batch_id?: string };
-      expect(batchDto.batch_id).toBeTruthy();
-      const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
-      let snap: { status?: string; failed_rows?: number } = {};
-      for (let attempt = 0; attempt < 25; attempt += 1) {
-        const pollRes = await request.get(
-          `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(batchDto.batch_id!)}`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
-        expect(pollRes.status()).toBe(200);
-        snap = (await pollRes.json()) as typeof snap;
-        if (snap.status === "COMPLETED" || snap.status === "FAILED_GENERAL") break;
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      expect(snap.status).toBe("FAILED_GENERAL");
-    } else {
-      expect([400, 422]).toContain(importRes.status());
-    }
+    const invalid = Buffer.from("columna_invalida\r\nvalor_invalido\r\n");
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: "lote-invalido-e2e.csv", mimeType: "text/csv", buffer: invalid,
+    });
+    await expect(page.getByText(/El encabezado no corresponde a la plantilla v2/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar a revisión", exact: true })).toBeDisabled();
+    expect(posts).toBe(0);
+
+    const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
+    const response = await request.post(`${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`, {
+      headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() },
+      multipart: {
+        template_version: "2",
+        archivo: { name: "lote-invalido-e2e.csv", mimeType: "text/csv", buffer: invalid },
+      },
+    });
+    expect([400, 422]).toContain(response.status());
   });
+
 });

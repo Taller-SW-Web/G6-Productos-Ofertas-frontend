@@ -10,7 +10,7 @@ import {
 } from "./realStackPreflight.ts";
 
 test.describe("Contratos HTTP, seguridad G7 y resiliencia React -> Gateway -> Backend (EJECUTADA_L1)", () => {
-  test("UI inicia sesión con G7 local RS256 en memoria, envía Authorization Bearer y X-Correlation-Id sin tokens técnicos en bundle", async ({
+  test("UI usa acceso G7 en memoria, refresh temporal por pestaña y ninguna credencial técnica en el bundle", async ({
     page,
   }) => {
     const env = assertRealStackPreflight();
@@ -57,14 +57,35 @@ test.describe("Contratos HTTP, seguridad G7 y resiliencia React -> Gateway -> Ba
     expect(correlationHeaders.length).toBeGreaterThan(0);
     expect(bundleHits).toEqual([]);
 
-    const persistedStorage = await page.evaluate(() =>
-      JSON.stringify({
-        local: { ...localStorage },
-        session: { ...sessionStorage },
-        cookie: document.cookie,
-      }),
-    );
-    expect(persistedStorage).not.toMatch(/eyJ|refresh-|isolated-g7-password/);
+    const storageKey = "g6:session:v1:" + new URL(env.g7ApiBase).origin;
+    const storagePolicy = await page.evaluate(expectedKey => {
+      const tab = { ...sessionStorage };
+      const refresh = JSON.parse(tab[expectedKey] ?? "{}") as Record<string, unknown>;
+      const hasCredential = /eyJ|refresh-|isolated-g7-password/;
+      return {
+        persistentCredential: hasCredential.test(JSON.stringify({ local: { ...localStorage }, cookie: document.cookie })),
+        tabAccessOrPassword: /eyJ|isolated-g7-password/.test(JSON.stringify(tab)),
+        refreshKeys: Object.keys(tab).filter(key => /refresh-/.test(tab[key]!)),
+        fields: Object.keys(refresh).sort(),
+        hasRefreshToken: typeof refresh.refreshToken === "string" && refresh.refreshToken.startsWith("refresh-"),
+        hasUserId: typeof refresh.userId === "string" && refresh.userId.length > 0,
+        hasExpiry: typeof refresh.expiresAt === "number" && refresh.expiresAt > Date.now() &&
+          refresh.expiresAt <= Date.now() + 86_400_000,
+      };
+    }, storageKey);
+    expect(storagePolicy).toEqual({
+      persistentCredential: false,
+      tabAccessOrPassword: false,
+      refreshKeys: [storageKey],
+      fields: ["expiresAt", "refreshToken", "userId"],
+      hasRefreshToken: true,
+      hasUserId: true,
+      hasExpiry: true,
+    });
+    await page.evaluate(() => localStorage.setItem("g6:refresh-used:expired-fixture", String(Date.now() - 1000)));
+    await page.reload();
+    await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("g6:refresh-used:expired-fixture"))).toBeNull();
   });
 
   test("usuario sin GESTOR_COMERCIAL ve AccessDenied en React sin emitir peticiones administrativas; Gateway devuelve 401 sin firma válida y 403 con JWT válido sin permisos", async ({

@@ -21,6 +21,7 @@ export default defineConfig({
     command: `npm run dev -- --port ${port} --strictPort`,
     ...(process.env.G6_PERF_APP_ROOT ? { cwd: process.env.G6_PERF_APP_ROOT } : {}),
     url: `http://127.0.0.1:${port}`,
+    env: { G6_TEST_VITE_PORT: String(port) },
     reuseExistingServer: !process.env.CI && !process.env.PLAYWRIGHT_PORT,
   },
 });
