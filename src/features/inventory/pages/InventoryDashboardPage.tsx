@@ -1,4 +1,5 @@
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useDebouncedValue } from "@mantine/hooks";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -42,15 +43,40 @@ export function InventoryDashboardPage() {
   const mode = useContext(DataModeContext);
   const [params, setParams] = useSearchParams();
 
+  const urlSearch = params.get("search") ?? "";
+  const [searchText, setSearchText] = useState(urlSearch);
+  const [debouncedSearch] = useDebouncedValue(searchText, 250);
+  const committedSearch = useRef(urlSearch);
+
+  useEffect(() => {
+    if (urlSearch === committedSearch.current) return;
+    committedSearch.current = urlSearch;
+    setSearchText(urlSearch);
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const normalized = debouncedSearch.trim();
+    if (debouncedSearch !== searchText || normalized === committedSearch.current) {
+      return;
+    }
+    committedSearch.current = normalized;
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (normalized) nextParams.set("search", normalized);
+      else nextParams.delete("search");
+      return nextParams;
+    });
+  }, [debouncedSearch, searchText, setParams]);
+
   const filters: DashboardFiltersQuery = useMemo(
     () => ({
-      search: params.get("search") ?? "",
+      search: urlSearch,
       category: params.get("category") ?? "all",
       brand: params.get("brand") ?? "all",
       locationId: params.get("locationId") ?? "all",
       status: params.get("status") ?? "all",
     }),
-    [params],
+    [params, urlSearch],
   );
 
   const {
@@ -88,6 +114,8 @@ export function InventoryDashboardPage() {
   };
 
   const handleResetFilters = () => {
+    committedSearch.current = "";
+    setSearchText("");
     setParams(new URLSearchParams());
   };
 
@@ -374,8 +402,8 @@ export function InventoryDashboardPage() {
               <TextInput
                 placeholder="Buscar SKU o producto..."
                 leftSection={<IconSearch size={16} />}
-                value={filters.search ?? ""}
-                onChange={(e) => handleFilterChange("search", e.currentTarget.value)}
+                value={searchText}
+                onChange={(e) => setSearchText(e.currentTarget.value)}
                 style={{ flex: 1, minWidth: 220 }}
                 aria-label="Buscar en inventario"
               />

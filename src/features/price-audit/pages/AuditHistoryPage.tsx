@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Button, Stack, Text } from "@mantine/core";
 import { Link, Outlet, useLocation, useSearchParams } from "react-router-dom";
-import { FeedbackAlert, PageHeader } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton } from "../../../components/shared";
 import { useAuditRuntime } from "../services/AuditRuntimeContext";
 import {
   appliedFilters,
@@ -116,28 +116,31 @@ export function AuditHistoryPage() {
             </Button>
           </FeedbackAlert>
         ) : state.status === "loading" ? (
-          <>
-            <Text role="status">Cargando historial de auditoría…</Text>
-            {state.previous && (
-              <>
-                <FeedbackAlert
-                  semantic="info"
-                  title="Última consulta disponible"
-                >
-                  Actualizando el historial. Los datos pueden haber cambiado.
-                </FeedbackAlert>
-                <AuditTable
-                  result={state.previous}
-                  suffix={`?${params}`}
-                  filtered={Object.values(appliedFilters(query)).some(Boolean)}
-                  onClear={clear}
-                  onPage={(page) =>
-                    setParams(writeAuditQuery({ ...query, page }, params))
-                  }
-                />
-              </>
-            )}
-          </>
+          state.previous ? (
+            <>
+              <Text role="status">Cargando historial de auditoría…</Text>
+              <FeedbackAlert
+                semantic="info"
+                title="Última consulta disponible"
+              >
+                Actualizando el historial. Los datos pueden haber cambiado.
+              </FeedbackAlert>
+              <AuditTable
+                result={state.previous}
+                suffix={`?${params}`}
+                filtered={Object.values(appliedFilters(query)).some(Boolean)}
+                onClear={clear}
+                onPage={(page) =>
+                  setParams(writeAuditQuery({ ...query, page }, params))
+                }
+              />
+            </>
+          ) : (
+            <PageSkeleton
+              variant="list"
+              label="Cargando historial de auditoría…"
+            />
+          )
         ) : state.status === "error" ? (
           <>
             <FeedbackAlert

@@ -6,7 +6,6 @@ import {
   Card,
   Group,
   List,
-  Loader,
   SimpleGrid,
   Stack,
   Text,
@@ -25,6 +24,7 @@ import {
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -53,12 +53,10 @@ export function ProductPreparationPage() {
 
   if (detailState.status === "loading" || prepState.status === "loading") {
     return (
-      <Stack align="center" justify="center" py={80}>
-        <Loader size="lg" />
-        <Text size="sm" c="dimmed">
-          Consultando estado de preparación...
-        </Text>
-      </Stack>
+      <PageSkeleton
+        variant="preparation"
+        label="Consultando estado de preparación..."
+      />
     );
   }
 

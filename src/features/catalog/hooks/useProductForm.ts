@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useContext } from "react";
+import { useEffect, useState, useCallback, useContext, useRef } from "react";
+import { classifyUiError, type ClassifiedUiError } from "../../shared/errorFeedback";
 import type {
   ProductAttributeValue,
   ProductCreatePayload,
@@ -110,8 +111,11 @@ export function useProductForm({
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [validationAttempt, setValidationAttempt] = useState(0);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [classifiedError, setClassifiedError] = useState<ClassifiedUiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [isDirty, setIsDirty] = useState(false);
   const [writeOutcomeUnknown, setWriteOutcomeUnknown] = useState(false);
   const [reconciledProductId, setReconciledProductId] = useState<string | null>(null);
@@ -312,21 +316,27 @@ export function useProductForm({
     });
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const valid = Object.keys(newErrors).length === 0;
+    if (!valid) setValidationAttempt((c) => c + 1);
+    return valid;
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (submitting || writeOutcomeUnknown) return;
+    if (submittingRef.current || submitting || writeOutcomeUnknown) return;
     if (!schemaConfirmed || loadingMasters) {
-      setGeneralError(schemaError ?? "Espera a que se confirme el esquema de Taxonomía antes de guardar.");
+      const msg = schemaError ?? "Espera a que se confirme el esquema de Taxonomía antes de guardar.";
+      setGeneralError(msg);
+      setClassifiedError(classifyUiError(msg));
       return;
     }
 
     if (!validate()) return;
 
+    submittingRef.current = true;
     setSubmitting(true);
     setGeneralError(null);
+    setClassifiedError(null);
 
     // Format attributes
     const formattedAttributes: ProductAttributeValue[] = [];
@@ -425,23 +435,29 @@ export function useProductForm({
             ...prev,
             skuBase: err.message,
           }));
+          setValidationAttempt((c) => c + 1);
         } else if (err.kind === "invalid_physical") {
           setGeneralError(err.message);
+          setClassifiedError(classifyUiError(err));
         } else if (err.kind === "version_conflict") {
-          setGeneralError(
-            "Conflicto de versión (409): Otro usuario modificó este producto. Conservamos tus cambios para que puedas revisarlos.",
-          );
+          const msg = "Conflicto de versión (409): Otro usuario modificó este producto. Conservamos tus cambios para que puedas revisarlos.";
+          setGeneralError(msg);
+          setClassifiedError(classifyUiError({ kind: "version_conflict", status: 409, message: msg }));
         } else if (err.kind === "active_rejected") {
-          setGeneralError(
-            "La edición fue rechazada: el producto ACTIVO no puede perder sus requisitos de publicación.",
-          );
+          const msg = "La edición fue rechazada: el producto ACTIVO no puede perder sus requisitos de publicación.";
+          setGeneralError(msg);
+          setClassifiedError(classifyUiError({ kind: "active_rejected", status: 422, message: msg }));
         } else {
           setGeneralError(err.message);
+          setClassifiedError(classifyUiError(err));
         }
       } else {
-        setGeneralError("Error inesperado al procesar la solicitud.");
+        const classified = classifyUiError(err, "Error inesperado al procesar la solicitud.");
+        setGeneralError(classified.message);
+        setClassifiedError(classified);
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -451,7 +467,9 @@ export function useProductForm({
     updateField,
     updateAttribute,
     errors,
+    validationAttempt,
     generalError,
+    classifiedError,
     submitting,
     isDirty,
     writeOutcomeUnknown,

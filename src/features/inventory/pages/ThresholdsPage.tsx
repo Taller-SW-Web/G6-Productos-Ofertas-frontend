@@ -1,20 +1,26 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button, Skeleton, Stack } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 import { IconArrowLeft } from "@tabler/icons-react";
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
+  UnsavedChangesModal,
 } from "../../../components/shared";
 import { ThresholdConfigForm } from "../components/ThresholdConfigForm";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
 import { useThresholds } from "../hooks/useThresholds";
+import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
 import type { StockFiltersQuery } from "../services/inventoryTypes";
 
 export function ThresholdsPage() {
   const [params] = useSearchParams();
   const isRevisionMode =
     import.meta.env.DEV && params.get("modoRevision") === "1";
+  const [formDirty, setFormDirty] = useState(false);
+
   const {
     thresholds,
     loading,
@@ -29,6 +35,7 @@ export function ThresholdsPage() {
     clearFeedback,
   } = useThresholds();
 
+  const guard = useUnsavedChangesGuard(formDirty, saving);
   const { items: stockItems } = useInventoryStock({} as StockFiltersQuery);
 
   return (
@@ -57,10 +64,7 @@ export function ThresholdsPage() {
         {isRevisionMode && <DevScenarioSelector />}
 
         {loading && !thresholds && (
-          <Stack gap="md">
-            <Skeleton height={140} radius="md" />
-            <Skeleton height={260} radius="md" />
-          </Stack>
+          <PageSkeleton variant="form" label="Cargando configuración de umbrales…" />
         )}
 
         {error && (
@@ -93,10 +97,19 @@ export function ThresholdsPage() {
             onUpdateSku={updateSku}
             onRemoveSkuOverride={removeSkuOverride}
             canRemoveSkuOverride={canRemoveSkuOverride}
+            onDirtyChange={setFormDirty}
             onUpdateStart={clearFeedback}
           />
         )}
       </Stack>
+
+      <UnsavedChangesModal
+        opened={guard.blocked}
+        submitting={saving}
+        description="Tienes cambios de umbral sin guardar. Si sales ahora, los valores modificados se perderán."
+        onStay={guard.stay}
+        onDiscard={guard.discard}
+      />
     </>
   );
 }

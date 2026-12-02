@@ -1,28 +1,66 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Button, Group, Stack } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import { IconDeviceFloppy, IconX } from "@tabler/icons-react";
 import {
-  ConfirmDialog,
   FeedbackAlert,
+  FormErrorSummary,
   PageHeader,
+  UnsavedChangesModal,
 } from "../../../components/shared";
 import { useProductForm } from "../hooks/useProductForm";
 import { ProductFormFields } from "../components/ProductFormFields";
 import { readCatalogScenario } from "../services/catalogPresentation";
+import {
+  focusFieldByKey,
+  focusFirstFormError,
+} from "../../shared/focusFirstFormError";
+import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
+
+const PRODUCT_FIELD_ORDER = [
+  "nombre",
+  "descripcion",
+  "categoriaId",
+  "marcaId",
+  "tipoProductoId",
+  "skuBase",
+  "precioBaseInicial",
+  "pesoKg",
+  "largoCm",
+  "anchoCm",
+  "altoCm",
+] as const;
+
+const PRODUCT_FIELD_LABELS: Record<string, string> = {
+  nombre: "Nombre del producto",
+  descripcion: "Descripción comercial",
+  categoriaId: "Categoría",
+  marcaId: "Marca",
+  tipoProductoId: "Tipo de producto",
+  skuBase: "SKU Base",
+  precioBaseInicial: "Precio base inicial",
+  pesoKg: "Peso (kg)",
+  largoCm: "Largo (cm)",
+  anchoCm: "Ancho (cm)",
+  altoCm: "Alto (cm)",
+};
 
 export function ProductCreatePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const scenario = readCatalogScenario(params);
   const [cancelModalOpened, setCancelModalOpened] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const allowExitRef = useRef<(() => void) | null>(null);
 
   const {
     formData,
     updateField,
     updateAttribute,
     errors,
+    validationAttempt,
     generalError,
+    classifiedError,
     submitting,
     isDirty,
     writeOutcomeUnknown,
@@ -41,12 +79,23 @@ export function ProductCreatePage() {
   } = useProductForm({
     scenario,
     onSuccess: (created) => {
+      allowExitRef.current?.();
       // FLOW-003 §4.1: On 201 BORRADOR success, navigate immediately to S06 preparation!
       navigate(`/productos/${created.id}/preparacion`, {
         state: { justCreated: true },
       });
     },
   });
+
+  const guard = useUnsavedChangesGuard(isDirty, submitting);
+  useLayoutEffect(() => {
+    allowExitRef.current = guard.allowNavigation;
+  }, [guard.allowNavigation]);
+
+  useEffect(() => {
+    if (validationAttempt === 0) return;
+    focusFirstFormError(formRef.current, errors, PRODUCT_FIELD_ORDER);
+  }, [validationAttempt, errors]);
 
   const handleCancelClick = () => {
     if (isDirty) {
@@ -70,14 +119,53 @@ export function ProductCreatePage() {
       />
 
       {generalError && (
-        <FeedbackAlert semantic="error" title="No se pudo guardar el borrador">
-          {generalError}
+        <FeedbackAlert
+          semantic="error"
+          title={classifiedError?.title ?? "No se pudo guardar el borrador"}
+        >
+          <Stack gap="xs">
+            <Text size="sm">{generalError}</Text>
+            {classifiedError && (
+              <Text size="xs" c="dimmed">
+                {classifiedError.recoveryHint}
+              </Text>
+            )}
+          </Stack>
         </FeedbackAlert>
       )}
-      {writeOutcomeUnknown && <Button variant="outline" onClick={async () => { const id = await reconcileCreateBySku(); if (id) navigate(`/productos/${id}`); }}>Consultar Catálogo por SKU</Button>}
-      {reconciledProductId && <Button variant="subtle" onClick={() => navigate(`/productos/${reconciledProductId}`)}>Abrir producto encontrado</Button>}
+      {writeOutcomeUnknown && (
+        <Button
+          variant="outline"
+          onClick={async () => {
+            const id = await reconcileCreateBySku();
+            if (id) {
+              guard.allowNavigation();
+              navigate(`/productos/${id}`);
+            }
+          }}
+        >
+          Consultar Catálogo por SKU
+        </Button>
+      )}
+      {reconciledProductId && (
+        <Button
+          variant="subtle"
+          onClick={() => {
+            guard.allowNavigation();
+            navigate(`/productos/${reconciledProductId}`);
+          }}
+        >
+          Abrir producto encontrado
+        </Button>
+      )}
 
-      <form noValidate onSubmit={handleSubmit}>
+      <FormErrorSummary
+        errors={errors}
+        fieldLabels={PRODUCT_FIELD_LABELS}
+        onSelectField={(key) => focusFieldByKey(formRef.current, key)}
+      />
+
+      <form ref={formRef} noValidate onSubmit={handleSubmit}>
         <Stack gap="xl">
           <ProductFormFields
             formData={formData}
@@ -92,8 +180,19 @@ export function ProductCreatePage() {
             isEdit={false}
           />
 
-          {schemaLoading && <FeedbackAlert semantic="info" title="Cargando esquema">Confirmando las características de Taxonomía…</FeedbackAlert>}
-          {schemaError && <FeedbackAlert semantic="error" title="Esquema no disponible">{schemaError}<Button onClick={retrySchema} variant="subtle">Reintentar esquema</Button></FeedbackAlert>}
+          {schemaLoading && (
+            <FeedbackAlert semantic="info" title="Cargando esquema">
+              Confirmando las características de Taxonomía…
+            </FeedbackAlert>
+          )}
+          {schemaError && (
+            <FeedbackAlert semantic="error" title="Esquema no disponible">
+              {schemaError}
+              <Button onClick={retrySchema} variant="subtle">
+                Reintentar esquema
+              </Button>
+            </FeedbackAlert>
+          )}
 
           <Group justify="flex-start" gap="md" mt="md">
             <Button
@@ -117,19 +216,24 @@ export function ProductCreatePage() {
         </Stack>
       </form>
 
-      <ConfirmDialog
-        opened={cancelModalOpened}
-        title="Descartar cambios no guardados"
-        confirmLabel="Descartar y salir"
-        destructive
-        onCancel={() => setCancelModalOpened(false)}
-        onConfirm={() => {
+      <UnsavedChangesModal
+        opened={cancelModalOpened || guard.blocked}
+        submitting={submitting}
+        description="Tienes cambios en el formulario que aún no has guardado. Si sales ahora, la información ingresada se perderá."
+        onStay={() => {
           setCancelModalOpened(false);
-          navigate("/productos");
+          guard.stay();
         }}
-      >
-        Tienes cambios en el formulario que aún no has guardado. Si sales ahora, la información ingresada se perderá.
-      </ConfirmDialog>
+        onDiscard={() => {
+          setCancelModalOpened(false);
+          if (guard.blocked) {
+            guard.discard();
+          } else {
+            guard.allowNavigation();
+            navigate("/productos");
+          }
+        }}
+      />
     </Stack>
   );
 }

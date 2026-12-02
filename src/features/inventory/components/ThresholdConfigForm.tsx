@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Grid,
@@ -10,7 +10,12 @@ import {
   Text,
 } from "@mantine/core";
 import { IconCheck, IconDeviceFloppy } from "@tabler/icons-react";
-import { SectionCard } from "../../../components/shared";
+import { FormErrorSummary, SectionCard } from "../../../components/shared";
+import {
+  focusFieldByKey,
+  focusFirstFormError,
+} from "../../shared/focusFirstFormError";
+import { useSingleFlightAction } from "../../shared/useSingleFlightAction";
 import type { StockItem, ThresholdConfig } from "../services/inventoryTypes";
 
 interface ThresholdConfigFormProps {
@@ -21,11 +26,17 @@ interface ThresholdConfigFormProps {
   onUpdateSku: (sku: string, val: number) => Promise<boolean>;
   onRemoveSkuOverride?: (sku: string) => Promise<boolean>;
   canRemoveSkuOverride?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   // Limpia el feedback de la operación anterior al iniciar una nueva. El
   // mensaje de resultado lo aporta exclusivamente el hook (CONFIRMED/VERIFIED/
   // error); este formulario no genera confirmaciones propias.
   onUpdateStart?: () => void;
 }
+
+const THRESHOLD_FIELD_LABELS: Record<string, string> = {
+  globalThreshold: "Umbral global de stock bajo",
+  skuThreshold: "Umbral específico por SKU",
+};
 
 export function ThresholdConfigForm({
   thresholds,
@@ -35,6 +46,7 @@ export function ThresholdConfigForm({
   onUpdateSku,
   onRemoveSkuOverride,
   canRemoveSkuOverride = false,
+  onDirtyChange,
   onUpdateStart,
 }: ThresholdConfigFormProps) {
   const [globalVal, setGlobalVal] = useState<number | string>(
@@ -44,30 +56,75 @@ export function ThresholdConfigForm({
     stockItems[0]?.sku ?? null,
   );
   const [skuVal, setSkuVal] = useState<number | string>(
-    selectedSku ? thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold : 10,
+    selectedSku
+      ? (thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold)
+      : 10,
   );
   const [globalDirty, setGlobalDirty] = useState(false);
   const [skuDirty, setSkuDirty] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [validationAttempt, setValidationAttempt] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const singleFlight = useSingleFlightAction();
+  const isBusy = saving || singleFlight.busy;
+
+  useEffect(() => {
+    onDirtyChange?.(globalDirty || skuDirty);
+  }, [globalDirty, skuDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (validationAttempt === 0) return;
+    focusFirstFormError(containerRef.current, errors, [
+      "globalThreshold",
+      "skuThreshold",
+    ]);
+  }, [validationAttempt, errors]);
 
   const handleGlobalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(globalVal);
-    if (globalVal !== "" && Number.isSafeInteger(val) && val >= 0) {
+    if (globalVal === "" || !Number.isSafeInteger(val) || val < 0) {
+      setErrors((prev) => ({
+        ...prev,
+        globalThreshold: "Ingresa un entero mayor o igual a 0 para el umbral global.",
+      }));
+      setValidationAttempt((c) => c + 1);
+      return;
+    }
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.globalThreshold;
+      return next;
+    });
+    await singleFlight.run(async () => {
       onUpdateStart?.();
       const updated = await onUpdateGlobal(val);
       if (updated) setGlobalDirty(false);
-    }
+    });
   };
 
   const handleSkuSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSku) return;
     const val = Number(skuVal);
-    if (skuVal !== "" && Number.isSafeInteger(val) && val >= 0) {
+    if (skuVal === "" || !Number.isSafeInteger(val) || val < 0) {
+      setErrors((prev) => ({
+        ...prev,
+        skuThreshold: "Ingresa un entero mayor o igual a 0 para el umbral del SKU.",
+      }));
+      setValidationAttempt((c) => c + 1);
+      return;
+    }
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.skuThreshold;
+      return next;
+    });
+    await singleFlight.run(async () => {
       onUpdateStart?.();
       const updated = await onUpdateSku(selectedSku, val);
       if (updated) setSkuDirty(false);
-    }
+    });
   };
 
   const catalog = Array.from(
@@ -82,30 +139,48 @@ export function ThresholdConfigForm({
   const overrideEntries = Object.entries(thresholds.skuOverrides);
 
   return (
-    <Stack gap="lg">
+    <Stack gap="lg" ref={containerRef}>
+      <FormErrorSummary
+        errors={errors}
+        fieldLabels={THRESHOLD_FIELD_LABELS}
+        onSelectField={(key) => focusFieldByKey(containerRef.current, key)}
+      />
+
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 6 }}>
           <SectionCard
             title="Umbral global por defecto"
             description="Aplica como valor base a todos los SKUs que no tengan un override específico."
           >
-            <form onSubmit={handleGlobalSubmit}>
+            <form onSubmit={handleGlobalSubmit} noValidate>
               <Stack gap="md">
                 <NumberInput
+                  data-field="globalThreshold"
+                  name="globalThreshold"
                   label="Unidades mínimas de stock bajo"
                   description="Valor entero mayor o igual a 0 (default normativo: 10)."
                   min={0}
                   step={1}
                   decimalScale={0}
                   value={globalDirty ? globalVal : thresholds.globalThreshold}
-                  onChange={(value) => { setGlobalVal(value); setGlobalDirty(true); }}
-                  disabled={saving}
+                  onChange={(value) => {
+                    setGlobalVal(value);
+                    setGlobalDirty(true);
+                    setErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.globalThreshold;
+                      return next;
+                    });
+                  }}
+                  error={errors.globalThreshold}
+                  disabled={isBusy}
                   aria-label="Umbral global de stock bajo"
                 />
                 <Group justify="flex-end">
                   <Button
                     type="submit"
-                    loading={saving}
+                    loading={isBusy}
+                    disabled={isBusy}
                     leftSection={<IconDeviceFloppy size={16} />}
                   >
                     Guardar umbral global
@@ -121,7 +196,7 @@ export function ThresholdConfigForm({
             title="Configurar excepción por SKU"
             description="Sobrescribe el umbral global para un SKU específico (prioridad alta)."
           >
-            <form onSubmit={handleSkuSubmit}>
+            <form onSubmit={handleSkuSubmit} noValidate>
               <Stack gap="md">
                 <Select
                   label="Seleccionar SKU"
@@ -130,30 +205,50 @@ export function ThresholdConfigForm({
                   onChange={(val) => {
                     setSelectedSku(val);
                     if (val) {
-                      setSkuVal(thresholds.skuOverrides[val] ?? thresholds.globalThreshold);
+                      setSkuVal(
+                        thresholds.skuOverrides[val] ?? thresholds.globalThreshold,
+                      );
                       setSkuDirty(false);
                     }
                   }}
-                  disabled={saving}
+                  disabled={isBusy}
                   aria-label="Seleccionar SKU para umbral"
                 />
                 <NumberInput
+                  data-field="skuThreshold"
+                  name="skuThreshold"
                   label="Unidades de umbral para este SKU"
                   description="Si el disponible es menor o igual a este valor, se marcará STOCK_BAJO."
                   min={0}
                   step={1}
                   decimalScale={0}
-                  value={skuDirty ? skuVal : selectedSku ? thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold : skuVal}
-                  onChange={(value) => { setSkuVal(value); setSkuDirty(true); }}
-                  disabled={saving}
+                  value={
+                    skuDirty
+                      ? skuVal
+                      : selectedSku
+                        ? (thresholds.skuOverrides[selectedSku] ??
+                          thresholds.globalThreshold)
+                        : skuVal
+                  }
+                  onChange={(value) => {
+                    setSkuVal(value);
+                    setSkuDirty(true);
+                    setErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.skuThreshold;
+                      return next;
+                    });
+                  }}
+                  error={errors.skuThreshold}
+                  disabled={isBusy}
                   aria-label="Umbral específico por SKU"
                 />
                 <Group justify="flex-end">
                   <Button
                     type="submit"
                     variant="filled"
-                    loading={saving}
-                    disabled={!selectedSku}
+                    loading={isBusy}
+                    disabled={!selectedSku || isBusy}
                     leftSection={<IconCheck size={16} />}
                   >
                     Aplicar a SKU
@@ -198,7 +293,21 @@ export function ThresholdConfigForm({
                     <Table.Td style={{ textAlign: "right" }} c={diff < 0 ? "orange" : "blue"}>
                       {diff === 0 ? "Igual" : diff > 0 ? `+${diff}` : `${diff}`} unidades
                     </Table.Td>
-                    <Table.Td><Button size="xs" variant="subtle" disabled={saving || !canRemoveSkuOverride || !onRemoveSkuOverride} onClick={() => { onUpdateStart?.(); void onRemoveSkuOverride?.(sku); }}>Usar global</Button></Table.Td>
+                    <Table.Td>
+                      <Button
+                        size="xs"
+                        variant="subtle"
+                        disabled={isBusy || !canRemoveSkuOverride || !onRemoveSkuOverride}
+                        onClick={() => {
+                          void singleFlight.run(async () => {
+                            onUpdateStart?.();
+                            await onRemoveSkuOverride?.(sku);
+                          });
+                        }}
+                      >
+                        Usar global
+                      </Button>
+                    </Table.Td>
                   </Table.Tr>
                 );
               })}
