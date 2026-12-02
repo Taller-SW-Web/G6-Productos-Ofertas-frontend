@@ -650,13 +650,7 @@ jobs:
           set -euo pipefail
           git -C ../backend fetch --no-tags https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF"
           test "$(git -C ../backend rev-parse FETCH_HEAD)" = "$EXPECTED_BACKEND_H6_SHA"
-          if ! git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" merge --no-edit "$EXPECTED_BACKEND_H6_SHA"; then
-            conflicted="$(git -C ../backend diff --name-only --diff-filter=U)"
-            test "$conflicted" = ".github/workflows/ci.yml"
-            git -C ../backend checkout --theirs -- .github/workflows/ci.yml
-            git -C ../backend add .github/workflows/ci.yml
-            git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" commit --no-edit
-          fi
+          git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" merge --no-edit "$EXPECTED_BACKEND_H6_SHA"
           test -z "$(git -C ../backend status --porcelain)"
       - name: Obtener contratos vigentes
         uses: actions/checkout@v7.0.1
@@ -673,25 +667,35 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND_SHA"
           test "$(git -C ../docs rev-parse HEAD)" = "$EXPECTED_DOCS_SHA"
+          frontend_lock="$(sha256sum package-lock.json | cut -d' ' -f1)"
+          backend_lock="$(sha256sum ../backend/package-lock.json | cut -d' ' -f1)"
           if [[ -n "${EXPECTED_BACKEND_H6_SHA:-}" ]]; then
             git -C ../backend merge-base --is-ancestor "$EXPECTED_BACKEND_SHA" HEAD
             git -C ../backend merge-base --is-ancestor "$EXPECTED_BACKEND_H6_SHA" HEAD
-            printf 'frontend=%s\nbackend=%s\nbackend_323=%s\nbackend_343=%s\nbackend_integrated_tree=%s\ndocs=%s\n' \
+            printf 'frontend=%s\nfrontend_lockfile_sha256=%s\nbackend=%s\nbackend_323=%s\nbackend_343=%s\nbackend_integrated_tree=%s\nbackend_lockfile_sha256=%s\ndocs=%s\n' \
               "$(git rev-parse HEAD)" \
+              "$frontend_lock" \
               "$(git -C ../backend rev-parse HEAD)" \
               "$EXPECTED_BACKEND_SHA" \
               "$EXPECTED_BACKEND_H6_SHA" \
               "$(git -C ../backend rev-parse HEAD^{tree})" \
+              "$backend_lock" \
               "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
           else
             test "$(git -C ../backend rev-parse HEAD)" = "$EXPECTED_BACKEND_SHA"
-            printf 'frontend=%s\nbackend=%s\ndocs=%s\n' "$(git rev-parse HEAD)" "$(git -C ../backend rev-parse HEAD)" "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+            printf 'frontend=%s\nfrontend_lockfile_sha256=%s\nbackend=%s\nbackend_lockfile_sha256=%s\ndocs=%s\n' \
+              "$(git rev-parse HEAD)" \
+              "$frontend_lock" \
+              "$(git -C ../backend rev-parse HEAD)" \
+              "$backend_lock" \
+              "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
           fi
           cat "$RUNNER_TEMP/real-stack-revisions.txt" >> "$GITHUB_STEP_SUMMARY"
       - name: Verificar OpenAPI y AsyncAPI del corte
         run: |
           python -m pip install --disable-pip-version-check PyYAML==6.0.2
           python ../backend/scripts/ci/check-h5-contracts.py ../docs "$EXPECTED_DOCS_SHA" > "$RUNNER_TEMP/real-stack-contracts.json"
+          python ../backend/scripts/ci/check-bulk-export-contract.py ../docs --contract-routes ../backend/apps/api-gateway/src/routing/contract-routes.ts >> "$RUNNER_TEMP/real-stack-contracts.json"
       - name: Preparar Node.js
         uses: actions/setup-node@v7.1.0
         with:
