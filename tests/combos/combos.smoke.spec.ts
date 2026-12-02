@@ -208,6 +208,8 @@ test("COM-F06: cancelar el diálogo de detalle devuelve foco y confirmar lo llev
   const deactivate = content.getByRole("button", { name: "Desactivar combo" });
   const edit = content.getByRole("link", { name: "Editar" });
   await deactivate.click();
+  const dialog = page.getByRole("dialog", { name: "Desactivar combo" });
+  await expect(dialog.getByRole("button", { name: "Cancelar", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(deactivate).toBeFocused();

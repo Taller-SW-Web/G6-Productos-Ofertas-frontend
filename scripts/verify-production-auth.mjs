@@ -35,7 +35,9 @@ async function authenticate(page, account = "a") {
   if (fixture.state.roles.includes("GESTOR_COMERCIAL")) await page.getByRole("navigation", { name: "Navegación de la aplicación" }).waitFor();
   else await page.getByRole("heading", { name: "Acceso denegado", exact: true }).waitFor();
 }
-async function visit(page, base, path, account) { await page.goto(base + path); await page.waitForURL("**/login"); await authenticate(page, account); }
+async function visit(page, base, path, account) { await page.goto(base + path); await authenticate(page, account); }
+async function visitUnauthenticated(page, base, path, account) { await page.goto(base + path); await page.waitForURL("**/login"); await authenticate(page, account); }
+async function logout(page) { await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click(); await page.waitForURL("**/login"); await page.getByRole("heading", { name: "Iniciar sesión", exact: true }).waitFor(); }
 try {
   for (const mode of ["mock", "api"]) {
     const output = join(artifacts, mode);
@@ -51,9 +53,9 @@ try {
       for (let n = 0; n < 100; n++) { try { if ((await fetch(base)).ok) break; } catch { /* Preview is still starting. */ } await new Promise(r => setTimeout(r, 100)); }
       await run(["scripts/verify-production.mjs", mode, base], env);
       fixture.state.roles = ["CLIENTE"];
-      await visit(page, base, "/combos");
+      await visitUnauthenticated(page, base, "/combos");
       check(await page.getByRole("navigation").count() === 0, "rol insuficiente no monta el panel");
-      await page.getByRole("button", { name: "Cerrar sesión" }).click();
+      await logout(page);
       fixture.state.roles = ["GESTOR_COMERCIAL"];
       fixture.state.expiresIn = 2;
       fixture.state.mfa = true;
@@ -78,39 +80,43 @@ try {
       if (mode === "mock") {
         await verifyAuthenticatedMock(page, base, authenticate);
         checks++;
-        // Real UI write A, logout, B, then A: private data retained only for A.
+        // Persisted session reload restores once and retains route; then A -> logout -> B -> logout -> A.
+        const beforeReloadRefresh = fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length;
         await visit(page, base, "/marcas/nueva", "a");
+        check(new URL(page.url()).pathname === "/marcas/nueva", "recarga autenticada conserva ruta sin ir a /login");
+        check(fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length === beforeReloadRefresh + 1, "recarga autenticada renueva exactamente una vez");
         await page.getByLabel("Nombre", { exact: false }).fill("Marca privada A");
         await page.getByRole("button", { name: "Crear marca", exact: true }).click();
         await page.getByRole("heading", { name: "Marca privada A", exact: true }).waitFor();
-        await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
-        await page.waitForURL("**/login"); await page.getByRole("heading", { name: "Iniciar sesión", exact: true }).waitFor();
+        await logout(page);
         await authenticate(page, "b");
         await page.getByRole("link", { name: "Marcas", exact: true }).click();
         await page.getByRole("heading", { level: 1 }).waitFor();
         check(await page.getByText("Marca privada A", { exact: true }).count() === 0, "B no hereda la marca privada de A");
-        await visit(page, base, "/marcas", "a");
+        await logout(page);
+        await visitUnauthenticated(page, base, "/marcas", "a");
         await page.getByRole("row").filter({ hasText: "Marca privada A" }).waitFor(); checks++;
         const other = await context.newPage();
-        await visit(other, base, "/marcas", "a");
+        await visitUnauthenticated(other, base, "/marcas", "a");
         await other.getByRole("row").filter({ hasText: "Marca privada A" }).waitFor(); checks++;
         await visit(page, base, "/marcas/nueva", "a");
         await page.getByLabel("Nombre", { exact: false }).fill("Marca sincronizada A");
         await page.getByRole("button", { name: "Crear marca", exact: true }).click();
         await other.getByRole("row").filter({ hasText: "Marca sincronizada A" }).waitFor(); checks++;
-        await visit(page, base, "/marcas", "b");
+        await logout(page);
+        await visitUnauthenticated(page, base, "/marcas", "b");
         check(await page.getByText("Marca sincronizada A", { exact: true }).count() === 0, "namespace B ignora los datos sincronizados de A");
         await other.close();
       } else {
         fixture.state.mfa = true;
-        await visit(page, base, "/productos/nuevo");
+        await visitUnauthenticated(page, base, "/productos/nuevo");
         check(new URL(page.url()).pathname === "/productos/nuevo", "retorno seguro después de MFA");
         await page.getByLabel("Nombre del producto").fill("Producto contractual");
         await page.getByLabel("Descripción comercial").fill("Prueba aislada");
         await page.getByLabel("SKU Base").fill("SKU-CONTRACT");
         await page.getByLabel("Precio base inicial (S/.)").fill("20");
         await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
-        await page.getByText(/409, SKU_DUPLICADO/).waitFor();
+        await page.getByText(/Ese SKU ya está registrado/).waitFor();
         check(fixture.state.calls.filter(c => c.method === "POST" && c.path === "/api/v1/productos").length === 1, "escritura nunca se repite");
         await visit(page, base, "/cupones");
         await page.getByRole("heading", { name: "Cupones de descuento", exact: true }).waitFor();
@@ -126,16 +132,23 @@ try {
           fixture.state.gatewayStatus = status; fixture.state.gatewayCode = code;
           const refreshes = fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length;
           const deniedRead = page.waitForResponse(response => response.url().startsWith(fixture.origin + "/api/v1/cupones") && response.status() === status);
-          await visit(page, base, "/cupones");
+          await page.getByRole("link", { name: "Cupones de descuento", exact: true }).click();
           await deniedRead;
           if (code === "TOKEN_INVALIDO") {
-            await page.waitForURL("**/login");
-            await page.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.type === "reload");
-            check(fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length === refreshes + 1, "401 protegido renueva una vez antes de cerrar la sesión");
-            await page.getByRole("heading", { name: "Iniciar sesión", exact: true }).waitFor(); checks++;
+            await page.getByText("Verifica tu sesión", { exact: true }).waitFor();
+            await page.getByRole("navigation", { name: "Navegación de la aplicación" }).waitFor();
+            check(fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length === refreshes + 1, "401 TOKEN_INVALIDO renueva una vez y conserva la sesión si G7 sigue válido");
+            checks++;
+          } else {
+            await page.getByRole("navigation", { name: "Navegación de la aplicación" }).waitFor();
+            check(fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length === refreshes, "401 desconocido y 403 no renuevan sesión");
+            await page.getByRole("link", { name: "Descargas y exportación", exact: true }).click();
+            await page.getByRole("heading", { level: 1 }).waitFor();
           }
-          else { await page.getByRole("navigation", { name: "Navegación de la aplicación" }).waitFor(); check(fixture.state.calls.filter(c => c.path.endsWith("/auth/refresh")).length === refreshes, "401 desconocido y 403 no renuevan sesión"); }
         }
+        fixture.state.gatewayStatus = 200; fixture.state.gatewayCode = ""; fixture.state.mfa = false;
+        await logout(page);
+        await visitUnauthenticated(page, base, "/cupones");
         fixture.state.gatewayStatus = 200; fixture.state.mfa = false;
         const beforeIsolatedRelease = fixture.state.calls.length;
         await run(["scripts/testing/verify-isolated-release.mjs"], { ...env,
@@ -146,7 +159,10 @@ try {
         ), "Precios consulta la primera página comercial dentro del entorno aislado");
       }
       check(errors.length === 0, "sin errores JavaScript");
-      check(!/fixture-refresh|eyJhbGci|isolated-fixture-password/.test(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))), "sin secretos persistidos");
+      check(!/eyJhbGci|isolated-fixture-password/.test(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))), "sin JWT de acceso ni contraseñas persistidas");
+      check(!/fixture-refresh/.test(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, cookie: document.cookie }))), "sin refresh token en localStorage ni cookies");
+      await logout(page);
+      check(!/fixture-refresh|eyJhbGci|isolated-fixture-password/.test(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))), "sin secretos persistidos tras cerrar sesión");
       console.log(`PASS autenticación compilada ${mode}; proveedor contractual aislado, NO homologación real`);
     } catch (error) {
       console.error("Últimas operaciones de fixture al fallar:", fixture.state.calls.slice(-12));

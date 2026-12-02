@@ -612,29 +612,90 @@ jobs:
       - name: Obtener frontend candidato
         uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: frontend
+          persist-credentials: false
+      - name: Resolver revisiones de contratos y Backend
+        env:
+          FRONTEND_PR: ${{ github.event.pull_request.number || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          backend_ref=refs/heads/master
+          if [[ "$FRONTEND_PR" == 111 || "$GITHUB_REF" == refs/heads/trabajo/castilla/correcciones-auditoria-funcional ]]; then
+            backend_ref=refs/pull/323/head
+            backend_h6_ref=refs/pull/343/head
+            echo "CANDIDATE_BACKEND_REF=$backend_ref" >> "$GITHUB_ENV"
+            echo "CANDIDATE_BACKEND_H6_REF=$backend_h6_ref" >> "$GITHUB_ENV"
+            backend_h6_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_h6_ref" | cut -f1)"
+            [[ "$backend_h6_sha" =~ ^[0-9a-f]{40}$ ]]
+            echo "EXPECTED_BACKEND_H6_SHA=$backend_h6_sha" >> "$GITHUB_ENV"
+          fi
+          backend_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_ref" | cut -f1)"
+          [[ "$backend_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "EXPECTED_BACKEND_SHA=$backend_sha" >> "$GITHUB_ENV"
+          echo 'EXPECTED_DOCS_SHA=9885c84e62283f79259e333cfbf41b697e5277f7' >> "$GITHUB_ENV"
       - name: Obtener backend candidato H5
         uses: actions/checkout@v7.0.1
         with:
           repository: Taller-SW-Web/G6-Productos-Ofertas-backend
-          ref: a5329ffc42d2002f07147dc59dc4527a82e59196
+          ref: ${{ env.EXPECTED_BACKEND_SHA }}
           path: backend
+          fetch-depth: 0
           persist-credentials: false
+      - name: Integrar hardening PostgreSQL del candidato H6 (#343)
+        if: env.EXPECTED_BACKEND_H6_SHA != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C ../backend fetch --no-tags https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF"
+          test "$(git -C ../backend rev-parse FETCH_HEAD)" = "$EXPECTED_BACKEND_H6_SHA"
+          git -C ../backend -c user.name="G6 CI Integrador" -c user.email="ci@g6.local" merge --no-edit "$EXPECTED_BACKEND_H6_SHA"
+          test -z "$(git -C ../backend status --porcelain)"
       - name: Obtener contratos vigentes
         uses: actions/checkout@v7.0.1
         with:
           repository: Taller-SW-Web/G6-Productos-Ofertas-docs
-          ref: 5f30802129ba4bbc0674dcc5878f10065f443118
+          ref: ${{ env.EXPECTED_DOCS_SHA }}
           path: docs
           persist-credentials: false
       - name: Registrar revisiones efectivas
+        env:
+          EXPECTED_FRONTEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C ../backend rev-parse HEAD)" = 'a5329ffc42d2002f07147dc59dc4527a82e59196'
-          test "$(git -C ../docs rev-parse HEAD)" = '5f30802129ba4bbc0674dcc5878f10065f443118'
-          printf 'frontend=%s\nbackend=%s\ndocs=%s\n' "$(git rev-parse HEAD)" "$(git -C ../backend rev-parse HEAD)" "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND_SHA"
+          test "$(git -C ../docs rev-parse HEAD)" = "$EXPECTED_DOCS_SHA"
+          frontend_lock="$(sha256sum package-lock.json | cut -d' ' -f1)"
+          backend_lock="$(sha256sum ../backend/package-lock.json | cut -d' ' -f1)"
+          if [[ -n "${EXPECTED_BACKEND_H6_SHA:-}" ]]; then
+            git -C ../backend merge-base --is-ancestor "$EXPECTED_BACKEND_SHA" HEAD
+            git -C ../backend merge-base --is-ancestor "$EXPECTED_BACKEND_H6_SHA" HEAD
+            printf 'frontend=%s\nfrontend_lockfile_sha256=%s\nbackend=%s\nbackend_323=%s\nbackend_343=%s\nbackend_integrated_tree=%s\nbackend_lockfile_sha256=%s\ndocs=%s\n' \
+              "$(git rev-parse HEAD)" \
+              "$frontend_lock" \
+              "$(git -C ../backend rev-parse HEAD)" \
+              "$EXPECTED_BACKEND_SHA" \
+              "$EXPECTED_BACKEND_H6_SHA" \
+              "$(git -C ../backend rev-parse HEAD^{tree})" \
+              "$backend_lock" \
+              "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+          else
+            test "$(git -C ../backend rev-parse HEAD)" = "$EXPECTED_BACKEND_SHA"
+            printf 'frontend=%s\nfrontend_lockfile_sha256=%s\nbackend=%s\nbackend_lockfile_sha256=%s\ndocs=%s\n' \
+              "$(git rev-parse HEAD)" \
+              "$frontend_lock" \
+              "$(git -C ../backend rev-parse HEAD)" \
+              "$backend_lock" \
+              "$(git -C ../docs rev-parse HEAD)" | tee "$RUNNER_TEMP/real-stack-revisions.txt"
+          fi
           cat "$RUNNER_TEMP/real-stack-revisions.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verificar OpenAPI y AsyncAPI del corte
+        run: |
+          python -m pip install --disable-pip-version-check PyYAML==6.0.2
+          python ../backend/scripts/ci/check-h5-contracts.py ../docs "$EXPECTED_DOCS_SHA" > "$RUNNER_TEMP/real-stack-contracts.json"
+          python ../backend/scripts/ci/check-bulk-export-contract.py ../docs --contract-routes ../backend/apps/api-gateway/src/routing/contract-routes.ts >> "$RUNNER_TEMP/real-stack-contracts.json"
       - name: Preparar Node.js
         uses: actions/setup-node@v7.1.0
         with:
@@ -647,9 +708,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Compilar backend candidato
         working-directory: backend
+        shell: bash
         run: |
+          set -o pipefail
           npm ci
-          npm run build:all
+          npm run build:all 2>&1 | tee "$RUNNER_TEMP/real-stack-build.log"
       - name: Ejecutar flujos reales aislados
         env:
           VITE_DATA_MODE: api
@@ -657,6 +720,34 @@ jobs:
         run: npx playwright test --config playwright.real.config.ts
       - name: Exigir escenarios reales ejecutados
         run: node scripts/ci/verify-real-playwright.mjs test-results/real-stack-results.json
+      - name: Certificar exportaciones Bulk con su PostgreSQL descartable
+        if: success() || failure()
+        env:
+          VITE_DATA_MODE: api
+          VITE_G6_ADMIN_API_ENABLED: 'true'
+        run: npx playwright test --config playwright.bulk-export.config.ts
+      - name: Verificar rechazo de exportación sin fuente configurada
+        if: success() || failure()
+        env:
+          VITE_DATA_MODE: api
+          VITE_G6_ADMIN_API_ENABLED: 'true'
+        run: npx playwright test --config playwright.bulk-preadmission.config.ts
+      - name: Exigir escenarios Bulk ejecutados
+        if: success() || failure()
+        run: |
+          node scripts/ci/verify-real-playwright.mjs test-results/bulk-export-results.json bulk-export
+          node scripts/ci/verify-real-playwright.mjs test-results/bulk-preadmission-results.json bulk-preadmission
+      - name: Rechazar un candidato cruzado obsoleto
+        if: env.CANDIDATE_BACKEND_REF != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_REF" | cut -f1)"
+          test "$actual" = "$EXPECTED_BACKEND_SHA"
+          if [[ -n "${CANDIDATE_BACKEND_H6_REF:-}" ]]; then
+            actual_h6="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF" | cut -f1)"
+            test "$actual_h6" = "$EXPECTED_BACKEND_H6_SHA"
+          fi
       - name: Conservar evidencia real y revisiones
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -664,8 +755,14 @@ jobs:
           name: api-real-${{ github.sha }}
           path: |
             frontend/test-results/real-stack-results.json
+            frontend/test-results/bulk-export-results.json
+            frontend/test-results/bulk-preadmission-results.json
+            frontend/test-results/*-junit.xml
+            frontend/test-results/*-html/
             frontend/test-results/**/*.zip
             ${{ runner.temp }}/real-stack-revisions.txt
+            ${{ runner.temp }}/real-stack-build.log
+            ${{ runner.temp }}/real-stack-contracts.json
           if-no-files-found: warn
 
   validacion_integral:

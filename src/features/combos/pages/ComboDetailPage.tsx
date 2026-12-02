@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Group, Stack, Table, Text } from "@mantine/core";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ComboAvailability } from "../components/ComboAvailability";
@@ -80,21 +80,20 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
 
   const combo = state.key === requestKey && state.status === "success" ? state.combo : null;
   const isLoading = state.key !== requestKey || state.status === "loading";
+  const restoreFocus = useCallback(() => {
+    const target = focusAfterClose.current;
+    if (!target) return;
+    const destination = target === "edit" ? editButton.current : deactivateButton.current;
+    if (!destination?.isConnected) return;
+    focusAfterClose.current = null;
+    destination.focus();
+  }, []);
   useEffect(() => {
-    if (confirm || !focusAfterClose.current) return;
-    let frame = 0;
-    const restore = () => {
-      const destination = focusAfterClose.current === "edit" ? editButton.current : deactivateButton.current;
-      if (document.querySelector('[role="dialog"]') || !destination?.isConnected) {
-        frame = requestAnimationFrame(restore);
-        return;
-      }
-      focusAfterClose.current = null;
-      destination.focus();
-    };
-    frame = requestAnimationFrame(restore);
+    // A confirmed write can remount the page content after a revision change.
+    if (confirm || combo?.status !== "INACTIVO" || focusAfterClose.current !== "edit") return;
+    const frame = requestAnimationFrame(restoreFocus);
     return () => cancelAnimationFrame(frame);
-  }, [combo?.status, confirm, isLoading]);
+  }, [combo?.status, confirm, restoreFocus]);
   const error = state.key === requestKey && state.status === "error" ? state.message : null;
   const comboStatus = combo?.status;
   const componentsKey = combo ? combo.components.map((component) => `${component.sku}:${component.quantity}`).join("|") : "";
@@ -240,7 +239,7 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
       <Group>{unavailable && <Button component={Link} to={`/combos/${combo.id}`} variant="outline">Ver definición</Button>}{!unavailable && isUnavailable && <Button component={Link} to={`/combos/${combo.id}/no-disponible`} variant="outline">Ver situación de disponibilidad</Button>}<Button component={Link} to="/combos" variant="subtle">Volver a combos</Button></Group>
     </Stack>
 
-    <ConfirmDialog opened={confirm} title="Desactivar combo" confirmLabel="Desactivar combo" destructive submitting={submitting} returnFocus={false} onCancel={() => { focusAfterClose.current = "deactivate"; setConfirm(false); }} onConfirm={() => void deactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
+    <ConfirmDialog opened={confirm} title="Desactivar combo" confirmLabel="Desactivar combo" destructive submitting={submitting} returnFocus={false} onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "deactivate"; setConfirm(false); }} onConfirm={() => void deactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
       <Text>El combo <strong>{combo.name}</strong> dejará de ofrecerse para nuevas ventas. Su definición histórica y sus componentes permanecerán conservados.</Text>
     </ConfirmDialog>
   </>;

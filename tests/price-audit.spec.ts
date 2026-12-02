@@ -729,6 +729,7 @@ test("MK-014 regression: exportId changes, back/forward, stale reads and downloa
   page,
 }) => {
   await mount(page, "/precios/auditoria/exportar/csv");
+  await page.waitForFunction(() => Boolean(window.auditControl));
   await page.evaluate(() => {
     window.auditControl.phase = "COMPLETED";
   });

@@ -31,6 +31,7 @@ export function BulkDownloadsPage() {
     initialQueryError,
     isStale,
     requestExport,
+    reconcileExport,
     refreshJob,
     retryInitialQuery,
     downloadExportFile,
@@ -137,6 +138,7 @@ export function BulkDownloadsPage() {
         <ExportJobPanel
           job={exportJob}
           onRequestExport={requestExport}
+          onReconcileExport={reconcileExport}
           onRefreshJob={refreshJob}
           onDownloadExport={downloadExportFile}
           submitting={submittingExport}

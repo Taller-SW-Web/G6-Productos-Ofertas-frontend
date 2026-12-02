@@ -13,6 +13,7 @@ if (gatewayOrigin) {
 }
 
 export default defineConfig({
+  cacheDir: `node_modules/.vite-catalog-real-${process.pid}`,
   plugins: [react()],
   server: {
     host: "127.0.0.1",

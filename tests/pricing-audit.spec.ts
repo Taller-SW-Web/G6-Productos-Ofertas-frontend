@@ -12,10 +12,10 @@ import {
 import { alternateIds } from "./adapters/alternatePricingRepository";
 
 const clock = { now: () => "2026-10-17T12:00:00Z" };
-async function mount(page: Page, path = "/precios", missing = false) {
+async function mount(page: Page, path = "/precios", missing = false, previewFixture = false) {
   await gotoPricingReview(page,
     "/tests/harness/pricing-adapter.html?" +
-      new URLSearchParams({ path, missing: missing ? "1" : "0" }),
+      new URLSearchParams({ path, missing: missing ? "1" : "0", "preview-fixture": previewFixture ? "1" : "0" }),
   );
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
@@ -155,7 +155,7 @@ test("MOCK_REPLACEABLE: S03 uses the regular price at the future instant and kee
 test("MOCK_REPLACEABLE: S04 forwards the actual file and explicit policy; new input invalidates review", async ({
   page,
 }) => {
-  await mount(page, "/precios/importar");
+  await mount(page, "/precios/importar", false, true);
   const file = page.locator('input[type="file"]');
   await file.setInputFiles({
     name: "another-source.bin",

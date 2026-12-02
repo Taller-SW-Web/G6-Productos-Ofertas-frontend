@@ -1,9 +1,22 @@
 import type { AttributeSchema, TaxonomyRepository } from "../services/taxonomyRepository";
+import { CatalogError } from "../services/catalogRepository";
 import { array, blockedCatalog, boolean, choice, createCatalogHttp, encoded, integer, object, string, type CatalogHttpTransport } from "./catalogHttp";
 
 /** Read-only Catalog port, not an implementation of Taxonomy administration. */
 export function createHttpTaxonomyRepository(transport: CatalogHttpTransport): TaxonomyRepository {
   const request = createCatalogHttp(transport);
+  const getName = async (collection: "categorias" | "marcas", id: string, signal?: AbortSignal) => {
+    try {
+      const row = object(await request(`/${collection}/${encoded(id)}`, "GET", undefined, signal));
+      if ((collection === "categorias" ? row.categoriaId : row.marcaId) !== id) {
+        return blockedCatalog("Taxonomía devolvió una identidad distinta de la solicitada.");
+      }
+      return string(row.nombre);
+    } catch (error) {
+      if (error instanceof CatalogError && error.kind === "not_found") return null;
+      throw error;
+    }
+  };
   const listAll = async (path: string, signal?: AbortSignal) => {
     const result: unknown[] = [];
     const identities = new Set<string>();
@@ -41,6 +54,8 @@ export function createHttpTaxonomyRepository(transport: CatalogHttpTransport): T
     return result;
   };
   return {
+    getCategoryName: (id, signal) => getName("categorias", id, signal),
+    getBrandName: (id, signal) => getName("marcas", id, signal),
     async getCategories(signal) {
       const rows = await listAll("/categorias/administracion", signal);
       return rows.map(value => { const row = object(value); return {

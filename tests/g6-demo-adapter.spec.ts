@@ -19,7 +19,9 @@ test("Deploy: proxies limitados a Azure/G7, comando corto y la demo apagada no o
     const policy = config.headers.find((item: { source: string }) => item.source === rule.source);
     expect(policy.headers).toContainEqual({ key: "Cache-Control", value: "private, no-store" });
   }
-  expect(config.rewrites.at(-1)).toEqual({ source: "/(.*)", destination: "/index.html" });
+  const navigation = new RegExp(`^${config.rewrites.at(-1).source}$`);
+  expect(navigation.test("/inventario/umbrales")).toBe(true);
+  expect(navigation.test("/assets/missing.js")).toBe(false);
   expect(config.buildCommand).toBe("node scripts/build-vercel.mjs");
   expect(config.buildCommand.length).toBeLessThanOrEqual(256);
   await page.goto("/demo/g6/productos");

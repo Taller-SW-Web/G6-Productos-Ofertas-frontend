@@ -163,8 +163,8 @@ test("HTTP: red/timeout de escritura es resultado desconocido; cancelación y re
   await expect(h.catalog.list({ page: 1, pageSize: 20 })).rejects.toMatchObject({ kind: "server" });
   expect(h.calls).toHaveLength(2);
   const controller = new AbortController(); controller.abort();
-  await expect(h.catalog.getPreparation(pid, undefined, controller.signal)).rejects.toThrow("network");
-  expect(h.calls.at(-1)?.init.signal.aborted).toBe(true);
+  await expect(h.catalog.getPreparation(pid, undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+  expect(h.calls).toHaveLength(2);
 });
 
 test("HTTP: el listado administrativo rechaza un DTO comercial y transmite el filtro de tipo publicado", async () => {

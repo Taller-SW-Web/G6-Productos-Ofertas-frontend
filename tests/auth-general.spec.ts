@@ -24,8 +24,8 @@ const dto = {
   refreshToken: "isolated-contract-refresh", tokenType: "Bearer", expiresIn: 900,
   usuario: { id: "11111111-1111-4111-8111-111111111111", nombreCompleto: "Gestora de prueba", correo: "isolated@example.test", roles: ["GESTOR_COMERCIAL"] },
 };
-test.beforeEach(async ({ page }) => {
-  forceJwe = false; adminApi = false; mfa = false; failure = ""; expiry = 900; calls = []; roles = ["GESTOR_COMERCIAL"]; demo = false; fullName = dto.usuario.nombreCompleto; holdRefresh = false; releaseRefresh = undefined;
+test.beforeEach(async ({ context }) => {
+  forceJwe = false; adminApi = false; mfa = false; failure = ""; expiry = 900; calls = []; roles = ["GESTOR_COMERCIAL"]; demo = false; fullName = dto.usuario.nombreCompleto; dto.usuario.id = "11111111-1111-4111-8111-111111111111"; dto.refreshToken = "test-refresh"; holdRefresh = false; releaseRefresh = undefined;
   provider = createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}`);
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("NO_PORT");
   base = `http://127.0.0.1:${address.port}/api/v1`;
-  await page.route("**/src/main.tsx*", async route => {
+  await context.route("**/src/main.tsx*", async route => {
     const response = await route.fetch();
     let body = await response.text();
     for (const [key, value] of [["VITE_G6_READ_DEMO", demo ? "true" : "false"], ["VITE_G6_ADMIN_API_ENABLED", String(adminApi)], ["VITE_DATA_MODE", "api"], ["VITE_GATEWAY_ORIGIN", `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}`], ["VITE_G7_API_BASE", base]]) {
@@ -58,8 +58,11 @@ test.beforeEach(async ({ page }) => {
     await route.fulfill({ response, body });
   });
 });
-test.afterEach(async () => {
+test.afterEach(async ({ context }) => {
   releaseRefresh?.();
+  // Logout reloads main.tsx. Drain its configuration route before Playwright
+  // disposes the request context and the isolated G7 provider.
+  await context.unrouteAll({ behavior: "wait" });
   provider.closeAllConnections();
   await new Promise<void>(resolve => provider.close(() => resolve()));
 });
@@ -68,6 +71,83 @@ async function login(page: Page) {
   await page.getByRole("textbox", { name: "Contraseña", exact: true }).fill("isolated-password");
   await page.getByRole("button", { name: "Ingresar al panel", exact: true }).click();
 }
+
+for (const scenario of ["selected", "uncertain", "pending-late", "logout", "other-user"] as const) {
+  test(`auditoría F12: borrador Bulk tras autenticación ${scenario}`, async ({ page }) => {
+    expiry = 120;
+    await page.clock.install({ time: new Date("2026-11-28T12:00:00Z") });
+    let posts = 0;
+    let finishPending: (() => void) | undefined;
+    await page.route(`http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}/api/v1/carga-masiva/**`, async route => {
+      if (route.request().method() === "POST") posts++;
+      if (scenario === "pending-late" && route.request().method() === "POST") await new Promise<void>(resolve => { finishPending = resolve; });
+      return route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, code: "SERVICE_UNAVAILABLE" }) });
+    });
+    await page.goto("/carga-masiva");
+    await login(page);
+    const headers = "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial";
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "borrador-audit.csv", mimeType: "text/csv",
+      buffer: Buffer.from(`${headers}\r\nALTA,,,SKU-AUDIT,,Borrador,,,,,false,10,,,,0\r\n`),
+    });
+    await page.getByRole("button", { name: "Continuar a revisión", exact: true }).click();
+    await expect(page.getByText("borrador-audit.csv", { exact: true })).toBeVisible();
+    // Going back to selection and review does not change the selected File.
+    await page.getByRole("link", { name: "Volver", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar a revisión", exact: true }).click();
+    if (scenario === "uncertain" || scenario === "pending-late") {
+      await page.getByRole("button", { name: "Confirmar importación", exact: true }).first().click();
+      await expect.poll(() => posts).toBe(1);
+      await expect(page.getByRole("button", { name: "Confirmar importación", exact: true }).first()).toBeDisabled();
+    }
+    const intentBefore = await page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.startsWith("g6:bulk:admission:v1:")));
+    if (scenario === "logout") {
+      await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+    } else {
+      failure = "REFRESCO_INVALIDO";
+      await page.clock.fastForward(120001);
+    }
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(page.getByText("borrador-audit.csv", { exact: true })).toHaveCount(0);
+    failure = "";
+    expiry = 900;
+    if (scenario === "other-user") { dto.usuario.id = "22222222-2222-4222-8222-222222222222"; dto.refreshToken = "other-refresh"; }
+    await login(page);
+    await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+    finishPending?.();
+    if (scenario === "logout" || scenario === "other-user") {
+      await page.evaluate(() => { history.pushState({}, "", "/carga-masiva/revisar"); dispatchEvent(new PopStateEvent("popstate")); });
+      await expect(page.getByText("Ningún archivo seleccionado", { exact: true })).toBeVisible();
+    } else {
+      await expect(page).toHaveURL(/\/carga-masiva\/revisar$/);
+      await expect(page.getByText("borrador-audit.csv", { exact: true })).toBeVisible();
+      const confirm = page.getByRole("button", { name: "Confirmar importación", exact: true }).first();
+      if (scenario === "uncertain" || scenario === "pending-late") {
+        await expect(confirm).toBeDisabled();
+        expect(await page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.startsWith("g6:bulk:admission:v1:")))).toEqual(intentBefore);
+      } else await expect(confirm).toBeEnabled();
+    }
+    expect(posts).toBe(scenario === "uncertain" || scenario === "pending-late" ? 1 : 0);
+  });
+}
+
+for (const path of ["/inventario", "/precios", "/carga-masiva"]) test(`auditoría: reload de ${path} restaura mediante G7 antes de proteger la ruta`, async ({ page, context }) => {
+  await page.goto(path);
+  await login(page);
+  await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+  expect(calls.filter(call => call.path.endsWith("/refresh"))).toHaveLength(1);
+  const stored = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
+  expect(stored).not.toMatch(/eyJ|GESTOR_COMERCIAL|challengeToken|contrasena/);
+  const other = await context.newPage();
+  await other.goto(path);
+  await expect(other).toHaveURL(/\/login$/);
+  await expect(other.getByRole("navigation")).toHaveCount(0);
+  await other.close();
+});
 
 async function draftBeforeRefresh(page: Page) {
   const writes: string[] = [];
@@ -344,10 +424,11 @@ test("una sesión administrativa autentica lecturas de los seis módulos", async
   expect(stockPages).toEqual([1, 2]);
   await page.getByRole("button", { name: "Cerrar detalle", exact: true }).click();
   await navigation.getByRole("link", { name: "Traslados de stock", exact: true }).click();
-  await expect(page.getByText("Función no disponible", { exact: true })).toBeVisible();
-  expect(reads.some(read => read.path.startsWith("/api/v1/inventario/traslados"))).toBe(false);
+  await expect(page.getByRole("alert")).toContainText("Tu rol no permite esta operación de inventario.");
+  expect(reads.some(read => read.path.startsWith("/api/v1/inventario/traslados"))).toBe(true);
+  await expect(page.getByText("Sesión de Gestora de prueba", { exact: true })).toBeVisible();
   for (const read of reads) {
-    expect(read, read.path).toMatchObject({ method: "GET", authorization: `Bearer ${dto.accessToken}` });
+    expect(read, read.path).toMatchObject({ method: read.path === "/api/v1/productos/administracion/skus/resolver" ? "POST" : "GET", authorization: `Bearer ${dto.accessToken}` });
   }
   expect(calls.filter(call => call.path.endsWith("/login"))).toHaveLength(1);
 });
@@ -546,6 +627,7 @@ test("login conserva destino interno; logout sin red, atrás y recarga no recupe
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await login(page);
   await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+  failure = "REFRESCO_INVALIDO";
   await page.reload();
   await expect(page).toHaveURL(/\/login$/);
   expect(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))).not.toMatch(/isolated|eyJ|refreshToken|challengeToken/);
@@ -659,4 +741,158 @@ test("una respuesta JWE inesperada no abre una sesion de G6", async ({ page }) =
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }))).not.toMatch(/eyJ|refreshToken|challengeToken/);
+});
+
+for (const total of [40, 101]) {
+  test("Pricing /precios acota consultas de catálogo y precio con " + total + " productos", async ({ page }) => {
+    test.setTimeout(65_000);
+    adminApi = true;
+    const requests: string[] = [];
+    const id = (n: number) => "b1000000-0000-4000-8000-" + String(n).padStart(12, "0");
+    const products = Array.from({ length: total }, (_, i) => ({
+      product_id: id(i + 1), name: "Producto precios " + (i + 1), sku_base: "BASE-" + (i + 1),
+      tiene_variantes: true, categoria_id: id(800), marca_id: id(801), tipo_producto_id: id(802),
+    }));
+    let priceStatus = 200;
+    await page.route(`http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}/api/v1/**`, async route => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const pagina = Number(searchParams.get("pagina") ?? 1);
+      const tamanio = Number(searchParams.get("tamanio") ?? 100);
+      if (pathname === "/api/v1/productos") {
+        requests.push("productos:" + pagina);
+        return route.fulfill({ json: {
+          pagina, tamanio, total, items: products.slice((pagina - 1) * tamanio, pagina * tamanio),
+        } });
+      }
+      if (pathname.endsWith("/variantes")) {
+        const productId = pathname.split("/").at(-2);
+        const items = Array.from({ length: 6 }, (_, i) => ({
+          variant_id: id(1000 + Number(productId?.slice(-3)) * 6 + i),
+          sku: "SKU-" + productId?.slice(-3) + "-" + (i + 1), status: "ACTIVA",
+        }));
+        requests.push("variantes:" + productId + ":" + pagina);
+        return route.fulfill({ json: { items, meta: { pagina, tamanio, total: items.length } } });
+      }
+      if (pathname.startsWith("/api/v1/precios/")) {
+        requests.push("precio:" + pathname + (searchParams.size ? "?" + searchParams : ""));
+        if (priceStatus !== 200) return route.fulfill({
+          status: priceStatus, headers: { "Retry-After": "1" },
+          json: { code: priceStatus === 401 ? "TOKEN_INVALIDO" : "SERVICIO_NO_DISPONIBLE" },
+        });
+        const sku = pathname.includes("/skus/") ? pathname.split("/").at(-1) : undefined;
+        return route.fulfill({ json: {
+          ...(sku ? { sku, origen: "SKU_OVERRIDE", vigencia_id: id(900) } : { product_id: pathname.split("/").at(-1) }),
+          precio_regular: 35, precio_oferta: null, currency: "PEN", channel_id: searchParams.get("canal"),
+          valid_from: "2026-10-01T00:00:00Z", valid_until: null, price_version: 1,
+        } });
+      }
+      return route.fulfill({ status: 403, json: { code: "SCOPE_INSUFICIENTE" } });
+    });
+    await page.goto("/cupones");
+    await login(page);
+    await page.getByRole("link", { name: "Consultar precios", exact: true }).click();
+    await expect(page.getByText("Última consulta disponible", { exact: true })).toHaveCount(0);
+    await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(1);
+    await expect(page.getByRole("link", { name: "Editar precio", exact: true })).toHaveAttribute("href", new RegExp("target=" + id(1)));
+    await expect(page.getByText("Sin precio aplicable", { exact: true })).toHaveCount(0);
+    await test.info().attach("peticiones-apertura", { body: JSON.stringify(requests), contentType: "application/json" });
+    expect(requests.filter(item => item.startsWith("productos:"))).toEqual(["productos:1"]);
+    expect(requests.filter(item => item.startsWith("variantes:"))).toEqual([]);
+
+    await page.getByRole("combobox", { name: "Variante (SKU)" }).click();
+    await expect(page.getByRole("option", { name: "SKU-001-3", exact: true })).toBeVisible();
+    await page.getByRole("option", { name: "SKU-001-3", exact: true }).click();
+    await page.getByRole("button", { name: "Consultar", exact: true }).click();
+    await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(2);
+    await expect.poll(() => requests.filter(item => item.startsWith("variantes:"))).toEqual(["variantes:" + id(1) + ":1"]);
+
+    if (total > 40) {
+      await page.getByRole("button", { name: "Siguientes productos" }).click();
+      await expect.poll(() => requests.filter(item => item.startsWith("productos:"))).toEqual(["productos:1", "productos:2"]);
+    }
+    for (const status of [429, 503, 401]) {
+      priceStatus = status;
+      const before = requests.filter(item => item.startsWith("precio:")).length;
+      const button = status === 429 ? "Consultar" : "Volver a consultar";
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await expect(page.getByText("Precio no disponible", { exact: true })).toBeVisible();
+      // The common transport may refresh once after a confirmed TOKEN_INVALIDO.
+      await expect.poll(() => requests.filter(item => item.startsWith("precio:")).length).toBe(before + (status === 401 ? 2 : 1));
+    }
+    const settled = requests.slice();
+    await new Promise(resolve => setTimeout(resolve, 25_000));
+    expect(requests).toEqual(settled);
+    await expect(page.getByRole("link", { name: "Consultar precios", exact: true })).toBeVisible();
+  });
+}
+
+
+test("Pricing en rutas secundarias usa la selección puntual y deja en reposo las dependencias", async ({ page }) => {
+  test.setTimeout(75_000);
+  adminApi = true;
+  const product = "b1000000-0000-4000-8000-000000000201";
+  const batch = "b1000000-0000-4000-8000-000000000202";
+  const requests: string[] = [];
+  const dto = {
+    product_id: product, name: "Identidad sin variantes", sku_base: "BASE-PUNTUAL",
+    tiene_variantes: false, categoria_id: product, marca_id: product, tipo_producto_id: product,
+  };
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(page.url()).origin) return route.fallback();
+    if (url.pathname.startsWith("/api/v1/productos")) {
+      requests.push(url.pathname);
+      if (url.pathname === "/api/v1/productos") {
+        return route.fulfill({ json: { items: [dto], pagina: 1, tamanio: 100, total: 1 } });
+      }
+      if (url.pathname === "/api/v1/productos/" + product) return route.fulfill({ json: dto });
+    }
+    if (url.pathname.startsWith("/api/v1/precios/")) {
+      requests.push(url.pathname);
+      const status = url.pathname.includes("programacion") ? 429 :
+        url.pathname.includes("importacion") ? 401 : 503;
+      return route.fulfill({ status, headers: { "Retry-After": "1" }, json: {
+        code: status === 401 ? "TOKEN_INVALIDO" : "SERVICIO_NO_DISPONIBLE",
+      } });
+    }
+    return route.fulfill({ status: 403, json: { code: "SCOPE_INSUFICIENTE" } });
+  });
+  await page.goto("/cupones");
+  await login(page);
+  await expect(page.getByRole("navigation", { name: "Navegación de la aplicación" })).toBeVisible();
+  // Exercise the router while keeping a single authenticated identity and
+  // recording both Catalog and Pricing for each route.
+  const go = (path: string) => page.evaluate((href) => {
+    history.pushState(null, "", href);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+  for (const [path, title, needsCatalog] of [
+    ["/precios/editar?target=" + product, "Editar precio", true],
+    ["/precios/programaciones?target=" + product, "Programaciones de precio", true],
+    ["/precios/historico?target=" + product + "&at=2026-11-27T10%3A00", "Precio en una fecha", true],
+    ["/precios/importar?target=" + product, "Cargas de precios", false],
+    ["/precios/importaciones/" + batch + "?target=" + product, "Resultado de importación", false],
+  ] as const) {
+    const start = requests.length;
+    await go(path);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    if (title === "Cargas de precios") {
+      await expect(page.getByRole("link", { name: "Abrir Carga masiva" })).toHaveAttribute("href", "/carga-masiva");
+      await expect(page.getByRole("button", { name: "Confirmar importación" })).toHaveCount(0);
+      expect(requests.slice(start)).toEqual([]);
+    }
+    if (needsCatalog) {
+      await expect.poll(() => requests.slice(start).filter(route => route === "/api/v1/productos/" + product).length).toBeGreaterThan(0);
+      await expect.poll(() => requests.slice(start).filter(route => route.startsWith("/api/v1/precios/")).length).toBeGreaterThan(0);
+    }
+    const catalog = requests.slice(start).filter(route => route.startsWith("/api/v1/productos"));
+    expect(catalog.length).toBeLessThanOrEqual(needsCatalog ? 3 : 0);
+    expect(catalog.every(route => route === "/api/v1/productos/" + product)).toBe(true);
+  }
+  await expect.poll(() => requests.filter(route => route.includes(batch)).length).toBeGreaterThan(0);
+  await expect(page.getByText("No se pudo actualizar el lote", { exact: true })).toBeVisible();
+  const settled = requests.slice();
+  await new Promise(resolve => setTimeout(resolve, 25_000));
+  expect(requests).toEqual(settled);
+  await test.info().attach("peticiones-rutas-secundarias", { body: JSON.stringify(requests), contentType: "application/json" });
 });

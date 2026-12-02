@@ -16,8 +16,8 @@ interface TargetContext {
   productId: string;
 }
 export type PriceTarget =
-  | (TargetContext & { kind: "product"; referenceSku?: string; initialRegular?: string })
-  | (TargetContext & { kind: "variant"; sku: string; productTargetId: string });
+  | (TargetContext & { kind: "product"; referenceSku?: string; initialRegular?: string; hasVariants?: boolean })
+  | (TargetContext & { kind: "variant"; sku: string; productTargetId: string; productName?: string });
 export interface PriceView {
   id: string;
   name: string;
@@ -49,9 +49,19 @@ export interface ReportFile {
   data: Blob;
   filename: string;
 }
+export interface PricingProductOption {
+  target: Extract<PriceTarget, { kind: "product" }>;
+  hasVariants: boolean;
+}
+export interface PricingCatalogSelection {
+  products(page: number, signal: AbortSignal): Promise<{ items: PricingProductOption[]; hasNext: boolean }>;
+  variants(product: PriceTarget, signal: AbortSignal): Promise<PriceTarget[]>;
+  resolve(targetId: string, signal: AbortSignal): Promise<PriceTarget | null>;
+}
 export interface PricingRepository {
+  catalogSelection?: PricingCatalogSelection;
   listTargets(signal: AbortSignal): Promise<PriceTarget[]>;
-  read(query: PriceQuery, signal: AbortSignal): Promise<PriceSnapshot | null>;
+  read(query: PriceQuery, signal: AbortSignal, selectedTarget?: PriceTarget): Promise<PriceSnapshot | null>;
   readEditable(
     target: WriteTarget,
     signal: AbortSignal,

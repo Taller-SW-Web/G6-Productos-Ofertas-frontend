@@ -148,7 +148,7 @@ provider compartido; falla visiblemente y no recurre a fixtures.
 | EditPricePage | Mock existente; en harness, PATCH contractual, confirmación, relectura y 409 conservando formulario | BLOCKED_CONTRACT para escritura real P-PRI-02; sin persistencia real acreditada |
 | HistoricalPricePage | Regresión de mock/adapter alternativo; unit del cliente por SKU/at, sin agregar at al producto | BLOCKED_CONTRACT: contexto SKU/elegibilidad |
 | PriceSchedulesPage | Regresión mock; unit de rutas/paginación y POST sin versión; protección ante resultado incierto | Lectura preparada, escritura BLOCKED_CONTRACT P-PRI-02 |
-| ImportPricesPage | Regresión mock; prevalidación API rechazada explícitamente sin enviar archivo | BLOCKED_CONTRACT P-PRI-01/02; no hay método de admisión nuevo |
+| ImportPricesPage | El modo API consulta lotes existentes y enlaza a Carga masiva para precios de alta. La prevalidación se conserva en la maqueta. | P-PRI-01/02. Actualizar precios vigentes por archivo requiere homologar el contrato de Pricing. |
 | PriceImportResultPage | Regresión mock; unit de lotes HTTP, errores, identidad y contadores; CSV solo recibido por HTTP | Lote existente preparado; reporte BLOCKED_CONTRACT P-PRI-01 |
 | PricingPatternsPage | Comportamiento mock preservado; galería API sin controles/datos de ejemplo | Sin API inventada; ruta de desarrollo /foundation/pricing |
 | MK-014 | Filtros, detalle, no encontrado, exportación simulada, paginación, navegación y estado desactualizado; coexistencia con Pricing API en harness | MOCK funcional; composición global hybrid pendiente de Castilla |

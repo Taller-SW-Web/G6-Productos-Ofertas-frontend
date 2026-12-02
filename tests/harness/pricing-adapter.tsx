@@ -45,7 +45,7 @@ createRoot(document.getElementById("root")!).render(
     cssVariablesResolver={cssVariablesResolver}
     forceColorScheme="light"
   >
-    <DataModeContext.Provider value="api">
+    <DataModeContext.Provider value={params.get("preview-fixture") === "1" ? "mock" : "api"}>
       <PricingProvider runtime={runtime}>
         <App />
       </PricingProvider>

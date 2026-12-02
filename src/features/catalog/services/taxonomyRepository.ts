@@ -38,6 +38,8 @@ export interface AttributeSchema {
 }
 
 export interface TaxonomyRepository {
+  getCategoryName?(id: string, signal?: AbortSignal): Promise<string | null>;
+  getBrandName?(id: string, signal?: AbortSignal): Promise<string | null>;
   getCategories(signal?: AbortSignal): Promise<TaxonomyCategory[]>;
   getBrands(signal?: AbortSignal): Promise<TaxonomyBrand[]>;
   getProductTypes(signal?: AbortSignal): Promise<TaxonomyProductType[]>;

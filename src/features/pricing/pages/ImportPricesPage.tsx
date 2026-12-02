@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   Button,
   Group,
@@ -20,11 +20,37 @@ import { PricingPageFrame } from "../components/PricingPageFrame";
 import { ImportRowsTable } from "../components/ImportRowsTable";
 import { UnsavedPriceGuard } from "../components/UnsavedPriceGuard";
 import { useUnsavedPriceNavigation } from "../hooks/useUnsavedPriceNavigation";
+import { DataModeContext } from "../../../app/config/DataModeContext";
 
 export function ImportPricesPage() {
-  const context = usePricingContext();
+  const mode = useContext(DataModeContext);
+  if (mode === "api") {
+    return (
+      <PricingPageFrame
+        title="Cargas de precios"
+        description="Consulta lotes existentes de Pricing y accede a la carga masiva de productos."
+        requiresTarget={false}
+      >
+        <SectionCard title="Carga masiva de productos">
+          <Text size="sm">
+            Pricing no admite archivos de actualización de precios. En Carga masiva puedes
+            informar el precio inicial de los productos nuevos. Para actualizar precios
+            vigentes, abre el producto o SKU en la pantalla de precios.
+          </Text>
+          <Button component={Link} to="/carga-masiva" variant="outline">
+            Abrir Carga masiva
+          </Button>
+        </SectionCard>
+        <PriceBatchLookup />
+      </PricingPageFrame>
+    );
+  }
+  return <ImportPricesPreview />;
+}
+
+function ImportPricesPreview() {
+  const context = usePricingContext(false, false);
   const form = usePriceImport();
-  const [batchId, setBatchId] = useState("");
   const blocker = useUnsavedPriceNavigation(!!form.file, form.preview.busy);
   return (
     <PricingPageFrame
@@ -135,25 +161,32 @@ export function ImportPricesPage() {
           </Group>
         </SectionCard>
       )}
-      <SectionCard
-        title="Consultar un lote existente"
-        description="Utiliza la referencia recibida de una importación previamente admitida."
-      >
-        <TextInput
-          label="Referencia de lote"
-          value={batchId}
-          onChange={(event) => setBatchId(event.currentTarget.value)}
-        />
-        <Button
-          component={Link}
-          to={`/precios/importaciones/${encodeURIComponent(batchId.trim())}${context.suffix}`}
-          disabled={!batchId.trim()}
-          variant="outline"
-          style={{ alignSelf: "flex-start" }}
-        >
-          Consultar lote
-        </Button>
-      </SectionCard>
+      <PriceBatchLookup suffix={context.suffix} />
     </PricingPageFrame>
+  );
+}
+
+function PriceBatchLookup({ suffix = "" }: { suffix?: string }) {
+  const [batchId, setBatchId] = useState("");
+  return (
+    <SectionCard
+      title="Consultar un lote existente"
+      description="Utiliza la referencia recibida de una importación previamente admitida."
+    >
+      <TextInput
+        label="Referencia de lote"
+        value={batchId}
+        onChange={(event) => setBatchId(event.currentTarget.value)}
+      />
+      <Button
+        component={Link}
+        to={`/precios/importaciones/${encodeURIComponent(batchId.trim())}${suffix}`}
+        disabled={!batchId.trim()}
+        variant="outline"
+        style={{ alignSelf: "flex-start" }}
+      >
+        Consultar lote
+      </Button>
+    </SectionCard>
   );
 }

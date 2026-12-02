@@ -13,7 +13,7 @@ const typeId = "66666666-6666-4666-8666-666666666666";
 const validBulkV2Csv = [
   "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial",
   `ALTA,,,SKU-HTTP-9,,"HTTP producto","Producto de prueba contractual",${categoryId},${brandId},${typeId},false,49.90,[],,,0`,
-].join("\n") + "\n";
+].join("\r\n") + "\r\n";
 const iso = "2026-11-02T12:00:00.000Z";
 function json(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}` });
@@ -132,7 +132,7 @@ test("Bulk API contra servidor HTTP aislado simula rutas, upload válido, errore
     expect(requests.some((request) => request.url === `${root}/exportaciones/${exportId}/archivo`)).toBe(false);
 
     await page.goto(`/tests/harness/bulk-http.html?gateway=${encodeURIComponent(gateway)}#/carga-masiva/importaciones/unauthorized`);
-    await expect(page.getByText(/sesión expiró o no es válida/i)).toBeVisible();
+    await expect(page.getByText(/servicio rechazó el acceso a esta operación/i)).toBeVisible();
     await page.goto(`/tests/harness/bulk-http.html?gateway=${encodeURIComponent(gateway)}#/carga-masiva/importaciones/forbidden`);
     await expect(page.getByText(/no tiene permiso/i)).toBeVisible();
     await page.goto(`/tests/harness/bulk-http.html?gateway=${encodeURIComponent(gateway)}#/carga-masiva/importaciones/missing`);
