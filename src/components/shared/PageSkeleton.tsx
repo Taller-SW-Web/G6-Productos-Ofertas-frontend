@@ -21,6 +21,7 @@ export function PageSkeleton({
 }: PageSkeletonProps) {
   return (
     <Stack
+      data-testid="page-skeleton"
       gap="xl"
       role="status"
       aria-busy="true"

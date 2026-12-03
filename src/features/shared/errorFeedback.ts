@@ -63,109 +63,125 @@ export function classifyUiError(
           : fallbackMessage;
 
   const status = typeof err.status === "number" ? err.status : undefined;
-  const kind = err.kind ?? err.category ?? err.code ?? "";
+  const structuredKinds = [err.kind, err.category, err.code].filter(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
+  const hasKind = (value: string) => structuredKinds.includes(value);
   const lower = rawMessage.toLowerCase();
 
+  const conflict = (): ClassifiedUiError => ({
+    category: "conflict",
+    title: "Conflicto con el estado vigente (409)",
+    message: rawMessage,
+    recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.conflict,
+    retryable: false,
+  });
+  const auth = (): ClassifiedUiError => ({
+    category: "auth",
+    title:
+      status === 403 || (status === undefined && hasKind("forbidden"))
+        ? "Acceso denegado (403)"
+        : "Sesión requerida o expirada (401)",
+    message: rawMessage,
+    recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.auth,
+    retryable: false,
+  });
+  const notFound = (): ClassifiedUiError => ({
+    category: "not_found",
+    title: "Recurso no encontrado (404)",
+    message: rawMessage,
+    recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.not_found,
+    retryable: false,
+  });
+  const validation = (): ClassifiedUiError => ({
+    category: "validation",
+    title: "Validación requerida",
+    message: rawMessage,
+    recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.validation,
+    retryable: false,
+  });
+  const timeoutUnknown = (): ClassifiedUiError => ({
+    category: "timeout_unknown",
+    title: "Resultado pendiente o conexión interrumpida",
+    message: rawMessage,
+    recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.timeout_unknown,
+    retryable: false,
+  });
+  const unavailable = (): ClassifiedUiError => ({
+    category: "unavailable",
+    title: "Servicio temporalmente no disponible",
+    message: rawMessage,
+    recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.unavailable,
+    retryable: true,
+  });
+
+  // El código HTTP es la fuente autoritativa: un 403 con la palabra "conflicto"
+  // sigue siendo acceso denegado y un 409 con "permisos" sigue siendo conflicto.
+  if (status === 401 || status === 403) return auth();
+  if (status === 409) return conflict();
+  if (status === 404) return notFound();
+  if (status === 400 || status === 422) return validation();
+  if (status === 502 || status === 503 || status === 504) return unavailable();
+
+  // Después del status, la estructura del error prevalece sobre el texto libre.
   if (
-    kind === "write_unknown" ||
-    kind === "communication" ||
-    err.code === "ETIMEDOUT" ||
+    hasKind("write_unknown") ||
+    hasKind("communication") ||
+    hasKind("ETIMEDOUT")
+  ) {
+    return timeoutUnknown();
+  }
+  if (
+    hasKind("version_conflict") ||
+    hasKind("duplicate_sku") ||
+    hasKind("CONFLICTO")
+  ) {
+    return conflict();
+  }
+  if (hasKind("forbidden") || hasKind("session")) return auth();
+  if (hasKind("not_found")) return notFound();
+  if (
+    hasKind("invalid_physical") ||
+    hasKind("active_rejected") ||
+    hasKind("validation")
+  ) {
+    return validation();
+  }
+  if (hasKind("CONTRATO_BLOQUEADO")) return unavailable();
+
+  // Último recurso: heurística textual para errores sin status ni kind/code.
+  if (
     lower.includes("timeout") ||
     lower.includes("tiempo de espera") ||
     lower.includes("resultado incierto") ||
     lower.includes("resultado desconocido")
   ) {
-    return {
-      category: "timeout_unknown",
-      title: "Resultado pendiente o conexión interrumpida",
-      message: rawMessage,
-      recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.timeout_unknown,
-      retryable: false,
-    };
+    return timeoutUnknown();
   }
-
   if (
-    status === 409 ||
-    kind === "version_conflict" ||
-    kind === "duplicate_sku" ||
-    kind === "CONFLICTO" ||
     lower.includes("409") ||
     lower.includes("conflicto") ||
     lower.includes("ya existe")
   ) {
-    return {
-      category: "conflict",
-      title: "Conflicto con el estado vigente (409)",
-      message: rawMessage,
-      recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.conflict,
-      retryable: false,
-    };
+    return conflict();
   }
-
   if (
-    status === 401 ||
-    status === 403 ||
-    kind === "forbidden" ||
-    kind === "session" ||
     lower.includes("sesión") ||
     lower.includes("permisos") ||
     lower.includes("401") ||
     lower.includes("403")
   ) {
-    return {
-      category: "auth",
-      title:
-        status === 403 || kind === "forbidden"
-          ? "Acceso denegado (403)"
-          : "Sesión requerida o expirada (401)",
-      message: rawMessage,
-      recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.auth,
-      retryable: false,
-    };
+    return auth();
   }
-
-  if (status === 404 || lower.includes("no encontrado") || lower.includes("404")) {
-    return {
-      category: "not_found",
-      title: "Recurso no encontrado (404)",
-      message: rawMessage,
-      recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.not_found,
-      retryable: false,
-    };
+  if (lower.includes("no encontrado") || lower.includes("404")) {
+    return notFound();
   }
-
   if (
-    status === 400 ||
-    status === 422 ||
-    kind === "invalid_physical" ||
-    kind === "active_rejected" ||
-    kind === "validation"
-  ) {
-    return {
-      category: "validation",
-      title: "Validación requerida",
-      message: rawMessage,
-      recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.validation,
-      retryable: false,
-    };
-  }
-
-  if (
-    status === 502 ||
-    status === 503 ||
-    status === 504 ||
-    kind === "CONTRATO_BLOQUEADO" ||
     lower.includes("503") ||
     lower.includes("no disponible") ||
     lower.includes("indispon")
   ) {
-    return {
-      category: "unavailable",
-      title: "Servicio temporalmente no disponible",
-      message: rawMessage,
-      recoveryHint: CONTEXT_PRESERVED_BY_CATEGORY.unavailable,
-      retryable: true,
-    };
+    return unavailable();
   }
 
   return {

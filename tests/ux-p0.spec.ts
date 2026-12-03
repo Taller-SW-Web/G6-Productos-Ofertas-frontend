@@ -80,4 +80,64 @@ test.describe("H6-06 UX-P0: errores, skeleton contextual, validación/foco, sali
     await expect(page.getByText("MED-CP-U-BLK")).toBeVisible();
     await expect(page.getByText("ZAP-TRL-40-BLK")).not.toBeVisible();
   });
+
+  test("UX-P0-02: el skeleton real muestra shimmer horizontal y respeta reduced-motion", async ({
+    page,
+  }) => {
+    const skeletonUrl =
+      "/productos/PROD-RUN-001?modoRevision=1&escenario=loading";
+
+    await page.goto(skeletonUrl);
+    await expect(
+      page
+        .locator('[data-testid="page-skeleton"] .mantine-Skeleton-root')
+        .first(),
+    ).toBeVisible();
+
+    const animation = await page.evaluate(() => {
+      const element = document.querySelector<HTMLElement>(
+        '[data-testid="page-skeleton"] .mantine-Skeleton-root',
+      );
+      if (!element) return null;
+      const style = getComputedStyle(element, "::after");
+      return {
+        duration: style.animationDuration,
+        name: style.animationName,
+        background: style.backgroundImage,
+      };
+    });
+    expect(animation).not.toBeNull();
+    expect(animation?.duration).toBe("1.8s");
+    expect(animation?.name).not.toBe("none");
+    expect(animation?.background).toContain("linear-gradient");
+
+    await expect(page.getByTestId("page-skeleton")).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: "Camiseta Running Endurance" }),
+    ).toBeVisible();
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(skeletonUrl);
+    await expect(
+      page
+        .locator('[data-testid="page-skeleton"] .mantine-Skeleton-root')
+        .first(),
+    ).toBeVisible();
+    const reducedAnimation = await page.evaluate(() => {
+      const element = document.querySelector<HTMLElement>(
+        '[data-testid="page-skeleton"] .mantine-Skeleton-root',
+      );
+      if (!element) return null;
+      const style = getComputedStyle(element, "::after");
+      return {
+        duration: style.animationDuration,
+        name: style.animationName,
+        transform: style.transform,
+      };
+    });
+    expect(reducedAnimation).not.toBeNull();
+    expect(reducedAnimation?.name).toBe("none");
+    expect(reducedAnimation?.duration).toBe("0s");
+    expect(reducedAnimation?.transform).toBe("none");
+  });
 });

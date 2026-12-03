@@ -28,7 +28,7 @@ export function FormErrorSummary({
           {entries.length === 1 ? "campo pendiente" : "campos pendientes"}:
         </Text>
         <List size="sm" spacing={4}>
-          {entries.map(([key]) => {
+          {entries.map(([key, message]) => {
             const label = fieldLabels[key] ?? key;
             return (
               <List.Item key={key}>
@@ -47,7 +47,7 @@ export function FormErrorSummary({
                     {label}
                   </Text>
                 )}
-                {`: requiere revisión (ir al campo)`}
+                {`: ${message}`}
               </List.Item>
             );
           })}

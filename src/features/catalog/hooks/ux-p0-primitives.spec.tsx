@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
@@ -6,6 +7,7 @@ import { classifyUiError } from "../../shared/errorFeedback";
 import { focusFirstFormError } from "../../shared/focusFirstFormError";
 import { useSingleFlightAction } from "../../shared/useSingleFlightAction";
 import { FormErrorSummary } from "../../../components/shared";
+import { StockFilters } from "../../inventory/components/StockFilters";
 import { useInventoryStock } from "../../inventory/hooks/useInventoryStock";
 import { resetInventoryRepository } from "../../inventory/services/inventoryProvider";
 
@@ -25,6 +27,7 @@ globalThis.ResizeObserver = class {
 afterEach(() => {
   cleanup();
   resetInventoryRepository();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -59,6 +62,48 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     expect(forbidden.title).toContain("403");
   });
 
+  it("UX-P0-01: prioriza status HTTP y kind estructurado sobre palabras ambiguas del mensaje", () => {
+    const forbiddenWithConflictText = classifyUiError({
+      status: 403,
+      message: "Conflicto de versión: revisa el conflicto antes de continuar.",
+    });
+    expect(forbiddenWithConflictText.category).toBe("auth");
+    expect(forbiddenWithConflictText.title).toContain("403");
+
+    const conflictWithAuthText = classifyUiError({
+      status: 409,
+      message: "Sin permisos y con la sesión expirada.",
+    });
+    expect(conflictWithAuthText.category).toBe("conflict");
+    expect(conflictWithAuthText.title).toContain("409");
+
+    const structuredConflict = classifyUiError({
+      kind: "version_conflict",
+      message: "Sin permisos; vuelve a iniciar sesión.",
+    });
+    expect(structuredConflict.category).toBe("conflict");
+
+    const codeConflict = classifyUiError({
+      kind: "unknown",
+      code: "version_conflict",
+      message: "Sin permisos; vuelve a iniciar sesión.",
+    });
+    expect(codeConflict.category).toBe("conflict");
+
+    const codeTimeout = classifyUiError({
+      kind: "unknown",
+      code: "ETIMEDOUT",
+      message: "La operación no respondió.",
+    });
+    expect(codeTimeout.category).toBe("timeout_unknown");
+
+    const validationWithConflictText = classifyUiError({
+      status: 422,
+      message: "Conflicto de datos y permisos insuficientes.",
+    });
+    expect(validationWithConflictText.category).toBe("validation");
+  });
+
   it("UX-P0-04: FormErrorSummary lista errores y focusFirstFormError enfoca el primer campo inválido", () => {
     const errors = {
       descripcion: "La descripción es obligatoria.",
@@ -87,6 +132,9 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     );
 
     expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText(/El nombre es obligatorio/)).toBeTruthy();
+    expect(screen.getByText(/La descripción es obligatoria/)).toBeTruthy();
+    expect(screen.queryByText(/requiere revisión/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Nombre" }));
     expect(onSelect).toHaveBeenCalledWith("nombre");
 
@@ -149,6 +197,52 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     });
     expect(retried).toBe("recuperado");
     expect(action).toHaveBeenCalledTimes(2);
+  });
+
+  it("UX-P0-07: StockFilters no consulta por tecla y aplica una sola vez el valor final tras 250 ms", () => {
+    vi.useFakeTimers();
+    const onChange = vi.fn();
+
+    function Harness() {
+      const [filters, setFilters] = useState<{ search?: string }>({ search: "" });
+      return (
+        <MantineProvider>
+          <StockFilters
+            filters={filters}
+            onChange={(next) => {
+              onChange(next);
+              setFilters(next);
+            }}
+            onReset={() => {
+              onChange({ search: "" });
+              setFilters({ search: "" });
+            }}
+          />
+        </MantineProvider>
+      );
+    }
+
+    render(<Harness />);
+    const search = screen.getByRole("textbox", { name: "Buscar SKU o producto" });
+
+    fireEvent.change(search, { target: { value: "c" } });
+    fireEvent.change(search, { target: { value: "ca" } });
+    fireEvent.change(search, { target: { value: "cam" } });
+
+    expect(onChange).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(249);
+    });
+    expect(onChange).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "cam" }),
+    );
   });
 
   it("UX-P0-07: useInventoryStock aborta e ignora respuestas fuera de orden al cambiar el filtro", async () => {

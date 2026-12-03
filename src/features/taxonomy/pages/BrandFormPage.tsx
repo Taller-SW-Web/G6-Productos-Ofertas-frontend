@@ -75,6 +75,8 @@ export function BrandFormPage() {
   const [uncertainIntent, setUncertainIntent] = useState<string | null>(null);
   const [cancelModalOpened, setCancelModalOpened] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const mountedRef = useRef(true);
+  const submissionAbortRef = useRef<AbortController | null>(null);
 
   const singleFlight = useSingleFlightAction();
   const guardando = singleFlight.busy;
@@ -84,6 +86,14 @@ export function BrandFormPage() {
     if (validationAttempt === 0) return;
     focusFirstFormError(formRef.current, fieldErrors, BRAND_FIELD_ORDER);
   }, [validationAttempt, fieldErrors]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      submissionAbortRef.current?.abort();
+    };
+  }, []);
 
   const intentFingerprint = async () => {
     const logoDigest = logoFile
@@ -180,20 +190,30 @@ export function BrandFormPage() {
     }
     setFieldErrors({});
 
-    const submissionFingerprint = await intentFingerprint();
-    if (uncertainIntent === submissionFingerprint) {
-      const msg =
-        "Esta misma intención ya se envió y requiere reconciliación. Modifica la solicitud o consulta el listado; no se reenviará.";
-      setError(msg);
-      setClassifiedError(classifyUiError({ kind: "write_unknown", message: msg }));
-      return;
-    }
+    const submissionController = new AbortController();
+    submissionAbortRef.current = submissionController;
 
-    setError(null);
-    setClassifiedError(null);
-
+    // El bloqueo se adquiere de forma síncrona antes del hash del logo para que
+    // un segundo clic o una navegación durante esa espera no inicien otra mutación.
     await singleFlight.run(async () => {
+      let submissionFingerprint: string | null = null;
       try {
+        submissionFingerprint = await intentFingerprint();
+        if (!mountedRef.current || submissionController.signal.aborted) return;
+
+        if (uncertainIntent === submissionFingerprint) {
+          const msg =
+            "Esta misma intención ya se envió y requiere reconciliación. Modifica la solicitud o consulta el listado; no se reenviará.";
+          setError(msg);
+          setClassifiedError(
+            classifyUiError({ kind: "write_unknown", message: msg }),
+          );
+          return;
+        }
+
+        setError(null);
+        setClassifiedError(null);
+
         if (esEdicion && id) {
           const actualizado = await brandService.actualizar(
             {
@@ -203,8 +223,9 @@ export function BrandFormPage() {
               descripcion: descripcion.trim() || null,
               paisOrigenIso,
             },
-            new AbortController().signal,
+            submissionController.signal,
           );
+          if (!mountedRef.current || submissionController.signal.aborted) return;
           if (!actualizado) {
             const msg =
               "No se pudo guardar la marca: el recurso no existe o ya no está disponible (404). Los datos ingresados se conservan.";
@@ -223,8 +244,9 @@ export function BrandFormPage() {
               descripcion: descripcion.trim() || null,
               paisOrigenIso,
             },
-            new AbortController().signal,
+            submissionController.signal,
           );
+          if (!mountedRef.current || submissionController.signal.aborted) return;
           if (!creado) {
             const msg =
               "No se pudo crear la marca. Los datos ingresados se conservan.";
@@ -237,12 +259,17 @@ export function BrandFormPage() {
           navigate(`/marcas/${creado.marcaId}`);
         }
       } catch (err) {
-        if (isUncertainTaxonomyMutation(err)) {
+        if (!mountedRef.current || submissionController.signal.aborted) return;
+        if (isUncertainTaxonomyMutation(err) && submissionFingerprint) {
           setUncertainIntent(submissionFingerprint);
         }
         const classified = classifyUiError(err, "No se pudo guardar la marca.");
         setError(classified.message);
         setClassifiedError(classified);
+      } finally {
+        if (submissionAbortRef.current === submissionController) {
+          submissionAbortRef.current = null;
+        }
       }
     });
   };
