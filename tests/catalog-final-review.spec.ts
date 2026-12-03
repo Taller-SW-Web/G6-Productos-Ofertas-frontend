@@ -37,7 +37,11 @@ test("LISTA create sends option ID separately from its display label", async ({ 
 test("LISTA with only a historical label requires explicit ID confirmation", async ({ page }) => {
   await page.goto("/tests/harness/catalog-adapter.html?lista-edit=1&lista-missing-id=1&path=/productos/external-product/editar");
   await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
-  await expect(page.getByText("Selecciona una opción vigente de Taxonomía para confirmar su identificador.")).toBeVisible();
+  await expect(
+    page
+      .getByRole("paragraph")
+      .filter({ hasText: "Selecciona una opción vigente de Taxonomía para confirmar su identificador." }),
+  ).toBeVisible();
   expect(await page.evaluate(() => window.productPayload)).toBeUndefined();
   await page.getByRole("combobox", { name: "Opción externa *", exact: true }).click();
   await page.getByRole("option", { name: "Etiqueta vigente", exact: true }).click();

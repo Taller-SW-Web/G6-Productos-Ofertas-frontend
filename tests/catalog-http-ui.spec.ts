@@ -25,7 +25,9 @@ test("UI API 1440: POST contractual, error 409 visible, datos conservados y sin 
   await page.getByLabel("SKU Base").fill("000-SKU");
   await page.getByLabel("Precio base inicial (S/.)").fill("20");
   await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
-  await expect(page.getByText(/Ese SKU ya está registrado/)).toBeVisible();
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: /Ese SKU ya está registrado/ }),
+  ).toBeVisible();
   await expect(page.getByLabel("Nombre del producto")).toHaveValue("Producto HTTP");
   await expect(page.getByLabel("SKU Base")).toHaveValue("000-SKU");
   expect(posts).toBe(1);
