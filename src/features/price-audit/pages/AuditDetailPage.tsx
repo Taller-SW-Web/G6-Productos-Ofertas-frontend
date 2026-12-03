@@ -6,7 +6,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { FeedbackAlert, SectionCard } from "../../../components/shared";
+import { FeedbackAlert, PageSkeleton, SectionCard } from "../../../components/shared";
 import { useAuditRuntime } from "../services/AuditRuntimeContext";
 import {
   dateLabel,
@@ -84,7 +84,7 @@ export function AuditDetailPage() {
     >
       <Stack gap="lg">
         {state.status === "loading" ? (
-          <Text role="status">Cargando asiento…</Text>
+          <PageSkeleton variant="detail" label="Cargando asiento…" />
         ) : state.status === "error" ? (
           <FeedbackAlert
             semantic="error"

@@ -10,7 +10,7 @@ import {
   isUnavailableForNewSales,
 } from "../services/availability";
 import { RequestIdentity } from "../services/requestIdentity";
-import { EmptyState, FeedbackAlert, PageHeader, SectionCard, ConfirmDialog, StatusBadge } from "../../../components/shared";
+import { EmptyState, FeedbackAlert, PageHeader, PageSkeleton, SectionCard, ConfirmDialog, StatusBadge } from "../../../components/shared";
 import type { Combo, ComboAvailability as ComboAvailabilityInfo, SkuPrice } from "../types/combos";
 import { useMockStateRevision } from "../../shared/useMockStateRevision";
 
@@ -169,7 +169,7 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
 
   const breadcrumbs = [{ label: "Combos", to: "/combos" }, { label: combo?.name ?? "Detalle" }];
 
-  if (isLoading) return <><PageHeader title="Detalle del combo" breadcrumbs={breadcrumbs} /><Text role="status">Cargando detalle…</Text></>;
+  if (isLoading) return <><PageHeader title="Detalle del combo" breadcrumbs={breadcrumbs} /><PageSkeleton variant="detail" label="Cargando detalle…" /></>;
   if (error) return <FeedbackAlert semantic="error" title="No se pudo consultar el combo" actions={<Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Reintentar</Button>}>{error}</FeedbackAlert>;
   if (!combo) return <><PageHeader title="Combo no encontrado" breadcrumbs={[{ label: "Combos", to: "/combos" }, { label: "No encontrado" }]} /><EmptyState title="No encontramos ese combo" description="La referencia puede no existir o ya no estar disponible." action={<Button component={Link} to="/combos">Volver a combos</Button>} /></>;
 

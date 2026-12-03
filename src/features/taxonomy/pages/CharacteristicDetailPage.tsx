@@ -2,9 +2,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   Group,
-  Loader,
   Stack,
-  Text,
 } from "@mantine/core";
 import {
   IconListDetails,
@@ -15,6 +13,7 @@ import {
   EntityTable,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
   type TableColumn,
@@ -72,12 +71,7 @@ function CharacteristicDetailLoader({ id }: { id: string }) {
   const { state, reload } = useCharacteristicDetail(id);
 
   if (state.status === "loading") {
-    return (
-      <Group gap="sm" role="status">
-        <Loader size="sm" />
-        <Text size="sm">Cargando característica…</Text>
-      </Group>
-    );
+    return <PageSkeleton variant="detail" label="Cargando característica…" />;
   }
   if (state.status === "error") {
     return (

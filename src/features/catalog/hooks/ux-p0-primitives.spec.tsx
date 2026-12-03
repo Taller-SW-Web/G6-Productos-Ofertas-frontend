@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { classifyUiError } from "../../shared/errorFeedback";
 import { focusFirstFormError } from "../../shared/focusFirstFormError";
 import { useSingleFlightAction } from "../../shared/useSingleFlightAction";
 import { FormErrorSummary } from "../../../components/shared";
+import { useInventoryStock } from "../../inventory/hooks/useInventoryStock";
+import { resetInventoryRepository } from "../../inventory/services/inventoryProvider";
 
 Object.defineProperty(window, "matchMedia", {
   value: () => ({
@@ -22,6 +24,7 @@ globalThis.ResizeObserver = class {
 
 afterEach(() => {
   cleanup();
+  resetInventoryRepository();
   vi.restoreAllMocks();
 });
 
@@ -122,5 +125,78 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     expect(result.current.busy).toBe(false);
     expect(await p1).toBe("ok");
     expect(await p2).toBeUndefined();
+  });
+
+  it("UX-P0-06: libera bloqueo ante timeout/error para permitir reintento explícito", async () => {
+    const action = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error("TIMEOUT"))
+      .mockResolvedValueOnce("recuperado");
+
+    const { result } = renderHook(() => useSingleFlightAction());
+
+    await expect(
+      act(async () => {
+        await result.current.run(action);
+      }),
+    ).rejects.toThrow("TIMEOUT");
+
+    expect(result.current.busy).toBe(false);
+
+    let retried: string | undefined;
+    await act(async () => {
+      retried = await result.current.run(action);
+    });
+    expect(retried).toBe("recuperado");
+    expect(action).toHaveBeenCalledTimes(2);
+  });
+
+  it("UX-P0-07: useInventoryStock aborta e ignora respuestas fuera de orden al cambiar el filtro", async () => {
+    type StockRow = { sku: string; productName: string };
+    let resolveFirst!: (rows: StockRow[]) => void;
+    let resolveSecond!: (rows: StockRow[]) => void;
+    const signals: AbortSignal[] = [];
+
+    const getStockItems = vi
+      .fn<(query: unknown, signal?: AbortSignal) => Promise<StockRow[]>>()
+      .mockImplementationOnce((_q, signal) => {
+        if (signal) signals.push(signal);
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      })
+      .mockImplementationOnce((_q, signal) => {
+        if (signal) signals.push(signal);
+        return new Promise((resolve) => {
+          resolveSecond = resolve;
+        });
+      });
+
+    resetInventoryRepository({ getStockItems } as never);
+
+    const { result, rerender } = renderHook(
+      ({ search }: { search: string }) => useInventoryStock({ search }),
+      { initialProps: { search: "cam" } },
+    );
+
+    await waitFor(() => expect(getStockItems).toHaveBeenCalledTimes(1));
+
+    rerender({ search: "med" });
+    await waitFor(() => expect(getStockItems).toHaveBeenCalledTimes(2));
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // La segunda búsqueda responde primero
+    await act(async () => {
+      resolveSecond([{ sku: "MED-CP-U-BLK", productName: "Medias Compresión Pro" }]);
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.items.map((item) => item.sku)).toEqual(["MED-CP-U-BLK"]);
+
+    // La primera respuesta llega tarde y nunca debe sobrescribir el filtro actual
+    await act(async () => {
+      resolveFirst([{ sku: "CAM-RUN-BLA-M", productName: "Camiseta Running Endurance" }]);
+    });
+    expect(result.current.items.map((item) => item.sku)).toEqual(["MED-CP-U-BLK"]);
   });
 });

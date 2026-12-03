@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Avatar, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Avatar, Button, Group, Stack, Text } from "@mantine/core";
 import { IconPencil } from "@tabler/icons-react";
 import {
   ConfirmDialog,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -59,10 +60,7 @@ function BrandDetailLoader({ id }: { id: string }) {
       <Stack gap="lg">
         <SeguimientoBaja seguimiento={tracking} />
         {state.status === "loading" && (
-          <Group gap="sm" role="status">
-            <Loader size="sm" />
-            <Text size="sm">Cargando marca…</Text>
-          </Group>
+          <PageSkeleton variant="detail" label="Cargando marca…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert semantic="error" title="No se pudo cargar la marca" actions={tracking.estado === "confirmada" ? <Button onClick={reload}>Consultar detalle nuevamente</Button> : undefined}>

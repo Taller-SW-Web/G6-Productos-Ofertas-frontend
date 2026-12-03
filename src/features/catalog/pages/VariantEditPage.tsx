@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Box, Button, Group, Stack, Text } from "@mantine/core";
+import { Box, Button, Group, Stack } from "@mantine/core";
 import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton } from "../../../components/shared";
 import { useVariantDetail } from "../hooks/useVariantDetail";
 import { useVariantForm } from "../hooks/useVariantForm";
 import { VariantFormFields } from "../components/VariantFormFields";
@@ -14,11 +14,10 @@ export function VariantEditPage() {
 
   if (loading) {
     return (
-      <Box p="lg">
-        <Text size="sm" c="dimmed">
-          Cargando variante para edición...
-        </Text>
-      </Box>
+      <PageSkeleton
+        variant="form"
+        label="Cargando variante para edición..."
+      />
     );
   }
 

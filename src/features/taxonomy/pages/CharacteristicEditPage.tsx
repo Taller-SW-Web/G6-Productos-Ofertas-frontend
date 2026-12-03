@@ -3,14 +3,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   Group,
-  Loader,
   Stack,
-  Text,
   TextInput,
 } from "@mantine/core";
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
 } from "../../../components/shared";
 import { useCharacteristicDetail } from "../hooks/useCharacteristicDetail";
@@ -42,10 +41,7 @@ function CharacteristicEditLoader({ id }: { id: string }) {
 
   const contenido =
     state.status === "loading" ? (
-      <Group gap="sm" role="status">
-        <Loader size="sm" />
-        <Text size="sm">Cargando característica…</Text>
-      </Group>
+      <PageSkeleton variant="form" label="Cargando característica…" />
     ) : state.status === "error" ? (
       <FeedbackAlert
         semantic="error"
