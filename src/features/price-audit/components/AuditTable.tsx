@@ -96,7 +96,9 @@ export function AuditTable({
       rows={result?.items ?? []}
       rowKey={(entry) => entry.id}
       minWidth={1000}
-      state={{ status: result ? "success" : "loading" }}
+      state={result
+        ? { status: "success" }
+        : { status: "loading", label: "Cargando historial de auditoría…" }}
       empty={{
         title: filtered
           ? "No encontramos cambios con estos filtros"

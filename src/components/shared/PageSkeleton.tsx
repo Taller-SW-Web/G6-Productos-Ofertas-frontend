@@ -13,6 +13,7 @@ import {
 export type PageSkeletonVariant =
   | "shell"
   | "list"
+  | "variant-list"
   | "product"
   | "variant"
   | "entity"
@@ -24,9 +25,12 @@ export type PageSkeletonVariant =
   | "brand-form"
   | "category-form"
   | "characteristic-form"
+  | "characteristic-association"
+  | "characteristic-values"
   | "seo-form"
   | "price"
   | "price-target"
+  | "price-batch"
   | "thresholds"
   | "preparation"
   | "combo"
@@ -247,6 +251,19 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
           </Panel>
         </Stack>
       );
+    case "variant-list":
+      return (
+        <Stack gap="lg">
+          <Panel region="parent-product">
+            <Facts count={3} />
+          </Panel>
+          <Group gap="sm" data-skeleton-region="filters">
+            <Skeleton height={16} width={48} />
+            <Skeleton height={32} width={180} />
+          </Group>
+          <TableSkeleton count={6} />
+        </Stack>
+      );
     case "product":
     case "variant":
       return <CatalogDetail product={variant === "product"} />;
@@ -336,6 +353,39 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
           )}
         </Stack>
       );
+    case "characteristic-association":
+      return (
+        <Panel region="association-fields">
+          <Skeleton height={40} />
+          <Stack gap="sm">
+            {[0, 1].map((option) => (
+              <Group key={option} gap="xs">
+                <Skeleton height={20} circle />
+                <Skeleton height={14} width="42%" />
+              </Group>
+            ))}
+          </Stack>
+          <Group justify="flex-end">
+            <Skeleton height={40} width={104} />
+            <Skeleton height={40} width={104} />
+          </Group>
+        </Panel>
+      );
+    case "characteristic-values":
+      return (
+        <Stack gap="lg">
+          <Panel region="new-value">
+            <Group align="flex-end">
+              <Skeleton height={40} style={{ flex: 1 }} />
+              <Skeleton height={40} width={124} />
+            </Group>
+          </Panel>
+          <Stack gap="sm" data-skeleton-region="value-list">
+            <Skeleton height={40} width="50%" />
+            <TableSkeleton count={4} />
+          </Stack>
+        </Stack>
+      );
     case "price":
       return (
         <Stack gap="xl">
@@ -355,6 +405,16 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
           </Box>
           <Skeleton height={40} width={115} />
         </Group>
+      );
+    case "price-batch":
+      return (
+        <Stack gap="lg">
+          <Panel region="batch-status">
+            <Skeleton height={16} width="64%" />
+          </Panel>
+          <MetricsSkeleton count={3} region="batch-counters" />
+          <TableSkeleton count={5} />
+        </Stack>
       );
     case "preparation":
       return (

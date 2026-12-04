@@ -62,7 +62,10 @@ function CharacteristicValuesLoader({ id }: { id: string }) {
 
   if (state.status === "loading") {
     return (
-      <PageSkeleton variant="list" label="Cargando característica…" />
+      <PageSkeleton
+        variant="characteristic-values"
+        label="Cargando valores de la característica…"
+      />
     );
   }
   if (state.status === "error") {

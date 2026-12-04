@@ -20,7 +20,7 @@ export interface TableColumn<T> {
   align?: "left" | "right";
 }
 export type TableState =
-  | { status: "loading" }
+  | { status: "loading"; label?: string }
   | { status: "error"; message: string; action?: ReactNode }
   | { status: "success" };
 export interface EntityTableProps<T> {
@@ -60,9 +60,9 @@ export function EntityTable<T>({
       <Stack
         gap="xs"
         role="status"
-        aria-label={`Cargando ${caption.toLocaleLowerCase("es")}`}
+        aria-label={state.label ?? `Cargando ${caption.toLocaleLowerCase("es")}`}
       >
-        <Text px="md" pt="xs" size="sm">Cargando…</Text>
+        <Text px="md" pt="xs" size="sm">{state.label ?? "Cargando…"}</Text>
         <TableSkeleton columns={columns} minWidth={tableMinWidth} />
       </Stack>
     ) : state.status === "error" ? (

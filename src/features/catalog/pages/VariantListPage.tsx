@@ -95,10 +95,12 @@ export function VariantListPage() {
 
   if (loading && !product) {
     return (
-      <PageSkeleton
-        variant="list"
-        label="Cargando catálogo de variantes..."
-      />
+      <Box p="lg">
+        <PageSkeleton
+          variant="variant-list"
+          label="Cargando catálogo de variantes..."
+        />
+      </Box>
     );
   }
 
