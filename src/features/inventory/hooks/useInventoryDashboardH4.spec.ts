@@ -4,6 +4,7 @@ import { useInventoryDashboard } from "./useInventoryDashboard";
 import { resetInventoryRepository } from "../services/inventoryProvider";
 import { deferred } from "../../../../tests/fixtures/h4Controlled";
 import { createHttpInventoryRepository } from "../adapters/apiInventoryAdapter";
+import { MockInventoryAdapter } from "../adapters/mockInventoryAdapter";
 import { act } from "@testing-library/react";
 import { useProductStateMutation } from "../../catalog/hooks/useProductStateMutation";
 import { CatalogError } from "../../catalog/services/catalogRepository";
@@ -89,4 +90,32 @@ it("INV-H4-04: desmontar un consumidor no cancela el GET compartido del otro", a
   expect(second.result.current.kpis?.availableUnits).toBe(125);
   expect(dashboardReads()).toHaveLength(1);
   second.unmount();
+});
+
+it("conserva los resultados durante un refresh del mismo filtro y los retira al cambiar de consulta", async () => {
+  const pending = deferred<[]>();
+  const repository = new MockInventoryAdapter({ persist: false });
+  const rows = (await repository.getStockItems()).slice(0, 1);
+  vi.spyOn(repository, "getStockItems")
+    .mockResolvedValueOnce(rows)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue([]);
+  resetInventoryRepository(repository);
+  const { result, rerender } = renderHook(
+    ({ search }) => useInventoryDashboard({ search }),
+    { initialProps: { search: "original" } },
+  );
+  await waitFor(() => expect(result.current.stockItems).toEqual(rows));
+  act(() => result.current.refetch());
+  expect(result.current.refreshing).toBe(true);
+  expect(result.current.loading).toBe(false);
+  expect(result.current.stockItems).toEqual(rows);
+
+  rerender({ search: "diferente" });
+  expect(result.current.loading).toBe(true);
+  expect(result.current.stockItems).toEqual([]);
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  await act(async () => { pending.resolve([]); });
+  expect(result.current.stockItems).toEqual([]);
+  expect(result.current.refreshing).toBe(false);
 });

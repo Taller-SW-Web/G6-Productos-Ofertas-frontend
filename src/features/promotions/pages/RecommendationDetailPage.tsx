@@ -13,6 +13,7 @@ import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -134,7 +135,7 @@ export function RecommendationDetailPage({
             : <FeedbackAlert semantic="success" title="Estado actualizado">El cambio fue confirmado y los candidatos se conservan.</FeedbackAlert>
         )}
         {state.status === "loading" && (
-          <Text role="status">Consultando regla…</Text>
+          <PageSkeleton variant="recommendation" withHeader={false} label="Cargando regla…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert

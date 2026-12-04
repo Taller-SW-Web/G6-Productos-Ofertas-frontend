@@ -24,7 +24,7 @@ export function AuditTable({
   filtered,
   onClear,
 }: {
-  result: AuditPage;
+  result?: AuditPage;
   suffix: string;
   onPage: (page: number) => void;
   filtered: boolean;
@@ -93,10 +93,10 @@ export function AuditTable({
     <EntityTable
       caption="Historial de auditoría de precios"
       columns={columns}
-      rows={result.items}
+      rows={result?.items ?? []}
       rowKey={(entry) => entry.id}
       minWidth={1000}
-      state={{ status: "success" }}
+      state={{ status: result ? "success" : "loading" }}
       empty={{
         title: filtered
           ? "No encontramos cambios con estos filtros"
@@ -109,12 +109,12 @@ export function AuditTable({
           </Button>
         ) : undefined,
       }}
-      pagination={{
+      pagination={result ? {
         page: result.page,
         pageSize: result.size,
         total: result.total,
         onChange: onPage,
-      }}
+      } : undefined}
     />
   );
 }

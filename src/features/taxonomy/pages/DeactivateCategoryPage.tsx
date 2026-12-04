@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import {
   ConfirmDialog,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -39,10 +40,7 @@ function DeactivateCategoryLoader({ id }: { id: string }) {
 
   const contenido =
     state.status === "loading" ? (
-      <Group gap="sm" role="status">
-        <Loader size="sm" />
-        <Text size="sm">Cargando categoría…</Text>
-      </Group>
+      <PageSkeleton variant="entity" withHeader={false} label="Cargando categoría…" />
     ) : state.status === "error" ? (
       <FeedbackAlert semantic="error" title="No se pudo cargar la categoría" actions={tracking.estado === "confirmada" ? <Button onClick={reload}>Consultar detalle nuevamente</Button> : undefined}>
         {state.message}

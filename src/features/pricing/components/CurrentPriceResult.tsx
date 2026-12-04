@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Button, Skeleton, Stack, Text } from "@mantine/core";
-import { EmptyState, FeedbackAlert } from "../../../components/shared";
+import { Button, Stack, Text } from "@mantine/core";
+import { EmptyState, FeedbackAlert, PageSkeleton } from "../../../components/shared";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import { useCurrentPrice } from "../hooks/useCurrentPrice";
 import { priceChannelLabel } from "../services/pricePresentation";
@@ -28,14 +28,9 @@ export function CurrentPriceResult({ query, revision, onRetry, target }: {
   const fresh = state.status === "success" && state.result !== null;
   return (
     <Stack gap="lg">
-      {state.status === "loading" && (
-        <Stack gap="sm" role="status">
-          <Text size="sm">
-            {previous ? "Actualizando consulta…" : "Cargando precio…"}
-          </Text>
-          {!previous && <Skeleton height={120} radius="md" />}
-        </Stack>
-      )}
+      {state.status === "loading" && (previous ? (
+        <Text size="sm" role="status">Actualizando consulta…</Text>
+      ) : <PageSkeleton variant="price" withHeader={false} label="Cargando precio…" />)}
       {state.status === "error" && (
         <FeedbackAlert
           semantic="error"

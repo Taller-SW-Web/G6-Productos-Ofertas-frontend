@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Group,
-  Loader,
   Stack,
   Text,
   TextInput,
@@ -16,6 +15,7 @@ import {
   FeedbackAlert,
   FilterBar,
   PageHeader,
+  PageSkeleton,
   SearchField,
   SectionCard,
   StatusBadge,
@@ -62,10 +62,7 @@ function CharacteristicValuesLoader({ id }: { id: string }) {
 
   if (state.status === "loading") {
     return (
-      <Group gap="sm" role="status">
-        <Loader size="sm" />
-        <Text size="sm">Cargando característica…</Text>
-      </Group>
+      <PageSkeleton variant="list" label="Cargando característica…" />
     );
   }
   if (state.status === "error") {

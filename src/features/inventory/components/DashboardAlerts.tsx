@@ -1,4 +1,4 @@
-import { Button, Skeleton, Stack } from "@mantine/core";
+import { Button, Group, Paper, Skeleton, Stack } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import { FeedbackAlert } from "../../../components/shared";
@@ -50,9 +50,19 @@ export function DashboardAlerts({
 
   if (loading) {
     return (
-      <Stack gap="sm">
-        <Skeleton height={64} radius="sm" />
-        <Skeleton height={64} radius="sm" />
+      <Stack gap="sm" data-skeleton-region="inventory-alerts" aria-hidden="true">
+        {[0, 1].map((row) => (
+          <Paper key={row} withBorder p="md">
+            <Group wrap="wrap">
+              <Skeleton height={24} circle />
+              <Stack gap="xs" style={{ flex: 1 }}>
+                <Skeleton height={16} width="38%" />
+                <Skeleton height={14} width="75%" />
+              </Stack>
+              <Skeleton height={32} width={112} />
+            </Group>
+          </Paper>
+        ))}
       </Stack>
     );
   }

@@ -64,7 +64,7 @@ export function ThresholdsPage() {
         {isRevisionMode && <DevScenarioSelector />}
 
         {loading && !thresholds && (
-          <PageSkeleton variant="form" label="Cargando configuración de umbrales…" />
+          <PageSkeleton variant="thresholds" withHeader={false} label="Cargando configuración de umbrales…" />
         )}
 
         {error && (

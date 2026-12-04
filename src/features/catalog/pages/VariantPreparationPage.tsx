@@ -44,7 +44,7 @@ export function VariantPreparationPage() {
   if (loading && (!product || !variant)) {
     return (
       <PageSkeleton
-        variant="detail"
+        variant="preparation"
         label="Cargando estado de preparación del SKU..."
       />
     );

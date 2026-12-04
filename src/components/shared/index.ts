@@ -11,7 +11,7 @@ export type { TableColumn, TableState } from "./EntityTable";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { MetricCard } from "./MetricCard";
 export { FileSelection } from "./FileSelection";
-export { PageSkeleton } from "./PageSkeleton";
+export { MetricsSkeleton, PageSkeleton, TableSkeleton } from "./PageSkeleton";
 export type { PageSkeletonProps, PageSkeletonVariant } from "./PageSkeleton";
 export { FormErrorSummary } from "./FormErrorSummary";
 export type { FormErrorSummaryProps } from "./FormErrorSummary";

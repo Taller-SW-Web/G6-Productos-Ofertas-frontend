@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Skeleton } from "@mantine/core";
+import { Button } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
-import { EmptyState, FeedbackAlert, PageHeader } from "../../../components/shared";
+import { EmptyState, FeedbackAlert, PageHeader, PageSkeleton } from "../../../components/shared";
 import { ComboEditor } from "../components/ComboEditor";
 import { RequestIdentity } from "../services/requestIdentity";
 import { useCombosRuntime } from "../hooks/useCombosRuntime";
@@ -44,6 +44,6 @@ function ComboEditForId({ comboId }: { comboId: string }) {
   const currentState = state.key === requestKey ? state : { key: requestKey, status: "loading" as const };
   return <>
     <PageHeader title="Editar combo" breadcrumbs={[{ label: "Combos", to: "/combos" }, { label: currentState.status === "success" ? currentState.combo?.name ?? "No encontrado" : "Combo" }]} actions={<Button component={Link} to={`/combos/${comboId}`} variant="outline">Volver al detalle</Button>} />
-    {currentState.status === "loading" ? <Skeleton height={300} /> : currentState.status === "error" ? <FeedbackAlert semantic="error" title="No se pudo consultar el combo" actions={<Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Reintentar</Button>}>{currentState.message}</FeedbackAlert> : currentState.combo ? <ComboEditor key={currentState.combo.id} existing={currentState.combo} /> : <EmptyState title="Combo no encontrado" description="La referencia no corresponde a un combo disponible." action={<Button component={Link} to="/combos">Volver a combos</Button>} />}
+    {currentState.status === "loading" ? <PageSkeleton variant="combo-form" withHeader={false} label="Cargando edición del combo…" /> : currentState.status === "error" ? <FeedbackAlert semantic="error" title="No se pudo consultar el combo" actions={<Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Reintentar</Button>}>{currentState.message}</FeedbackAlert> : currentState.combo ? <ComboEditor key={currentState.combo.id} existing={currentState.combo} /> : <EmptyState title="Combo no encontrado" description="La referencia no corresponde a un combo disponible." action={<Button component={Link} to="/combos">Volver a combos</Button>} />}
   </>;
 }

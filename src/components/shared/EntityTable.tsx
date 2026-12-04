@@ -3,13 +3,13 @@ import {
   Group,
   Pagination,
   Paper,
-  Skeleton,
   Stack,
   Table,
   Text,
 } from "@mantine/core";
 import { EmptyState } from "./EmptyState";
 import { FeedbackAlert } from "./FeedbackAlert";
+import { TableSkeleton } from "./PageSkeleton";
 import classes from "./EntityTable.module.css";
 
 export interface TableColumn<T> {
@@ -58,15 +58,12 @@ export function EntityTable<T>({
   const content =
     state.status === "loading" ? (
       <Stack
-        p="lg"
-        gap="md"
+        gap="xs"
         role="status"
         aria-label={`Cargando ${caption.toLocaleLowerCase("es")}`}
       >
-        <Text size="sm">Cargando…</Text>
-        {[0, 1, 2].map((key) => (
-          <Skeleton key={key} height={24} radius="xs" />
-        ))}
+        <Text px="md" pt="xs" size="sm">Cargando…</Text>
+        <TableSkeleton columns={columns} minWidth={tableMinWidth} />
       </Stack>
     ) : state.status === "error" ? (
       <div style={{ padding: 24 }}>

@@ -73,7 +73,7 @@ export function ProductDetailPage({ initialDialog }: ProductDetailPageProps) {
   if (detailState.status === "loading") {
     return (
       <PageSkeleton
-        variant="detail"
+        variant="product"
         label="Cargando detalle del producto..."
       />
     );

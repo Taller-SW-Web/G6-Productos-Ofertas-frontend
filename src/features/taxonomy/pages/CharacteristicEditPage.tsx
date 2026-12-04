@@ -41,7 +41,7 @@ function CharacteristicEditLoader({ id }: { id: string }) {
 
   const contenido =
     state.status === "loading" ? (
-      <PageSkeleton variant="form" label="Cargando característica…" />
+      <PageSkeleton variant="characteristic-form" withHeader={false} label="Cargando característica…" />
     ) : state.status === "error" ? (
       <FeedbackAlert
         semantic="error"

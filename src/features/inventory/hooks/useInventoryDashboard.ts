@@ -68,18 +68,11 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
 
   // Token de recarga explícito para reintentos reales sin alterar los filtros.
   const [reloadToken, setReloadToken] = useState(0);
-  const requestKey = JSON.stringify([
-    mode,
-    search,
-    category,
-    brand,
-    locationId,
-    status,
-    revision,
-    reloadToken,
-  ]);
+  const queryKey = JSON.stringify([mode, search, category, brand, locationId, status]);
+  const requestKey = JSON.stringify([queryKey, revision, reloadToken]);
 
   const [response, setResponse] = useState<{
+    queryKey: string;
     requestKey: string;
     kpis: InventoryKpiSummary | null;
     generatedAt: string | null;
@@ -118,6 +111,7 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
       if (cancelled) return;
       const kpis = fulfilled(kpiResult, null);
       setResponse({
+        queryKey,
         requestKey,
         kpis,
         generatedAt: kpis?.generatedAt ?? null,
@@ -149,26 +143,24 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
       cancelled = true;
       controller.abort();
     };
-  }, [mode, search, category, brand, locationId, status, requestKey]);
+  }, [mode, search, category, brand, locationId, status, queryKey, requestKey]);
 
-  const isCurrent = response?.requestKey === requestKey;
-  const loading = !isCurrent;
+  const currentQuery = response?.queryKey === queryKey ? response : undefined;
 
   return {
-    kpis: isCurrent ? response.kpis : null,
-    generatedAt: isCurrent ? (response.generatedAt ?? null) : null,
-    alerts: isCurrent ? response.alerts : [],
-    distribution: isCurrent ? response.distribution : [],
-    stockItems: isCurrent ? response.stockItems : [],
-    sections: isCurrent
-      ? response.sections
-      : {
+    kpis: currentQuery?.kpis ?? null,
+    generatedAt: currentQuery?.generatedAt ?? null,
+    alerts: currentQuery?.alerts ?? [],
+    distribution: currentQuery?.distribution ?? [],
+    stockItems: currentQuery?.stockItems ?? [],
+    sections: currentQuery?.sections ?? {
           kpis: EMPTY_SECTION,
           alerts: EMPTY_SECTION,
           distribution: EMPTY_SECTION,
           stockItems: EMPTY_SECTION,
         },
-    loading,
+    loading: !currentQuery,
+    refreshing: Boolean(currentQuery && currentQuery.requestKey !== requestKey),
     refetch: () => setReloadToken((token) => token + 1),
   };
 }

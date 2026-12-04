@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Button, Stack, Text } from "@mantine/core";
 import { Link, Outlet, useLocation, useSearchParams } from "react-router-dom";
-import { FeedbackAlert, PageHeader, PageSkeleton } from "../../../components/shared";
+import { FeedbackAlert, PageHeader } from "../../../components/shared";
 import { useAuditRuntime } from "../services/AuditRuntimeContext";
 import {
   appliedFilters,
@@ -136,9 +136,11 @@ export function AuditHistoryPage() {
               />
             </>
           ) : (
-            <PageSkeleton
-              variant="list"
-              label="Cargando historial de auditoría…"
+            <AuditTable
+              suffix={`?${params}`}
+              filtered={Object.values(appliedFilters(query)).some(Boolean)}
+              onClear={clear}
+              onPage={(page) => setParams(writeAuditQuery({ ...query, page }, params))}
             />
           )
         ) : state.status === "error" ? (

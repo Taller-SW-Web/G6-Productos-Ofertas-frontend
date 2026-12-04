@@ -8,11 +8,12 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack } from "@mantine/core";
 import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
 } from "../../../components/shared";
 import { CouponSummary } from "../components/CouponSummary";
 import { CouponStateDialog } from "../components/CouponStateDialog";
@@ -112,11 +113,7 @@ export function CouponDetailPage({
           </FeedbackAlert>
         )}
         {state.status === "loading" && !coupon && (
-          <Stack role="status" aria-label="Cargando cupón">
-            <Text size="sm">Cargando cupón…</Text>
-            <Skeleton height={180} />
-            <Skeleton height={180} />
-          </Stack>
+          <PageSkeleton variant="coupon" withHeader={false} label="Cargando cupón…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert

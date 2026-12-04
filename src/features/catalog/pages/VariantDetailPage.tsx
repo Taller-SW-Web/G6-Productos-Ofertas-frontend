@@ -54,7 +54,7 @@ export function VariantDetailPage() {
   if (loading) {
     return (
       <PageSkeleton
-        variant="detail"
+        variant="variant"
         label="Cargando detalle de la variante..."
       />
     );

@@ -23,7 +23,7 @@ export function ApiCurrentPricePage({ selection }: { selection: PricingCatalogSe
       actions={<Button component={Link} to={"/precios/importar?" + params} variant="outline">Cargas de precios</Button>}
     >
       {state.status === "loading" && (
-        <PageSkeleton variant="form" label="Cargando productos…" />
+        <PageSkeleton variant="price-target" withHeader={false} label="Cargando productos…" />
       )}
       {state.status === "error" && (
         <FeedbackAlert semantic="error" title="Selección no disponible" actions={
@@ -71,7 +71,7 @@ function PriceSelection({ selection, firstPage }: {
   };
 
   if (targetId && !known && direct.status === "loading") {
-    return <Text size="sm" role="status">Verificando el producto o SKU…</Text>;
+    return <PageSkeleton variant="price-target" withHeader={false} label="Verificando el producto o SKU…" />;
   }
   return (
     <Stack gap="lg">

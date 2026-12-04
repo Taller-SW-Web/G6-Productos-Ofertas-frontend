@@ -86,6 +86,7 @@ export function InventoryDashboardPage() {
     distribution,
     stockItems,
     loading,
+    refreshing,
     sections,
     refetch,
   } = useInventoryDashboard(filters);
@@ -296,7 +297,7 @@ export function InventoryDashboardPage() {
         }
       />
 
-      <Stack gap="xl">
+      <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={loading ? "inventory-dashboard" : undefined}>
         <Text
           size="sm"
           style={{
@@ -308,6 +309,7 @@ export function InventoryDashboardPage() {
         >
           Panel de solo lectura
         </Text>
+        {refreshing && <Text size="sm" role="status">Actualizando indicadores de inventario…</Text>}
 
         {isRevisionMode && <DevScenarioSelector />}
 

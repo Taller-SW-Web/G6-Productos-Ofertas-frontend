@@ -71,7 +71,7 @@ function CharacteristicDetailLoader({ id }: { id: string }) {
   const { state, reload } = useCharacteristicDetail(id);
 
   if (state.status === "loading") {
-    return <PageSkeleton variant="detail" label="Cargando característica…" />;
+    return <PageSkeleton variant="entity" label="Cargando característica…" />;
   }
   if (state.status === "error") {
     return (

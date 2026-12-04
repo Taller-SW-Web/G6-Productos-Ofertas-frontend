@@ -60,7 +60,7 @@ function BrandDetailLoader({ id }: { id: string }) {
       <Stack gap="lg">
         <SeguimientoBaja seguimiento={tracking} />
         {state.status === "loading" && (
-          <PageSkeleton variant="detail" label="Cargando marca…" />
+          <PageSkeleton variant="brand" withHeader={false} label="Cargando marca…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert semantic="error" title="No se pudo cargar la marca" actions={tracking.estado === "confirmada" ? <Button onClick={reload}>Consultar detalle nuevamente</Button> : undefined}>

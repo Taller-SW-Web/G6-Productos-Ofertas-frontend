@@ -108,7 +108,7 @@ function CategoryDetailLoader({ id }: { id: string }) {
       />
       <Stack gap="lg">
         {state.status === "loading" && (
-          <PageSkeleton variant="detail" label="Cargando categoría…" />
+          <PageSkeleton variant="category" withHeader={false} label="Cargando categoría…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert semantic="error" title="No se pudo cargar la categoría">

@@ -84,7 +84,7 @@ export function AuditDetailPage() {
     >
       <Stack gap="lg">
         {state.status === "loading" ? (
-          <PageSkeleton variant="detail" label="Cargando asiento…" />
+          <PageSkeleton variant="audit" withHeader={false} label="Cargando asiento…" />
         ) : state.status === "error" ? (
           <FeedbackAlert
             semantic="error"

@@ -302,7 +302,7 @@ export function BrandFormPage() {
       />
       <Stack gap="lg">
         {cargando && (
-          <PageSkeleton variant="form" label="Cargando marca…" />
+          <PageSkeleton variant="brand-form" withHeader={false} label="Cargando marca…" />
         )}
 
         {fase.status === "error" && (
