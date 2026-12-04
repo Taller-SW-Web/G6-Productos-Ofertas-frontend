@@ -407,6 +407,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     page,
   }) => {
     await page.goto("/inventario/dashboard");
+    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
 
     await selectOption(page, "Filtrar por categoría", "Calzado");
 

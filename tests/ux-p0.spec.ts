@@ -87,18 +87,31 @@ test.describe("H6-06 UX-P0: errores, skeleton contextual, validación/foco, sali
     const skeletonUrl =
       "/productos/PROD-RUN-001?modoRevision=1&escenario=loading";
 
-    await page.goto(skeletonUrl);
-    await expect(
-      page
-        .locator('[data-testid="page-skeleton"] .mantine-Skeleton-root')
-        .first(),
-    ).toBeVisible();
+    // Extiende la espera del fixture local para observar dos ciclos completos.
+    await page.addInitScript(() => {
+      const schedule = window.setTimeout.bind(window);
+      Object.defineProperty(window, "setTimeout", {
+        value: (handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+          schedule(handler, delay === 800 ? 5200 : delay, ...args),
+      });
+      let sweeps = 0;
+      document.addEventListener("animationiteration", (event) => {
+        const block = document.querySelector(
+          '[data-testid="page-skeleton"][aria-label="Cargando detalle del producto..."] .mantine-Skeleton-root',
+        );
+        if (event.target === block && event.pseudoElement === "::after") {
+          document.documentElement.dataset.shimmerSweeps = String(++sweeps);
+        }
+      });
+    });
+    await page.goto(skeletonUrl, { waitUntil: "commit" });
+    const block = page
+      .getByRole("status", { name: "Cargando detalle del producto..." })
+      .locator(".mantine-Skeleton-root")
+      .first();
+    await expect(block).toBeVisible();
 
-    const animation = await page.evaluate(() => {
-      const element = document.querySelector<HTMLElement>(
-        '[data-testid="page-skeleton"] .mantine-Skeleton-root',
-      );
-      if (!element) return null;
+    const animation = await block.evaluate((element) => {
       const style = getComputedStyle(element, "::after");
       return {
         duration: style.animationDuration,
@@ -111,23 +124,20 @@ test.describe("H6-06 UX-P0: errores, skeleton contextual, validación/foco, sali
     expect(animation?.name).not.toBe("none");
     expect(animation?.background).toContain("linear-gradient");
 
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-shimmer-sweeps",
+      /^[2-9][0-9]*$/,
+    );
+
     await expect(page.getByTestId("page-skeleton")).toBeHidden();
     await expect(
       page.getByRole("heading", { name: "Camiseta Running Endurance" }),
     ).toBeVisible();
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(skeletonUrl);
-    await expect(
-      page
-        .locator('[data-testid="page-skeleton"] .mantine-Skeleton-root')
-        .first(),
-    ).toBeVisible();
-    const reducedAnimation = await page.evaluate(() => {
-      const element = document.querySelector<HTMLElement>(
-        '[data-testid="page-skeleton"] .mantine-Skeleton-root',
-      );
-      if (!element) return null;
+    await page.goto(skeletonUrl, { waitUntil: "commit" });
+    await expect(block).toBeVisible();
+    const reducedAnimation = await block.evaluate((element) => {
       const style = getComputedStyle(element, "::after");
       return {
         duration: style.animationDuration,

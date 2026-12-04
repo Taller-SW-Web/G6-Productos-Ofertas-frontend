@@ -8,6 +8,7 @@ import { focusFirstFormError } from "../../shared/focusFirstFormError";
 import { useSingleFlightAction } from "../../shared/useSingleFlightAction";
 import { FormErrorSummary } from "../../../components/shared";
 import { StockFilters } from "../../inventory/components/StockFilters";
+import { createHttpInventoryRepository } from "../../inventory/adapters/apiInventoryAdapter";
 import { useInventoryStock } from "../../inventory/hooks/useInventoryStock";
 import { resetInventoryRepository } from "../../inventory/services/inventoryProvider";
 
@@ -199,49 +200,56 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     expect(action).toHaveBeenCalledTimes(2);
   });
 
-  it("UX-P0-07: StockFilters no consulta por tecla y aplica una sola vez el valor final tras 250 ms", () => {
+  it("UX-P0-07: el listado HTTP solo consulta el SKU final después de 250 ms", async () => {
     vi.useFakeTimers();
-    const onChange = vi.fn();
+    const request = vi.fn(async () =>
+      Response.json({
+        items: [],
+        meta: { pagina: 1, tamanio: 20, total: 0, totalPaginas: 0 },
+      }),
+    );
+    resetInventoryRepository(
+      createHttpInventoryRepository({ transport: { request } }),
+    );
 
     function Harness() {
       const [filters, setFilters] = useState<{ search?: string }>({ search: "" });
+      useInventoryStock(filters, 1);
       return (
         <MantineProvider>
           <StockFilters
             filters={filters}
-            onChange={(next) => {
-              onChange(next);
-              setFilters(next);
-            }}
-            onReset={() => {
-              onChange({ search: "" });
-              setFilters({ search: "" });
-            }}
+            onChange={setFilters}
+            onReset={() => setFilters({ search: "" })}
           />
         </MantineProvider>
       );
     }
 
-    render(<Harness />);
+    await act(async () => {
+      render(<Harness />);
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockClear();
     const search = screen.getByRole("textbox", { name: "Buscar SKU o producto" });
 
     fireEvent.change(search, { target: { value: "c" } });
     fireEvent.change(search, { target: { value: "ca" } });
     fireEvent.change(search, { target: { value: "cam" } });
 
-    expect(onChange).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(249);
     });
-    expect(onChange).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1);
     });
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: "cam" }),
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/inventario/administracion/saldos?tamanio=20&sku=cam&pagina=1",
+      expect.objectContaining({ method: "GET" }),
     );
   });
 
