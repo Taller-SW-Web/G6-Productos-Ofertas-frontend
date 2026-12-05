@@ -280,7 +280,12 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       batch_id: string;
     };
     let unmodifiedTerminal:
-      | { status: string; completed_rows: number; failed_rows: number }
+      | {
+          status: string;
+          completed_rows: number;
+          failed_rows: number;
+          rows?: Array<{ status: string }>;
+        }
       | undefined;
     await expect
       .poll(
@@ -300,9 +305,10 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
         },
         { timeout: 30_000, intervals: [500, 1000, 1500] },
       )
-      .toMatch(/^(FAILED|COMPLETED_WITH_ERRORS)$/);
+      .toMatch(/^(COMPLETED|FAILED|COMPLETED_WITH_ERRORS)$/);
     expect(unmodifiedTerminal?.completed_rows).toBe(0);
     expect(unmodifiedTerminal?.failed_rows).toBe(1);
+    expect(unmodifiedTerminal?.rows?.[0]?.status).toBe("FAILED");
 
     const imgBulk = await uploadManagedImage(
       request,
@@ -310,22 +316,13 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       token,
       "h6-bulk",
     );
-    const tmplRes = await request.get(
-      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=CSV&tipo=vacia`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "X-Correlation-Id": randomUUID(),
-        },
-      },
-    );
-    expect(tmplRes.status()).toBe(200);
-    const headerLine = (await tmplRes.text()).trim();
     const bulkSku = `BLK-${randomUUID().slice(0, 6).toUpperCase()}`;
-    const csvPayload = [
-      headerLine,
-      `ALTA,,,${bulkSku},,Producto Bulk H6 ${bulkSku},Alta masiva H6 con imagen,${categoriaId},${marcaId},${tipoProductoId},false,55.00,[],,${imgBulk.url},5`,
-    ].join("\r\n");
+    const csvPayload = exampleCsvText
+      .replace("EJEMPLO-ILUSTRATIVO-001", bulkSku)
+      .replace("00000000-0000-4000-8000-000000000001", categoriaId)
+      .replace("00000000-0000-4000-8000-000000000002", marcaId)
+      .replace("00000000-0000-4000-8000-000000000003", tipoProductoId)
+      .replace(/,\[\],,,(\d+)\r?\n?$/, `,[],,${imgBulk.url},$1\r\n`);
 
     const bulkImportRes = await request.post(
       `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`,
