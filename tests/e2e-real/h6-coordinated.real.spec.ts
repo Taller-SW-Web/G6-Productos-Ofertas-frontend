@@ -518,7 +518,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
 
     const deactComboRes = await request.post(
       `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/desactivar`,
-      { headers: jsonHeaders() },
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
     );
     expect(deactComboRes.status()).toBe(200);
     const deactComboDto = (await deactComboRes.json()) as {
