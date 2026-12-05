@@ -265,7 +265,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
         },
         multipart: {
           template_version: "2",
-          file: {
+          archivo: {
             name: "bulk-h6.csv",
             mimeType: "text/csv",
             buffer: Buffer.from(csvPayload, "utf8"),
@@ -323,16 +323,34 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(bulkProdSearch.status()).toBe(200);
     const bulkSearchDto = (await bulkProdSearch.json()) as {
       items: Array<{
-        product_id: string;
-        sku_base: string;
-        images_metadata?: Array<{ verified?: boolean }>;
+        productId: string;
+        skuBase: string;
       }>;
     };
     const persistedBulkProd = bulkSearchDto.items.find(
-      (p) => p.sku_base === bulkSku,
+      (p) => p.skuBase === bulkSku,
     );
     expect(persistedBulkProd).toBeDefined();
-    expect(persistedBulkProd?.images_metadata?.[0]?.verified).toBe(true);
+
+    const bulkProdDetailRes = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/administracion/${encodeURIComponent(persistedBulkProd!.productId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(bulkProdDetailRes.status()).toBe(200);
+    const bulkProdDetail = (await bulkProdDetailRes.json()) as {
+      imagenes?: Array<{
+        url: string;
+        imageId: string | null;
+        verified: boolean;
+      }>;
+    };
+    expect(bulkProdDetail.imagenes?.[0]?.verified).toBe(true);
+    expect(bulkProdDetail.imagenes?.[0]?.imageId).toBe(imgBulk.imageId);
 
     // 5. Pricing G6-08: precio inicial -> actualización -> consulta histórica antes y después
     const prcProdId = randomUUID();
