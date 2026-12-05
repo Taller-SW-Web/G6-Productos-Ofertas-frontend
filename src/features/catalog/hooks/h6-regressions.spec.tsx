@@ -576,4 +576,52 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
     expect(histOld?.price.regular).toBe(beforeRegular);
     expect(histNew?.price.regular).toBe("299.50");
   });
+
+  it("P1-5: CatalogImageUploadField muestra 'Imagen verificada' exclusivamente con verified === true", async () => {
+    const { CatalogImageUploadField } = await import(
+      "../components/CatalogImageUploadField"
+    );
+
+    const { rerender } = render(
+      <MantineProvider>
+        <CatalogImageUploadField
+          label="Imagen"
+          imageId="11111111-1111-4111-8111-111111111111"
+          imageUrl="https://storage.example/img.png"
+          verified={undefined}
+          onChange={() => {}}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.queryByText("Imagen verificada")).toBeNull();
+    expect(screen.getByText("Verificación pendiente")).toBeTruthy();
+
+    rerender(
+      <MantineProvider>
+        <CatalogImageUploadField
+          label="Imagen"
+          imageUrl="https://legacy.example/img.png"
+          verified={false}
+          onChange={() => {}}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.queryByText("Imagen verificada")).toBeNull();
+    expect(
+      screen.getByText("Imagen histórica sin verificar — reemplaza con una subida"),
+    ).toBeTruthy();
+
+    rerender(
+      <MantineProvider>
+        <CatalogImageUploadField
+          label="Imagen"
+          imageId="11111111-1111-4111-8111-111111111111"
+          imageUrl="https://storage.example/img.png"
+          verified={true}
+          onChange={() => {}}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.getByText("Imagen verificada")).toBeTruthy();
+  });
 });

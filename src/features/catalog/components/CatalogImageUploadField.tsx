@@ -66,6 +66,7 @@ export function CatalogImageUploadField({
 
   const uploader = uploadImage ?? services?.catalog.uploadProductImage;
   const trimmedUrl = (imageUrl ?? "").trim();
+  const isVerified = Boolean(trimmedUrl) && verified === true;
   const isLegacyUnverified =
     Boolean(trimmedUrl) &&
     verified === false &&
@@ -138,11 +139,15 @@ export function CatalogImageUploadField({
           <Badge
             size="xs"
             variant="light"
-            color={isLegacyUnverified ? "orange" : "teal"}
+            color={
+              isVerified ? "teal" : isLegacyUnverified ? "orange" : "yellow"
+            }
           >
-            {isLegacyUnverified
-              ? "Imagen histórica sin verificar — reemplaza con una subida"
-              : "Imagen verificada"}
+            {isVerified
+              ? "Imagen verificada"
+              : isLegacyUnverified
+                ? "Imagen histórica sin verificar — reemplaza con una subida"
+                : "Verificación pendiente"}
           </Badge>
         )}
       </Group>
