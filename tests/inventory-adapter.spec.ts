@@ -121,9 +121,13 @@ test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () 
       page.getByRole("heading", { name: "Dashboard analítico y alertas de stock" }),
     ).toBeVisible();
 
-    // Verificar tabla analitica con datos alternativos
-    await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
+    // Verificar distribución agregada por ubicación con datos alternativos
+    await expect(
+      page.getByRole("cell", { name: "Centro de Distribucion Arequipa" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "Tienda Cusco Imperial" }),
+    ).toBeVisible();
 
     // Verificar alertas generadas dinamicamente
     await expect(
@@ -184,7 +188,7 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
 
     await expect(page.getByText("Quiebre de stock: ALT-GOR-U-BLK")).toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "ALT-RUN-41-BLU" }),
+      page.getByRole("cell", { name: "Centro de Distribucion Arequipa" }),
     ).toBeVisible();
   });
 

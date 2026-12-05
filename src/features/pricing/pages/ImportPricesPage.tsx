@@ -49,7 +49,13 @@ function ImportPricesPreview() {
     form.busy,
   );
   const previewResult = form.preview.result;
+  const isCsvSelected =
+    !!form.file &&
+    (form.file.name.toLowerCase().endsWith(".csv") ||
+      form.file.type === "text/csv");
   const canConfirm =
+    form.canImport &&
+    isCsvSelected &&
     !!previewResult &&
     (previewResult.valid ||
       (form.policy === "partial" &&
@@ -177,7 +183,8 @@ function ImportPricesPreview() {
             {form.policy === "partial"
               ? "Permitir resultados parciales"
               : "Rechazar el lote si hay errores"}
-            . Total evaluado: {previewResult.total} filas ({previewResult.errors.length} con error).
+            . Total publicado: {previewResult.total} filas. Errores detectados:{" "}
+            {previewResult.errors.length}.
           </Text>
           <FeedbackAlert
             semantic={previewResult.valid ? "info" : "warning"}

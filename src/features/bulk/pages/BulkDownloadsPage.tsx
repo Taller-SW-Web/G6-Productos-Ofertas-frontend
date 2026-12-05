@@ -156,7 +156,10 @@ export function BulkDownloadsPage() {
                   onChange={(value) => setTemplateFormat(value as BulkExportFormat)}
                 >
                   <Group mt="xs" gap="lg">
-                    <Radio value="CSV" label="CSV" />
+                    <Radio
+                      value="CSV"
+                      label={templateKind === "vacia" ? "CSV" : "CSV de ejemplo"}
+                    />
                     <Radio value="XLSX" label="XLSX" />
                   </Group>
                 </Radio.Group>
@@ -180,7 +183,12 @@ export function BulkDownloadsPage() {
                 loading={downloadingTemplate}
                 disabled={downloadingTemplate}
               >
-                Descargar plantilla {templateFormat} ({templateKind === "ejemplo" ? "de ejemplo" : "vacía"})
+                Descargar {templateFormat}
+                {templateKind === "vacia"
+                  ? " vacío"
+                  : templateFormat === "CSV"
+                    ? " de ejemplo"
+                    : ""}
               </Button>
             </Group>
             {templateKind === "ejemplo" && (

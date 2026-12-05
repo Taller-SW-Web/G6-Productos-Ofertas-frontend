@@ -1,9 +1,9 @@
 import { useContext, useMemo } from "react";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button, Group, Stack, Text, Title } from "@mantine/core";
-import { IconBox } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader, SectionCard } from "../../../components/shared";
+import { Button, Group, Select, Stack, Text, Title } from "@mantine/core";
+import { IconBox, IconX } from "@tabler/icons-react";
+import { FeedbackAlert, FilterBar, PageHeader, SectionCard } from "../../../components/shared";
 import { DashboardAlerts } from "../components/DashboardAlerts";
 import { DashboardKpiGrid } from "../components/DashboardKpiGrid";
 import { LocationDistributionTable } from "../components/LocationDistributionTable";
@@ -14,7 +14,7 @@ import type { DashboardFiltersQuery } from "../services/inventoryTypes";
 
 export function InventoryDashboardPage() {
   const mode = useContext(DataModeContext);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
 
   const filters: DashboardFiltersQuery = useMemo(
     () => ({
@@ -38,12 +38,44 @@ export function InventoryDashboardPage() {
   } = useInventoryDashboard(filters);
 
   const {
+    categories,
+    brands,
+    locations,
+    loading: catalogLoading,
     errors: catalogErrors,
     reload: reloadCatalogOptions,
   } = useInventoryFilterOptions();
 
   const isRevisionMode =
     import.meta.env.DEV && params.get("modoRevision") === "1";
+
+  const handleFilterChange = (key: keyof DashboardFiltersQuery, val: string | null) => {
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (val && val !== "all") nextParams.set(key, val);
+      else nextParams.delete(key);
+      return nextParams;
+    });
+  };
+
+  const handleResetFilters = () => {
+    setParams(new URLSearchParams());
+  };
+
+  const categoryOptions = [
+    { value: "all", label: "Todas las categorías" },
+    ...categories.map((c) => ({ value: c.id, label: c.name })),
+  ];
+
+  const brandOptions = [
+    { value: "all", label: "Todas las marcas" },
+    ...brands.map((b) => ({ value: b.id, label: b.name })),
+  ];
+
+  const locationOptions = [
+    { value: "all", label: "Todas las ubicaciones" },
+    ...locations.map((l) => ({ value: l.id, label: l.name })),
+  ];
 
   const stockControlHref = useMemo(() => {
     const query = params.toString();
@@ -116,6 +148,45 @@ export function InventoryDashboardPage() {
             </Text>
           </FeedbackAlert>
         )}
+
+        {/* Filtros del dashboard analítico (sin duplicar tabla por SKU) */}
+        <FilterBar>
+          <Select
+            placeholder="Categoría"
+            value={filters.category ?? "all"}
+            data={categoryOptions}
+            disabled={catalogLoading}
+            onChange={(val) => handleFilterChange("category", val)}
+            style={{ minWidth: 160 }}
+            aria-label="Filtrar por categoría"
+          />
+          <Select
+            placeholder="Marca"
+            value={filters.brand ?? "all"}
+            data={brandOptions}
+            disabled={catalogLoading}
+            onChange={(val) => handleFilterChange("brand", val)}
+            style={{ minWidth: 160 }}
+            aria-label="Filtrar por marca"
+          />
+          <Select
+            placeholder="Ubicación"
+            value={filters.locationId ?? "all"}
+            data={locationOptions}
+            disabled={catalogLoading}
+            onChange={(val) => handleFilterChange("locationId", val)}
+            style={{ minWidth: 180 }}
+            aria-label="Filtrar por ubicación"
+          />
+          <Button
+            variant="subtle"
+            color="gray"
+            leftSection={<IconX size={16} />}
+            onClick={handleResetFilters}
+          >
+            Limpiar
+          </Button>
+        </FilterBar>
 
         {/* Zona 2: Alertas activas */}
         <div>

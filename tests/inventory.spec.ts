@@ -299,9 +299,13 @@ test.describe("MK-015: Control de stock, umbrales y traslados (Issue #17)", () =
       .click();
     await expect(page).toHaveURL(/\/inventario\/dashboard/);
 
-    await expect(
-      page.getByText("Discrepancia en recepción de traslado TR-2026-094"),
-    ).toBeVisible();
+    const trAlert = page.getByText(
+      "Discrepancia en recepción de traslado TR-2026-094",
+    );
+    if ((await trAlert.count()) === 0) {
+      await page.getByRole("button", { name: /Ver más/i }).first().click();
+    }
+    await expect(trAlert).toBeVisible();
   });
 
   test("MK-015: Deshabilitar la marca de recepción final evita el aviso de discrepancia", async ({
@@ -392,15 +396,10 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     ).toBeVisible();
     await expect(page.getByText("Almacén Central Lima").first()).toBeVisible();
 
-    await expect(page.getByText("Inventario analítico por SKU")).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
-
-    const searchInput = page.getByRole("textbox", {
-      name: "Buscar en inventario",
-    });
-    await searchInput.fill("Casaca");
-    await expect(page.getByText("CAS-TRK-L-GRN")).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).not.toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Ir a Control de stock" }).first(),
+    ).toBeVisible();
   });
 
   test("MK-016/P0: Los filtros de categoría y marca alinean KPIs, alertas, distribución y tabla", async ({
@@ -410,23 +409,32 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
 
     await selectOption(page, "Filtrar por categoría", "Calzado");
 
-    // Solo quedan SKUs de Calzado: la tabla no debe mostrar artículos de otras categorías
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toHaveCount(0);
-
-    // Las alertas incoherentes con el filtro desaparecen; la de Calzado permanece
-    await expect(
-      page.getByText("Discrepancia en recepción de traslado"),
-    ).toBeVisible();
-    await expect(page.getByText("SKU Crítico Agotado")).toHaveCount(0);
-
-    // La distribución solo contiene la ubicación con SKUs de Calzado
+    // Esperar a que la carga filtrada finalice verificando la distribución de Calzado
     await expect(
       page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
     ).toHaveCount(0);
 
+    // Las alertas incoherentes con el filtro desaparecen; la de Calzado permanece (directa o agrupada)
+    const discrepanciaText = page.getByText(
+      "Discrepancia en recepción de traslado",
+    );
+    if ((await discrepanciaText.count()) === 0) {
+      await page.getByRole("button", { name: /Ver más/i }).first().click();
+      await expect(
+        page
+          .getByRole("dialog")
+          .getByText("Discrepancia en recepción de traslado"),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      await expect(discrepanciaText).toBeVisible();
+    }
+    await expect(page.getByText("SKU Crítico Agotado")).toHaveCount(0);
+
     await page.getByRole("button", { name: "Limpiar" }).click();
-    await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toBeVisible();
+    await expect(
+      page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
+    ).toBeVisible();
   });
 
   test("MK-016/P1: Estados de error y vacío del dashboard son explícitos", async ({
@@ -444,7 +452,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
       page.getByText("Sin ubicaciones para los filtros aplicados"),
     ).toBeVisible();
     await expect(
-      page.getByText("No se encontraron SKUs para los criterios seleccionados"),
+      page.getByRole("link", { name: "Ir a Control de stock" }).first(),
     ).toBeVisible();
   });
 
@@ -453,9 +461,20 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
   }) => {
     await page.goto("/inventario/dashboard");
 
-    const alert = page
+    await expect(page.getByText(/Fecha\/hora de generación:/)).toBeVisible();
+    let alert = page
       .locator('[role="alert"], [role="status"]')
       .filter({ hasText: "Stock bajo: Polo Running Dry-Fit" });
+    if ((await alert.count()) === 0) {
+      const moreButtons = page.getByRole("button", { name: /Ver más/i });
+      if ((await moreButtons.count()) > 0) {
+        await moreButtons.last().click();
+        alert = page
+          .getByRole("dialog")
+          .locator('[role="alert"], [role="status"]')
+          .filter({ hasText: "Stock bajo: Polo Running Dry-Fit" });
+      }
+    }
     const detailLink = alert.getByRole("link", { name: "Ver detalle" });
 
     await expect(detailLink).toHaveAttribute("href", /search=POL-RUN-L-BLU/);

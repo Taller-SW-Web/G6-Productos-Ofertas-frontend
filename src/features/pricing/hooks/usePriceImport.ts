@@ -30,6 +30,7 @@ export function usePriceImport() {
     policy,
     step,
     busy,
+    canImport: typeof service.importPrices === "function",
     preview,
     admit,
     changeFile: (value: File | null) => {

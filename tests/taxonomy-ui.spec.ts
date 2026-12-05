@@ -308,7 +308,7 @@ test("MK-010: deactivation is rejected for types still referenced by active prod
 }) => {
   await page.goto("/tipos-producto/calzado");
   await page.getByRole("button", { name: "Desactivar tipo" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Confirmar desactivación" }).click();
   await expect(
     page.getByRole("status").filter({
       hasText: "Solicitud de desactivación admitida",
@@ -332,7 +332,7 @@ test("MK-010: deactivation accepts 202 and completes on poll", async ({
   await page.goto("/tipos-producto/ropa");
   await setProductTypeVerification(page, "clear");
   await page.getByRole("button", { name: "Desactivar tipo" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Confirmar desactivación" }).click();
   await expect(
     page.getByRole("status").filter({
       hasText: "Solicitud de desactivación admitida",

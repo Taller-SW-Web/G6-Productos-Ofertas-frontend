@@ -870,14 +870,14 @@ test("Pricing en rutas secundarias usa la selección puntual y deja en reposo la
     ["/precios/editar?target=" + product, "Editar precio", true],
     ["/precios/programaciones?target=" + product, "Programaciones de precio", true],
     ["/precios/historico?target=" + product + "&at=2026-11-27T10%3A00", "Precio en una fecha", true],
-    ["/precios/importar?target=" + product, "Cargas de precios", false],
+    ["/precios/importar?target=" + product, "Importar precios", false],
     ["/precios/importaciones/" + batch + "?target=" + product, "Resultado de importación", false],
   ] as const) {
     const start = requests.length;
     await go(path);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-    if (title === "Cargas de precios") {
-      await expect(page.getByRole("link", { name: "Abrir Carga masiva" })).toHaveAttribute("href", "/carga-masiva");
+    if (title === "Importar precios") {
+      await expect(page.getByRole("button", { name: "Descargar plantilla CSV vacía" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Confirmar importación" })).toHaveCount(0);
       expect(requests.slice(start)).toEqual([]);
     }

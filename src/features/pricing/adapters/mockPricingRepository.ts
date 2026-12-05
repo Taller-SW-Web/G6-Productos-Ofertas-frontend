@@ -541,6 +541,15 @@ export function createMockPricingRepository(
           "El archivo supera el límite máximo permitido de 1 MiB.",
         );
       }
+      const isCsvFile =
+        input.file.name.toLowerCase().endsWith(".csv") ||
+        input.file.type === "text/csv";
+      if (!isCsvFile) {
+        throw new PricingFailure(
+          "blocked_contract",
+          "No se pudo validar el archivo. La importación no fue iniciada.",
+        );
+      }
       const parsed = await parseMockPriceCsv(input.file, targets, records);
       return {
         valid: parsed.errors.length === 0,

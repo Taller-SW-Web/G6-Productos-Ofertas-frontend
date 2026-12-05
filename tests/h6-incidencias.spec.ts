@@ -27,12 +27,12 @@ test.describe("Cierre integral H6 — Verificación E2E en 1440x900", () => {
     await expect(page.getByText("Plantillas de importación (v2)")).toBeVisible();
     await page.getByRole("radio", { name: "Vacía (solo encabezados)" }).check();
     await expect(
-      page.getByRole("button", { name: "Descargar plantilla CSV (vacía)" }),
+      page.getByRole("button", { name: "Descargar CSV vacío", exact: true }),
     ).toBeEnabled();
     await page.getByRole("radio", { name: "Con ejemplo válido" }).check();
     await page.getByRole("radio", { name: "XLSX", exact: true }).check();
     await expect(
-      page.getByRole("button", { name: "Descargar plantilla XLSX (de ejemplo)" }),
+      page.getByRole("button", { name: "Descargar XLSX", exact: true }),
     ).toBeEnabled();
   });
 
@@ -153,7 +153,7 @@ test.describe("Cierre integral H6 — Verificación E2E en 1440x900", () => {
 
     await expect(page).toHaveURL(/\/combos\/[^/]+\/no-disponible$/);
     await expect(
-      page.getByRole("heading", { name: "Situación de disponibilidad" }),
+      page.getByRole("heading", { name: "Situación de disponibilidad", level: 1 }),
     ).toBeVisible();
 
     await page.getByRole("link", { name: "Volver a definición" }).click();
