@@ -13,8 +13,40 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
+async function uploadManagedImage(
+  request: import("@playwright/test").APIRequestContext,
+  gatewayUrl: string,
+  token: string,
+  prefix: string,
+) {
+  const res = await request.post(`${gatewayUrl}/api/v1/productos/imagenes`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+      "Idempotency-Key": `${prefix}-${randomUUID()}`,
+    },
+    multipart: {
+      archivo: {
+        name: `${prefix}.png`,
+        mimeType: "image/png",
+        buffer: PNG_1X1,
+      },
+    },
+  });
+  expect(res.status()).toBe(201);
+  const dto = (await res.json()) as {
+    imageId: string;
+    url: string;
+    verified: boolean;
+  };
+  expect(dto.imageId).toBeTruthy();
+  expect(dto.url).toBeTruthy();
+  expect(dto.verified).toBe(true);
+  return dto;
+}
+
 test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 + Docs #171)", () => {
-  test("cubre subida gestionada, rechazo URL externa, Bulk ALTA con imagen gestionada, Pricing histórico y Combos G6-01/G6-02", async ({
+  test("certifica Catálogo (subida gestionada, rechazo externo e histórico activo), Bulk (ALTA COMPLETED y persistencia), Pricing (vigencia histórica G6-08) y Combos (disponibilidad G6-01 y reactivación G6-02)", async ({
     request,
   }) => {
     const env = assertRealStackPreflight();
@@ -30,7 +62,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       "Content-Type": "application/json",
     });
 
-    // 1. Maestros en Taxonomy-svc (categoría, marca, tipo de producto)
+    // 1. Maestros reales en Taxonomy-svc
     const slug = `cat-h6-${randomUUID().slice(0, 6)}`;
     const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
       headers: jsonHeaders(),
@@ -76,7 +108,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       tipoProductoId: string;
     };
 
-    // 2. P0: Subida gestionada + rechazo explícito de URL externa arbitraria
+    // 2. Catálogo P0 / G6-18 / G6-04: rechazo URL externa arbitraria + alta con imageId gestionado
     const externalProdRes = await request.post(
       `${env.gatewayUrl}/api/v1/productos`,
       {
@@ -90,38 +122,22 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
           skuBase: `EXT-${randomUUID().slice(0, 6).toUpperCase()}`,
           tieneVariantes: false,
           precioBaseInicial: 29.9,
-          imagenes: [{ url: "https://external.invalid/evil.png", principal: true }],
+          imagenes: [
+            { url: "https://external.invalid/evil.png", principal: true },
+          ],
         },
       },
     );
     expect(externalProdRes.status()).toBe(422);
+    const externalErr = (await externalProdRes.json()) as { code?: string };
+    expect(externalErr.code).toBe("IMAGEN_INVALIDA");
 
-    const uploadRes1 = await request.post(
-      `${env.gatewayUrl}/api/v1/productos/imagenes`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "X-Correlation-Id": randomUUID(),
-          "Idempotency-Key": `h6-real-img-${randomUUID()}`,
-        },
-        multipart: {
-          file: {
-            name: "managed.png",
-            mimeType: "image/png",
-            buffer: PNG_1X1,
-          },
-        },
-      },
+    const img1 = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "h6-cat",
     );
-    expect(uploadRes1.status()).toBe(201);
-    const img1 = (await uploadRes1.json()) as {
-      imageId: string;
-      url: string;
-      verified: boolean;
-    };
-    expect(img1.imageId).toBeTruthy();
-    expect(img1.verified).toBe(true);
-
     const managedSku = `MGD-${randomUUID().slice(0, 6).toUpperCase()}`;
     const createProdRes = await request.post(
       `${env.gatewayUrl}/api/v1/productos`,
@@ -152,37 +168,84 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(createdProd.images_metadata?.[0]?.verified).toBe(true);
     expect(createdProd.images_metadata?.[0]?.image_id).toBe(img1.imageId);
 
-    // 3. P0-2: Carga masiva Bulk v2 con imagen gestionada PENDIENTE del mismo actor
-    const uploadRes2 = await request.post(
-      `${env.gatewayUrl}/api/v1/productos/imagenes`,
+    // 3. Regresión histórica ACTIVO con migración 0006 aplicada:
+    // editar producto ACTIVO histórico conservando su imagen sin recibo + idempotencia activar
+    const histId = randomUUID();
+    const histSku = `HIST-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const seedHistRes = await request.post(
+      `${env.g5SeedOrigin}/__test/catalog-active-product`,
+      {
+        data: {
+          productId: histId,
+          skuBase: histSku,
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    );
+    expect(seedHistRes.status()).toBe(201);
+
+    const histDetailBefore = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/administracion/${histId}`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(histDetailBefore.status()).toBe(200);
+    const histBeforeDto = (await histDetailBefore.json()) as {
+      catalog_version: number;
+      images: string[];
+    };
+
+    const editHistRes = await request.patch(
+      `${env.gatewayUrl}/api/v1/productos/${histId}`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          catalogVersion: histBeforeDto.catalog_version,
+          nombre: `Producto Histórico Editado ${histSku}`,
+        },
+      },
+    );
+    expect(editHistRes.status()).toBe(200);
+    const editHistDto = (await editHistRes.json()) as {
+      catalog_version: number;
+      status: string;
+      images: string[];
+    };
+    expect(editHistDto.status).toBe("ACTIVO");
+    expect(editHistDto.images).toEqual(histBeforeDto.images);
+
+    const idemActivateRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos/${histId}/activar`,
+      {
+        headers: jsonHeaders(),
+        data: { catalogVersion: editHistDto.catalog_version },
+      },
+    );
+    expect(idemActivateRes.status()).toBe(200);
+
+    // 4. Bulk P0-2 / G6-06: plantilla vacía -> ALTA con URL canónica de subida -> COMPLETED (completed_rows=1) -> persistencia en Catálogo
+    const imgBulk = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "h6-bulk",
+    );
+    const tmplRes = await request.get(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=CSV&tipo=vacia`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
           "X-Correlation-Id": randomUUID(),
-          "Idempotency-Key": `h6-real-bulk-${randomUUID()}`,
-        },
-        multipart: {
-          file: {
-            name: "bulk-managed.png",
-            mimeType: "image/png",
-            buffer: PNG_1X1,
-          },
         },
       },
-    );
-    expect(uploadRes2.status()).toBe(201);
-    const img2 = (await uploadRes2.json()) as { url: string };
-
-    const tmplRes = await request.get(
-      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=CSV&tipo=vacia`,
-      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
     );
     expect(tmplRes.status()).toBe(200);
     const headerLine = (await tmplRes.text()).trim();
     const bulkSku = `BLK-${randomUUID().slice(0, 6).toUpperCase()}`;
     const csvPayload = [
       headerLine,
-      `ALTA,,,${bulkSku},,Producto Bulk Gestionado,Alta masiva H6 con imagen,${categoriaId},${marcaId},${tipoProductoId},false,55.00,[],,${img2.url},0`,
+      `ALTA,,,${bulkSku},,Producto Bulk H6 ${bulkSku},Alta masiva H6 con imagen,${categoriaId},${marcaId},${tipoProductoId},false,55.00,[],,${imgBulk.url},5`,
     ].join("\r\n");
 
     const bulkImportRes = await request.post(
@@ -203,29 +266,264 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       },
     );
     expect([200, 202]).toContain(bulkImportRes.status());
-    const batch = (await bulkImportRes.json()) as { batch_id: string };
-    expect(batch.batch_id).toBeTruthy();
+    const { batch_id: batchId } = (await bulkImportRes.json()) as {
+      batch_id: string;
+    };
+    expect(batchId).toBeTruthy();
 
-    // 4. G6-08: Consulta de precio actual e histórico
-    const priceRes = await request.get(
-      `${env.gatewayUrl}/api/v1/precios/administracion/productos/${createdProd.product_id}`,
+    let terminalBatch:
+      | {
+          status: string;
+          completed_rows: number;
+          failed_rows: number;
+          rows?: Array<{ status: string; product_id?: string }>;
+        }
+      | undefined;
+    await expect
+      .poll(
+        async () => {
+          const pollRes = await request.get(
+            `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(batchId)}`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "X-Correlation-Id": randomUUID(),
+              },
+            },
+          );
+          expect(pollRes.status()).toBe(200);
+          terminalBatch = (await pollRes.json()) as typeof terminalBatch;
+          return terminalBatch?.status;
+        },
+        { timeout: 30_000, intervals: [500, 1000, 1500] },
+      )
+      .toBe("COMPLETED");
+
+    expect(terminalBatch?.completed_rows).toBe(1);
+    expect(terminalBatch?.failed_rows).toBe(0);
+    expect(terminalBatch?.rows?.[0]?.status).toBe("COMPLETED");
+
+    const bulkProdSearch = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/administracion?q=${encodeURIComponent(bulkSku)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(bulkProdSearch.status()).toBe(200);
+    const bulkSearchDto = (await bulkProdSearch.json()) as {
+      items: Array<{
+        product_id: string;
+        sku_base: string;
+        images_metadata?: Array<{ verified?: boolean }>;
+      }>;
+    };
+    const persistedBulkProd = bulkSearchDto.items.find(
+      (p) => p.sku_base === bulkSku,
+    );
+    expect(persistedBulkProd).toBeDefined();
+    expect(persistedBulkProd?.images_metadata?.[0]?.verified).toBe(true);
+
+    // 5. Pricing G6-08: precio inicial -> actualización -> consulta histórica antes y después
+    const prcProdId = randomUUID();
+    const prcSku = `PRC-H6-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const seedPrcProd = await request.post(
+      `${env.g5SeedOrigin}/__test/catalog-active-product`,
+      {
+        data: {
+          productId: prcProdId,
+          skuBase: prcSku,
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    );
+    expect(seedPrcProd.status()).toBe(201);
+
+    const patch1Res = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prcProdId)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 80,
+          moneda: "PEN",
+          motivoCambio: "SEED_H6_PRICING",
+        },
+      },
+    );
+    expect(patch1Res.status()).toBe(200);
+    const p1 = (await patch1Res.json()) as {
+      price_version: number;
+      precio_regular: number;
+      channel_id: string | null;
+    };
+    expect(p1.precio_regular).toBe(80);
+
+    await new Promise((r) => setTimeout(r, 1100));
+    const beforeUpdateIso = new Date().toISOString();
+    await new Promise((r) => setTimeout(r, 200));
+
+    const patch2Res = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prcProdId)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: p1.price_version,
+          precioRegular: 115.5,
+          moneda: "PEN",
+          motivoCambio: "UPDATE_H6_HISTORICAL",
+        },
+      },
+    );
+    expect(patch2Res.status()).toBe(200);
+    const p2 = (await patch2Res.json()) as {
+      price_version: number;
+      precio_regular: number;
+      channel_id: string | null;
+    };
+    expect(p2.precio_regular).toBe(115.5);
+    expect(p2.price_version).toBeGreaterThan(p1.price_version);
+
+    await new Promise((r) => setTimeout(r, 200));
+    const afterUpdateIso = new Date().toISOString();
+
+    const histBeforeRes = await request.get(
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(prcSku)}?at=${encodeURIComponent(beforeUpdateIso)}`,
       { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
     );
-    expect([200, 404]).toContain(priceRes.status());
+    expect(histBeforeRes.status()).toBe(200);
+    const priceHistBeforeDto = (await histBeforeRes.json()) as {
+      sku: string;
+      precio_regular: number;
+      channel_id: string | null;
+      price_version: number;
+    };
+    expect(priceHistBeforeDto.sku).toBe(prcSku);
+    expect(priceHistBeforeDto.precio_regular).toBe(80);
+    expect(priceHistBeforeDto.channel_id).toBeNull();
+    expect(priceHistBeforeDto.price_version).toBe(p1.price_version);
 
-    // 5. G6-01: Consulta de combos administrativos y disponibilidad
-    const combosRes = await request.get(
-      `${env.gatewayUrl}/api/v1/combos/administracion?pagina=1&tamanio=10`,
+    const histAfterRes = await request.get(
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(prcSku)}?at=${encodeURIComponent(afterUpdateIso)}`,
       { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
     );
-    expect(combosRes.status()).toBe(200);
-    const combosBody = (await combosRes.json()) as { items?: Array<{ comboId: string }> };
-    if (combosBody.items && combosBody.items.length > 0) {
-      const availRes = await request.get(
-        `${env.gatewayUrl}/api/v1/combos/${combosBody.items[0]!.comboId}/disponibilidad`,
-        { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
-      );
-      expect(availRes.status()).toBe(200);
-    }
+    expect(histAfterRes.status()).toBe(200);
+    const histAfterDto = (await histAfterRes.json()) as {
+      sku: string;
+      precio_regular: number;
+      channel_id: string | null;
+      price_version: number;
+    };
+    expect(histAfterDto.sku).toBe(prcSku);
+    expect(histAfterDto.precio_regular).toBe(115.5);
+    expect(histAfterDto.channel_id).toBeNull();
+    expect(histAfterDto.price_version).toBe(p2.price_version);
+
+    // 6. Combos G6-01 (disponibilidad) y G6-02 (reactivación) sin saltos condicionales
+    const skuC2 = `CMB2-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const prodC2 = randomUUID();
+    const seedC2 = await request.post(
+      `${env.g5SeedOrigin}/__test/catalog-active-product`,
+      {
+        data: {
+          productId: prodC2,
+          skuBase: skuC2,
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    );
+    expect(seedC2.status()).toBe(201);
+    const priceC2 = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodC2)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 100,
+          moneda: "PEN",
+          motivoCambio: "COMBO_COMP_2",
+        },
+      },
+    );
+    expect(priceC2.status()).toBe(200);
+
+    const createComboRes = await request.post(
+      `${env.gatewayUrl}/api/v1/combos/administracion`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          nombre: `Combo H6 ${randomUUID().slice(0, 6)}`,
+          precioCombo: 180,
+          moneda: "PEN",
+          componentes: [
+            { sku: prcSku, cantidad: 1 },
+            { sku: skuC2, cantidad: 1 },
+          ],
+        },
+      },
+    );
+    expect([200, 201]).toContain(createComboRes.status());
+    const createdCombo = (await createComboRes.json()) as {
+      combo_id: string;
+      status: string;
+      version?: number;
+    };
+    expect(createdCombo.combo_id).toBeTruthy();
+
+    const avail1Res = await request.get(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/disponibilidad`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(avail1Res.status()).toBe(200);
+    expect(await avail1Res.json()).toMatchObject({
+      comboId: createdCombo.combo_id,
+      verificable: false,
+      estadoActualizacion: "INCOMPLETA",
+    });
+
+    const deactComboRes = await request.post(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/desactivar`,
+      { headers: jsonHeaders() },
+    );
+    expect(deactComboRes.status()).toBe(200);
+    const deactComboDto = (await deactComboRes.json()) as {
+      status: string;
+      version?: number;
+    };
+    expect(deactComboDto.status).toBe("INACTIVO");
+
+    const reactComboRes = await request.post(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/reactivar`,
+      {
+        headers: jsonHeaders(),
+        data:
+          deactComboDto.version !== undefined
+            ? { version: deactComboDto.version }
+            : {},
+      },
+    );
+    expect(reactComboRes.status()).toBe(200);
+    expect(await reactComboRes.json()).toMatchObject({
+      combo_id: createdCombo.combo_id,
+      status: "ACTIVO",
+    });
+
+    const avail2Res = await request.get(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/disponibilidad`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(avail2Res.status()).toBe(200);
+    expect(await avail2Res.json()).toMatchObject({
+      comboId: createdCombo.combo_id,
+    });
   });
 });

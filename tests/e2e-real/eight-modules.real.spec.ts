@@ -1059,7 +1059,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
           "Idempotency-Key": `bulk8b-${randomUUID()}`,
         },
         multipart: {
-          file: {
+          archivo: {
             name: "logo.png",
             mimeType: "image/png",
             buffer: readFileSync(logoPath),
@@ -1067,10 +1067,15 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
         },
       },
     );
-    const managedImageUrl =
-      uploadImageRes.status() === 201
-        ? ((await uploadImageRes.json()) as { url: string }).url
-        : "https://example.test/bulk-integral-e2e.png";
+    expect(uploadImageRes.status()).toBe(201);
+    const uploadedImage = (await uploadImageRes.json()) as {
+      imageId: string;
+      url: string;
+      verified: boolean;
+    };
+    expect(uploadedImage.imageId).toBeTruthy();
+    expect(uploadedImage.verified).toBe(true);
+    const managedImageUrl = uploadedImage.url;
 
     const v2Headers =
       "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial";
