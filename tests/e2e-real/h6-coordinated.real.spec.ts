@@ -232,7 +232,78 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     );
     expect(idemActivateRes.status()).toBe(200);
 
-    // 4. Bulk P0-2 / G6-06: plantilla vacía -> ALTA con URL canónica de subida -> COMPLETED (completed_rows=1) -> persistencia en Catálogo
+    // 4. Bulk P0-2 / G6-06: plantilla ilustrativa rechaza UUIDs sintéticos en entorno real y funciona tras sustituir maestros reales de Taxonomía + imagen gestionada
+    const exampleCsvRes = await request.get(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=CSV&tipo=ejemplo`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(exampleCsvRes.status()).toBe(200);
+    const exampleCsvText = await exampleCsvRes.text();
+    expect(exampleCsvText).toContain("EJEMPLO-ILUSTRATIVO-001");
+    expect(exampleCsvText).toContain("Plantilla ilustrativa");
+
+    const exampleXlsxRes = await request.get(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=XLSX&tipo=ejemplo`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(exampleXlsxRes.status()).toBe(200);
+
+    const unmodifiedRes = await request.post(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+        multipart: {
+          template_version: "2",
+          archivo: {
+            name: "plantilla-ilustrativa-sin-editar.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(exampleCsvText, "utf8"),
+          },
+        },
+      },
+    );
+    expect([200, 202]).toContain(unmodifiedRes.status());
+    const { batch_id: unmodifiedBatchId } = (await unmodifiedRes.json()) as {
+      batch_id: string;
+    };
+    let unmodifiedTerminal:
+      | { status: string; completed_rows: number; failed_rows: number }
+      | undefined;
+    await expect
+      .poll(
+        async () => {
+          const pollRes = await request.get(
+            `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(unmodifiedBatchId)}`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "X-Correlation-Id": randomUUID(),
+              },
+            },
+          );
+          expect(pollRes.status()).toBe(200);
+          unmodifiedTerminal = (await pollRes.json()) as typeof unmodifiedTerminal;
+          return unmodifiedTerminal?.status;
+        },
+        { timeout: 30_000, intervals: [500, 1000, 1500] },
+      )
+      .toMatch(/^(FAILED|COMPLETED_WITH_ERRORS)$/);
+    expect(unmodifiedTerminal?.completed_rows).toBe(0);
+    expect(unmodifiedTerminal?.failed_rows).toBe(1);
+
     const imgBulk = await uploadManagedImage(
       request,
       env.gatewayUrl,

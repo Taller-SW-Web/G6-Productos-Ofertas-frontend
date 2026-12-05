@@ -1,16 +1,42 @@
-import { useContext, useMemo } from "react";
+import { useContext, useMemo, useState } from "react";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button, Group, Select, Stack, Text, Title } from "@mantine/core";
-import { IconBox, IconX } from "@tabler/icons-react";
-import { FeedbackAlert, FilterBar, PageHeader, SectionCard } from "../../../components/shared";
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import {
+  IconBox,
+  IconEye,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
+import {
+  EntityTable,
+  FeedbackAlert,
+  FilterBar,
+  PageHeader,
+  SectionCard,
+  StatusBadge,
+  type TableColumn,
+} from "../../../components/shared";
 import { DashboardAlerts } from "../components/DashboardAlerts";
 import { DashboardKpiGrid } from "../components/DashboardKpiGrid";
 import { LocationDistributionTable } from "../components/LocationDistributionTable";
+import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryDashboard } from "../hooks/useInventoryDashboard";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
-import type { DashboardFiltersQuery } from "../services/inventoryTypes";
+import type {
+  DashboardFiltersQuery,
+  StockItem,
+} from "../services/inventoryTypes";
 
 export function InventoryDashboardPage() {
   const mode = useContext(DataModeContext);
@@ -32,6 +58,7 @@ export function InventoryDashboardPage() {
     generatedAt,
     alerts,
     distribution,
+    stockItems,
     loading,
     sections,
     refetch,
@@ -45,6 +72,8 @@ export function InventoryDashboardPage() {
     errors: catalogErrors,
     reload: reloadCatalogOptions,
   } = useInventoryFilterOptions();
+
+  const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
 
   const isRevisionMode =
     import.meta.env.DEV && params.get("modoRevision") === "1";
@@ -77,16 +106,152 @@ export function InventoryDashboardPage() {
     ...locations.map((l) => ({ value: l.id, label: l.name })),
   ];
 
-  const stockControlHref = useMemo(() => {
-    const query = params.toString();
-    return query ? `/inventario?${query}` : "/inventario";
-  }, [params]);
+  const columns: TableColumn<StockItem>[] = [
+    {
+      key: "sku",
+      header: "SKU",
+      width: 150,
+      render: (row) => (
+        <Text size="sm" fw={600}>
+          {row.sku}
+        </Text>
+      ),
+    },
+    {
+      key: "productName",
+      header: "Producto",
+      width: 220,
+      render: (row) => (
+        <div>
+          <Text size="sm" fw={500}>
+            {row.productName}
+          </Text>
+          <Text size="xs" c="dimmed">
+            {row.categoryName} • {row.brandName}
+          </Text>
+        </div>
+      ),
+    },
+    {
+      key: "locationName",
+      header: "Ubicación",
+      width: 190,
+      render: (row) => (
+        <div>
+          <Text size="sm">{row.locationName}</Text>
+          <Text size="xs" c="dimmed">
+            {row.locationId}
+          </Text>
+        </div>
+      ),
+    },
+    {
+      key: "onHand",
+      header: "Físico",
+      width: 90,
+      align: "right",
+      render: (row) => (
+        <Text size="sm" fw={600}>
+          {row.onHand}
+        </Text>
+      ),
+    },
+    {
+      key: "reserved",
+      header: "Reservado",
+      width: 90,
+      align: "right",
+      render: (row) => <Text size="sm">{row.reserved}</Text>,
+    },
+    {
+      key: "blocked",
+      header: "Bloqueado",
+      width: 90,
+      align: "right",
+      render: (row) => <Text size="sm">{row.blocked}</Text>,
+    },
+    {
+      key: "available",
+      header: "Disponible",
+      width: 100,
+      align: "right",
+      render: (row) => (
+        <Text size="sm" fw={700}>
+          {row.available}
+        </Text>
+      ),
+    },
+    {
+      key: "threshold",
+      header: "Umbral",
+      width: 80,
+      align: "right",
+      render: (row) => (
+        <Text size="sm" c="dimmed">
+          {row.threshold}
+        </Text>
+      ),
+    },
+    {
+      key: "status",
+      header: "Estado",
+      width: 120,
+      render: (row) => {
+        const semantic =
+          row.status === "DISPONIBLE"
+            ? "success"
+            : row.status === "STOCK_BAJO"
+              ? "warning"
+              : "error";
+        return (
+          <StatusBadge semantic={semantic} size="sm">
+            {row.status}
+          </StatusBadge>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "Acción",
+      width: 80,
+      align: "right",
+      render: (row) => (
+        <ActionIcon
+          variant="subtle"
+          size={32}
+          aria-label="Ver detalle"
+          title={`Ver detalle de ${row.sku} en ${row.locationName}`}
+          onClick={() => setSelectedItem(row)}
+        >
+          <IconEye size={16} />
+        </ActionIcon>
+      ),
+    },
+  ];
+
+  const tableState = loading
+    ? { status: "loading" as const }
+    : sections.stockItems.error
+      ? {
+          status: "error" as const,
+          message: sections.stockItems.error,
+          action: (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={refetch}
+            >
+              Reintentar
+            </Button>
+          ),
+        }
+      : { status: "success" as const };
 
   return (
     <>
       <PageHeader
         title="Dashboard analítico y alertas de stock"
-        description="Monitorea indicadores globales, alertas operativas y distribución por ubicación."
+        description="Monitorea disponibilidad, bloqueos y traslados por ubicación sin modificar los saldos."
         breadcrumbs={[
           { label: "Inventario" },
           { label: "Dashboard analítico" },
@@ -94,7 +259,7 @@ export function InventoryDashboardPage() {
         actions={
           <Button
             component={Link}
-            to={stockControlHref}
+            to="/inventario"
             variant="outline"
             leftSection={<IconBox size={16} />}
           >
@@ -117,6 +282,7 @@ export function InventoryDashboardPage() {
         </Text>
 
         {isRevisionMode && <DevScenarioSelector />}
+
 
         {(catalogErrors.categories ||
           catalogErrors.brands ||
@@ -149,45 +315,6 @@ export function InventoryDashboardPage() {
           </FeedbackAlert>
         )}
 
-        {/* Filtros del dashboard analítico (sin duplicar tabla por SKU) */}
-        <FilterBar>
-          <Select
-            placeholder="Categoría"
-            value={filters.category ?? "all"}
-            data={categoryOptions}
-            disabled={catalogLoading}
-            onChange={(val) => handleFilterChange("category", val)}
-            style={{ minWidth: 160 }}
-            aria-label="Filtrar por categoría"
-          />
-          <Select
-            placeholder="Marca"
-            value={filters.brand ?? "all"}
-            data={brandOptions}
-            disabled={catalogLoading}
-            onChange={(val) => handleFilterChange("brand", val)}
-            style={{ minWidth: 160 }}
-            aria-label="Filtrar por marca"
-          />
-          <Select
-            placeholder="Ubicación"
-            value={filters.locationId ?? "all"}
-            data={locationOptions}
-            disabled={catalogLoading}
-            onChange={(val) => handleFilterChange("locationId", val)}
-            style={{ minWidth: 180 }}
-            aria-label="Filtrar por ubicación"
-          />
-          <Button
-            variant="subtle"
-            color="gray"
-            leftSection={<IconX size={16} />}
-            onClick={handleResetFilters}
-          >
-            Limpiar
-          </Button>
-        </FilterBar>
-
         {/* Zona 2: Alertas activas */}
         <div>
           <Title order={2} size="h3" mb="sm">
@@ -215,7 +342,9 @@ export function InventoryDashboardPage() {
             )}
           </Group>
           <Text size="sm" mb="sm">
-            Resumen agregado de disponibilidad y riesgo de stock. Para consultar o ajustar saldos individuales por SKU, utiliza Control de stock.
+            {mode === "api"
+              ? "Estos indicadores globales solo admiten el filtro de ubicación. La búsqueda por SKU, categoría, marca y estado se aplica a la tabla inferior."
+              : "La búsqueda por SKU y estado se aplica a la tabla inferior; los indicadores admiten categoría, marca y ubicación."}
           </Text>
           <DashboardKpiGrid
             kpis={kpis}
@@ -235,24 +364,106 @@ export function InventoryDashboardPage() {
           onRetry={refetch}
         />
 
+        {/* Zona 5: Tabla analítica de inventario */}
         <SectionCard
-          title="Consulta detallada de existencias por SKU"
-          description="El listado completo por SKU, filtros por ubicación/estado y detalle operativo de reservas y bloqueos se gestionan en Control de stock para evitar vistas duplicadas."
+          title="Inventario analítico por SKU"
+          description="Consulta saldos físicos por SKU y ubicación. Los filtros de categoría y marca se aplican sobre los metadatos de Catálogo; el cálculo agregado de KPIs normativos no admite filtros de estado de stock (status), catálogo ni texto libre en el contrato actual."
         >
-          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-            <Text size="sm" c="dimmed">
-              Abre Control de stock para filtrar por SKU, ubicación o estado y ver el detalle completo de cada saldo.
-            </Text>
-            <Button
-              component={Link}
-              to={stockControlHref}
-              leftSection={<IconBox size={16} />}
-            >
-              Ir a Control de stock
-            </Button>
-          </Group>
+          <Stack gap="md">
+            <FilterBar>
+              <TextInput
+                placeholder="Buscar SKU o producto..."
+                leftSection={<IconSearch size={16} />}
+                value={filters.search ?? ""}
+                onChange={(e) => handleFilterChange("search", e.currentTarget.value)}
+                style={{ flex: 1, minWidth: 220 }}
+                aria-label="Buscar en inventario"
+              />
+              <Select
+                placeholder="Categoría"
+                value={filters.category ?? "all"}
+                data={categoryOptions}
+                disabled={catalogLoading}
+                onChange={(val) => handleFilterChange("category", val)}
+                style={{ minWidth: 160 }}
+                aria-label="Filtrar por categoría"
+              />
+              <Select
+                placeholder="Marca"
+                value={filters.brand ?? "all"}
+                data={brandOptions}
+                disabled={catalogLoading}
+                onChange={(val) => handleFilterChange("brand", val)}
+                style={{ minWidth: 160 }}
+                aria-label="Filtrar por marca"
+              />
+              <Select
+                placeholder="Ubicación"
+                value={filters.locationId ?? "all"}
+                data={locationOptions}
+                disabled={catalogLoading}
+                onChange={(val) => handleFilterChange("locationId", val)}
+                style={{ minWidth: 180 }}
+                aria-label="Filtrar por ubicación"
+              />
+              <Select
+                placeholder="Estado"
+                value={filters.status ?? "all"}
+                data={[
+                  { value: "all", label: "Todos los estados" },
+                  { value: "DISPONIBLE", label: "Disponible" },
+                  { value: "STOCK_BAJO", label: "Stock bajo" },
+                  { value: "AGOTADO", label: "Agotado" },
+                ]}
+                onChange={(val) => handleFilterChange("status", val)}
+                style={{ minWidth: 150 }}
+                aria-label="Filtrar por estado"
+              />
+              <Button
+                variant="subtle"
+                color="gray"
+                leftSection={<IconX size={16} />}
+                onClick={handleResetFilters}
+              >
+                Limpiar
+              </Button>
+            </FilterBar>
+
+            {sections.stockItems.blockedReason ? (
+              <FeedbackAlert
+                semantic="warning"
+                title="Existencias por SKU no verificables con el contrato vigente"
+              >
+                {sections.stockItems.blockedReason}
+              </FeedbackAlert>
+            ) : (
+              <EntityTable
+                caption="Existencias detalladas filtrables en almacenes y tiendas"
+                columns={columns}
+                rows={stockItems}
+                rowKey={(row) => `${row.sku}:${row.locationId}`}
+                state={tableState}
+                empty={{
+                  title: "No se encontraron saldos de stock",
+                  description:
+                    "No se encontraron SKUs para los criterios seleccionados.",
+                  action: (
+                    <Button variant="outline" size="xs" onClick={handleResetFilters}>
+                      Limpiar filtros
+                    </Button>
+                  ),
+                }}
+              />
+            )}
+          </Stack>
         </SectionCard>
       </Stack>
+
+      <StockDetailDrawer
+        item={selectedItem}
+        opened={Boolean(selectedItem)}
+        onClose={() => setSelectedItem(null)}
+      />
     </>
   );
 }

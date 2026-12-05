@@ -456,6 +456,59 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
     expect(screen.queryByText(/Registrada y verificada/i)).toBeNull();
   });
 
+  it("G6-04 / P1 (Checklist mixto): exige que TODAS las imágenes estén verificadas cuando hay una verificada y otra sin verificar", async () => {
+    const prep = {
+      productId: "prod-p1-mixed",
+      hasVariants: false,
+      pricing: { status: "COMPLETED" as const, manualRetryAllowed: false, code: null },
+      inventario: { status: "COMPLETED" as const, manualRetryAllowed: false, code: null },
+      variantes: [],
+    };
+    const { DataModeContext } = await import("../../../app/config/DataModeContext");
+    const { CatalogServicesContext } = await import("../services/CatalogServicesContext");
+    const { createCatalogServices } = await import("../services/catalogServices");
+    const services = createCatalogServices("mock");
+
+    const productWithMixedImages = {
+      ...initialProducts[0]!,
+      hasVariants: false,
+      status: "BORRADOR" as const,
+      physicalProfile: { pesoKg: 1, largoCm: 10, anchoCm: 10, altoCm: 10 },
+      preparation: prep,
+      variants: [],
+      images: [
+        {
+          url: "https://storage.local/verified.png",
+          imageId: "11111111-1111-4111-8111-111111111111",
+          verified: true,
+          principal: true,
+        },
+        {
+          url: "https://legacy.invalid/unverified.png",
+          verified: false,
+          principal: false,
+        },
+      ],
+    };
+
+    render(
+      <DataModeContext.Provider value="mock">
+        <CatalogServicesContext.Provider value={services}>
+          <MantineProvider>
+            <ProductActivationDialog
+              product={productWithMixedImages}
+              opened
+              onCancel={() => {}}
+              onSuccess={() => {}}
+            />
+          </MantineProvider>
+        </CatalogServicesContext.Provider>
+      </DataModeContext.Provider>,
+    );
+    expect(await screen.findByText(/Sin verificar — reemplaza con imagen subida/i)).toBeTruthy();
+    expect(screen.queryByText(/Registrada y verificada/i)).toBeNull();
+  });
+
   it("P1 (Exportación): mockBulkRepository filtra por tieneVariantes coincidiendo exactamente con ProductsPage", async () => {
     const jobSimple = await mockBulkRepository.createExport("CSV", undefined, false, {
       alcance: "RESULTADOS_FILTRADOS",

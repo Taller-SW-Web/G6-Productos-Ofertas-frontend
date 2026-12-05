@@ -34,15 +34,13 @@ export function ProductActivationDialog({
     isUnknown,
   } = useProductStateMutation();
 
-  // Evaluate requirements locally for checklist preview (G6-04 / P1: require authoritative verified === true)
-  const hasAnyImage = Boolean(product.images && product.images.length > 0);
-  const hasVerifiedImage = Boolean(
-    product.images &&
-      product.images.some(
-        (img) => Boolean(img.url?.trim()) && img.verified === true,
-      ),
-  );
-  const hasImage = hasVerifiedImage;
+  // Evaluate requirements locally for checklist preview (G6-04 / P1: require >= 1 image and EVERY image verified === true)
+  const images = product.images ?? [];
+  const hasAnyImage = images.length > 0;
+  const allImagesVerified =
+    hasAnyImage &&
+    images.every((img) => Boolean(img.url?.trim()) && img.verified === true);
+  const hasImage = allImagesVerified;
   const pricingCompleted = product.preparation.pricing.status === "COMPLETED";
 
   const simpleInventoryCompleted = !product.hasVariants

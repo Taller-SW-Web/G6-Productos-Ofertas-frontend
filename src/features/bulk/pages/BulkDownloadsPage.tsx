@@ -144,7 +144,7 @@ export function BulkDownloadsPage() {
         {/* Template Downloads Section */}
         <SectionCard
           title="Plantillas de importación (v2)"
-          description="Estructura oficial con las 16 columnas obligatorias: descargable vacía o con una fila de ejemplo válida"
+          description="Estructura oficial con las 16 columnas obligatorias: descargable vacía o como plantilla ilustrativa (requiere completar los UUIDs de Taxonomía)"
         >
           <Stack gap="md">
             <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
@@ -165,12 +165,12 @@ export function BulkDownloadsPage() {
                 </Radio.Group>
                 <Radio.Group
                   label="Contenido"
-                  description="Elige entre solo encabezados o una fila válida de muestra."
+                  description="Elige entre solo encabezados o una fila ilustrativa cuyos maestros deben completarse."
                   value={templateKind}
                   onChange={(value) => setTemplateKind(value as BulkTemplateKind)}
                 >
                   <Group mt="xs" gap="lg">
-                    <Radio value="ejemplo" label="Con ejemplo válido" />
+                    <Radio value="ejemplo" label="Plantilla ilustrativa (completar maestros)" />
                     <Radio value="vacia" label="Vacía (solo encabezados)" />
                   </Group>
                 </Radio.Group>
