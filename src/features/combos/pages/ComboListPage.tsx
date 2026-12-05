@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Button, Group, Menu, Pagination, Select, Skeleton, Table, Text } from "@mantine/core";
+import { ActionIcon, Button, Group, Menu, Pagination, Select, Table, Text } from "@mantine/core";
 import { IconDotsVertical, IconEdit, IconEye, IconPlus, IconPower, IconRefresh } from "@tabler/icons-react";
 import { Link, useSearchParams } from "react-router-dom";
-import { EmptyState, FeedbackAlert, PageHeader, ConfirmDialog } from "../../../components/shared";
+import { EmptyState, FeedbackAlert, PageHeader, ConfirmDialog, TableSkeleton } from "../../../components/shared";
 import { ComboAvailability } from "../components/ComboAvailability";
 import { useCombosRuntime } from "../hooks/useCombosRuntime";
 import { formatMoney } from "../services/comboRules";
@@ -116,7 +116,7 @@ export function ComboListPage() {
     </Group>
     {mutationError && <FeedbackAlert semantic="error" title="No se pudo desactivar el combo">{mutationError}</FeedbackAlert>}
     {currentState.status === "error" && <FeedbackAlert semantic="error" title="No se pudieron consultar los combos">{currentState.message}</FeedbackAlert>}
-    {currentState.status === "loading" ? <Table><Table.Tbody>{[0, 1, 2].map((row) => <Table.Tr key={row}><Table.Td><Skeleton height={18} /></Table.Td><Table.Td><Skeleton height={18} /></Table.Td><Table.Td><Skeleton height={18} /></Table.Td><Table.Td><Skeleton height={18} /></Table.Td><Table.Td><Skeleton height={18} /></Table.Td><Table.Td><Skeleton height={18} /></Table.Td></Table.Tr>)}</Table.Tbody></Table> : currentState.status === "success" && rows.length === 0 ? <EmptyState title="No hay combos para mostrar" description="Crea un combo para definir una oferta comercial compuesta." action={<Button component={Link} to="/combos/nuevo">Crear combo</Button>} /> : currentState.status === "success" && <>
+    {currentState.status === "loading" ? <div role="status" aria-label="Cargando combos" aria-busy="true"><TableSkeleton count={6} minWidth={1000} /></div> : currentState.status === "success" && rows.length === 0 ? <EmptyState title="No hay combos para mostrar" description="Crea un combo para definir una oferta comercial compuesta." action={<Button component={Link} to="/combos/nuevo">Crear combo</Button>} /> : currentState.status === "success" && <>
       <Table.ScrollContainer minWidth={1000}><Table highlightOnHover><Table.Thead><Table.Tr><Table.Th>Combo</Table.Th><Table.Th>Precio</Table.Th><Table.Th>Componentes</Table.Th><Table.Th>Disponibilidad estimada</Table.Th><Table.Th>Estado</Table.Th><Table.Th style={{ width: 120, textAlign: "right" }}>Acciones</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{rows.map((combo) => <Table.Tr key={combo.id}>
         <Table.Td><Text fw={600}>{combo.name}</Text><Text size="sm" c="dimmed" lineClamp={1}>{combo.description}</Text></Table.Td>
         <Table.Td>{formatMoney(combo.priceMinor)}</Table.Td><Table.Td>{combo.components.length} SKU</Table.Td><Table.Td><ComboAvailability combo={combo} /></Table.Td><Table.Td>{combo.status}</Table.Td>

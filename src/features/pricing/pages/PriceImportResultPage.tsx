@@ -4,6 +4,7 @@ import {
   EmptyState,
   FeedbackAlert,
   MetricCard,
+  PageSkeleton,
 } from "../../../components/shared";
 import { usePricingContext } from "../hooks/usePricingContext";
 import { usePriceBatch } from "../hooks/usePriceBatch";
@@ -52,9 +53,17 @@ function BatchContent({ id }: { id: string }) {
         Consultar estado
       </Button>
       {response.state.status === "loading" && (
-        <Text size="sm" role="status">
-          Consultando estado del lote…
-        </Text>
+        batch ? (
+          <Text size="sm" role="status">
+            Consultando estado del lote…
+          </Text>
+        ) : (
+          <PageSkeleton
+            variant="price-batch"
+            withHeader={false}
+            label="Consultando estado del lote…"
+          />
+        )
       )}
       {response.state.status === "error" && (
         <FeedbackAlert semantic="error" title="No se pudo actualizar el lote">

@@ -10,7 +10,7 @@ import {
   isUnavailableForNewSales,
 } from "../services/availability";
 import { RequestIdentity } from "../services/requestIdentity";
-import { EmptyState, FeedbackAlert, PageHeader, SectionCard, ConfirmDialog, StatusBadge } from "../../../components/shared";
+import { EmptyState, FeedbackAlert, PageHeader, PageSkeleton, SectionCard, ConfirmDialog, StatusBadge } from "../../../components/shared";
 import type { Combo, ComboAvailability as ComboAvailabilityInfo, SkuPrice } from "../types/combos";
 import { useMockStateRevision } from "../../shared/useMockStateRevision";
 
@@ -96,11 +96,12 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
     destination.focus();
   }, []);
   useEffect(() => {
-    // A confirmed write can remount the page content after a revision change.
-    if (confirm || combo?.status !== "INACTIVO" || focusAfterClose.current !== "edit") return;
+    // Restore focus reliably on both cancel (trigger button) and confirmed state change (Editar).
+    if (confirm || confirmReactivate || !focusAfterClose.current) return;
+    if (focusAfterClose.current === "edit" && !combo) return;
     const frame = requestAnimationFrame(restoreFocus);
     return () => cancelAnimationFrame(frame);
-  }, [combo?.status, confirm, restoreFocus]);
+  }, [combo, confirm, confirmReactivate, restoreFocus]);
   const error = state.key === requestKey && state.status === "error" ? state.message : null;
   const comboStatus = combo?.status;
   const componentsKey = combo ? combo.components.map((component) => `${component.sku}:${component.quantity}`).join("|") : "";
@@ -200,7 +201,7 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
 
   const breadcrumbs = [{ label: "Combos", to: "/combos" }, { label: combo?.name ?? "Detalle" }];
 
-  if (isLoading) return <><PageHeader title="Detalle del combo" breadcrumbs={breadcrumbs} /><Text role="status">Cargando detalle…</Text></>;
+  if (isLoading) return <><PageHeader title="Detalle del combo" breadcrumbs={breadcrumbs} /><PageSkeleton variant="combo" withHeader={false} label="Cargando detalle…" /></>;
   if (error) return <FeedbackAlert semantic="error" title="No se pudo consultar el combo" actions={<Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Reintentar</Button>}>{error}</FeedbackAlert>;
   if (!combo) return <><PageHeader title="Combo no encontrado" breadcrumbs={[{ label: "Combos", to: "/combos" }, { label: "No encontrado" }]} /><EmptyState title="No encontramos ese combo" description="La referencia puede no existir o ya no estar disponible." action={<Button component={Link} to="/combos">Volver a combos</Button>} /></>;
 
@@ -306,10 +307,10 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
       <Group>{unavailable && <Button component={Link} to={`/combos/${combo.id}`} variant="outline">Volver a definición</Button>}{!unavailable && (isUnavailable || combo.status === "ACTIVO") && <Button component={Link} to={`/combos/${combo.id}/no-disponible`} variant="outline">Ver situación de disponibilidad</Button>}<Button component={Link} to="/combos" variant="subtle">Volver a combos</Button></Group>
     </Stack>
 
-    <ConfirmDialog opened={confirm} title="Desactivar combo" confirmLabel="Desactivar combo" destructive submitting={submitting} returnFocus={false} onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "deactivate"; setConfirm(false); }} onConfirm={() => void deactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
+    <ConfirmDialog opened={confirm} title="Desactivar combo" confirmLabel="Desactivar combo" destructive submitting={submitting} returnFocus onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "deactivate"; setConfirm(false); }} onConfirm={() => void deactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
       <Text>El combo <strong>{combo.name}</strong> dejará de ofrecerse para nuevas ventas. Su definición histórica y sus componentes permanecerán conservados.</Text>
     </ConfirmDialog>
-    <ConfirmDialog opened={confirmReactivate} title="Reactivar combo" confirmLabel="Confirmar reactivación" submitting={submitting} returnFocus={false} onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "reactivate"; setConfirmReactivate(false); }} onConfirm={() => void reactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
+    <ConfirmDialog opened={confirmReactivate} title="Reactivar combo" confirmLabel="Confirmar reactivación" submitting={submitting} returnFocus onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "reactivate"; setConfirmReactivate(false); }} onConfirm={() => void reactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
       <Text>El combo <strong>{combo.name}</strong> volverá a estado <strong>ACTIVO</strong> si todos sus SKU componentes permanecen activos en Catálogo.</Text>
     </ConfirmDialog>
   </>;

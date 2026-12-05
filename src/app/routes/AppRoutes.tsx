@@ -7,7 +7,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { Anchor, Stack } from "@mantine/core";
-import { ContextNote } from "../../components/shared";
+import { ContextNote, PageSkeleton } from "../../components/shared";
 import { ApplicationShell } from "../layout/ApplicationShell";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { demoRoutes } from "./demoRoutes";
@@ -57,7 +57,7 @@ const router = createBrowserRouter([
         {
           path: "/demo/g6/*",
           element: (
-            <Suspense fallback={<p role="status">Cargando catálogo…</p>}>
+            <Suspense fallback={<PageSkeleton variant="list" label="Cargando catálogo…" />}>
               <G6ReadDemoApp />
             </Suspense>
           ),
@@ -79,7 +79,7 @@ const router = createBrowserRouter([
           {
             path: "/consultas",
             element: (
-              <Suspense fallback={<p role="status">Cargando consultas…</p>}>
+              <Suspense fallback={<PageSkeleton variant="list" label="Cargando consultas…" />}>
                 <ReadOnlyPage />
               </Suspense>
             ),

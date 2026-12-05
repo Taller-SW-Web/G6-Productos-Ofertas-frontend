@@ -1,17 +1,48 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
-import { Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import { IconDeviceFloppy, IconX } from "@tabler/icons-react";
 import {
-  ConfirmDialog,
   FeedbackAlert,
+  FormErrorSummary,
   PageHeader,
+  PageSkeleton,
+  UnsavedChangesModal,
 } from "../../../components/shared";
 import { useProductDetail } from "../hooks/useProductDetail";
 import { CatalogReadError } from "../components/CatalogReadError";
 import { useProductForm } from "../hooks/useProductForm";
 import { ProductFormFields } from "../components/ProductFormFields";
 import { readCatalogScenario } from "../services/catalogPresentation";
+import {
+  focusFieldByKey,
+  focusFirstFormError,
+} from "../../shared/focusFirstFormError";
+import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
+
+const EDIT_FIELD_ORDER = [
+  "nombre",
+  "descripcion",
+  "categoriaId",
+  "marcaId",
+  "tipoProductoId",
+  "pesoKg",
+  "largoCm",
+  "anchoCm",
+  "altoCm",
+] as const;
+
+const EDIT_FIELD_LABELS: Record<string, string> = {
+  nombre: "Nombre del producto",
+  descripcion: "Descripción comercial",
+  categoriaId: "Categoría",
+  marcaId: "Marca",
+  tipoProductoId: "Tipo de producto",
+  pesoKg: "Peso (kg)",
+  largoCm: "Largo (cm)",
+  anchoCm: "Ancho (cm)",
+  altoCm: "Alto (cm)",
+};
 
 export function ProductEditPage() {
   const { productId } = useParams<{ productId: string }>();
@@ -23,16 +54,15 @@ export function ProductEditPage() {
 
   if (detailState.status === "loading") {
     return (
-      <Stack align="center" justify="center" py={80}>
-        <Loader size="lg" />
-        <Text size="sm" c="dimmed">
-          Cargando datos del producto...
-        </Text>
-      </Stack>
+      <PageSkeleton
+        variant="product-edit"
+        label="Cargando datos del producto..."
+      />
     );
   }
 
-  if (["error", "forbidden", "session"].includes(detailState.status)) return <CatalogReadError error={detailState.error} />;
+  if (["error", "forbidden", "session"].includes(detailState.status))
+    return <CatalogReadError error={detailState.error} />;
 
   if (detailState.status === "not_found" || !detailState.product) {
     return (
@@ -57,7 +87,29 @@ export function ProductEditPage() {
   }
 
   if (detailState.product.catalogVersion === null) {
-    return <Stack gap="md"><PageHeader title={`Detalle de solo lectura: ${detailState.product.name}`} breadcrumbs={[{ label: "Catálogo", to: "/productos" }, { label: "Edición no disponible" }]} /><FeedbackAlert semantic="warning" title="No se puede editar este producto">Para guardar cambios se necesita una versión confirmada del registro administrativo.</FeedbackAlert><Button component={Link} to={`/productos/${detailState.product.id}`} variant="outline" w="fit-content">Volver al detalle</Button></Stack>;
+    return (
+      <Stack gap="md">
+        <PageHeader
+          title={`Detalle de solo lectura: ${detailState.product.name}`}
+          breadcrumbs={[
+            { label: "Catálogo", to: "/productos" },
+            { label: "Edición no disponible" },
+          ]}
+        />
+        <FeedbackAlert semantic="warning" title="No se puede editar este producto">
+          Para guardar cambios se necesita una versión confirmada del registro
+          administrativo.
+        </FeedbackAlert>
+        <Button
+          component={Link}
+          to={`/productos/${detailState.product.id}`}
+          variant="outline"
+          w="fit-content"
+        >
+          Volver al detalle
+        </Button>
+      </Stack>
+    );
   }
 
   return (
@@ -79,13 +131,17 @@ function ProductEditFormContent({
   onNavigateBack: () => void;
 }) {
   const [cancelModalOpened, setCancelModalOpened] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const allowExitRef = useRef<(() => void) | null>(null);
 
   const {
     formData,
     updateField,
     updateAttribute,
     errors,
+    validationAttempt,
     generalError,
+    classifiedError,
     submitting,
     isDirty,
     writeOutcomeUnknown,
@@ -104,9 +160,20 @@ function ProductEditFormContent({
     initialProduct: product,
     scenario,
     onSuccess: () => {
+      allowExitRef.current?.();
       onNavigateBack();
     },
   });
+
+  const guard = useUnsavedChangesGuard(isDirty, submitting);
+  useLayoutEffect(() => {
+    allowExitRef.current = guard.allowNavigation;
+  }, [guard.allowNavigation]);
+
+  useEffect(() => {
+    if (validationAttempt === 0) return;
+    focusFirstFormError(formRef.current, errors, EDIT_FIELD_ORDER);
+  }, [validationAttempt, errors]);
 
   const handleCancelClick = () => {
     if (isDirty) {
@@ -131,14 +198,39 @@ function ProductEditFormContent({
       />
 
       {generalError && (
-        <FeedbackAlert semantic="error" title="No se pudieron guardar los cambios">
-          {generalError}
+        <FeedbackAlert
+          semantic="error"
+          title={classifiedError?.title ?? "No se pudieron guardar los cambios"}
+        >
+          <Stack gap="xs">
+            <Text size="sm">{generalError}</Text>
+            {classifiedError && (
+              <Text size="xs" c="dimmed">
+                {classifiedError.recoveryHint}
+              </Text>
+            )}
+          </Stack>
         </FeedbackAlert>
       )}
 
-      {schemaLoading && <FeedbackAlert semantic="info" title="Cargando esquema">Confirmando las características de Taxonomía…</FeedbackAlert>}
-      {schemaError && <FeedbackAlert semantic="error" title="Esquema no disponible">{schemaError}<Button onClick={retrySchema} variant="subtle">Reintentar esquema</Button></FeedbackAlert>}
-      <form noValidate onSubmit={handleSubmit}>
+      <FormErrorSummary
+        errors={errors}
+        fieldLabels={{
+          ...EDIT_FIELD_LABELS,
+          ...Object.fromEntries(attributeSchema.map((schema) => [`attr_${schema.caracteristicaId}`, schema.nombre])),
+        }}
+        onSelectField={(key) => focusFieldByKey(formRef.current, key)}
+      />
+
+      {schemaError && (
+        <FeedbackAlert semantic="error" title="Esquema no disponible">
+          {schemaError}
+          <Button onClick={retrySchema} variant="subtle">
+            Reintentar esquema
+          </Button>
+        </FeedbackAlert>
+      )}
+      <form ref={formRef} noValidate onSubmit={handleSubmit}>
         <Stack gap="xl">
           <ProductFormFields
             formData={formData}
@@ -149,6 +241,7 @@ function ProductEditFormContent({
             brands={brands}
             productTypes={productTypes}
             attributeSchema={attributeSchema}
+            schemaLoading={schemaLoading}
             schemaConfirmed={schemaConfirmed}
             isEdit={true}
             canCorrectType={canCorrectType}
@@ -176,19 +269,24 @@ function ProductEditFormContent({
         </Stack>
       </form>
 
-      <ConfirmDialog
-        opened={cancelModalOpened}
-        title="Descartar cambios no guardados"
-        confirmLabel="Descartar y volver"
-        destructive
-        onCancel={() => setCancelModalOpened(false)}
-        onConfirm={() => {
+      <UnsavedChangesModal
+        opened={cancelModalOpened || guard.blocked}
+        submitting={submitting}
+        description="Tienes modificaciones pendientes que no han sido guardadas. Si continúas, se descartarán todos los cambios."
+        onStay={() => {
           setCancelModalOpened(false);
-          onNavigateBack();
+          guard.stay();
         }}
-      >
-        Tienes modificaciones pendientes que no han sido guardadas. Si continúas, se descartarán todos los cambios.
-      </ConfirmDialog>
+        onDiscard={() => {
+          setCancelModalOpened(false);
+          if (guard.blocked) {
+            guard.discard();
+          } else {
+            guard.allowNavigation();
+            onNavigateBack();
+          }
+        }}
+      />
     </Stack>
   );
 }

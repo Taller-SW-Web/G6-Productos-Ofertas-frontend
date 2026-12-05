@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
 } from "../../../components/shared";
 import { useCharacteristicDetail } from "../hooks/useCharacteristicDetail";
@@ -27,10 +28,7 @@ function CharacteristicStateLoader({ id }: { id: string }) {
 
   if (state.status === "loading") {
     return (
-      <Group gap="sm" role="status">
-        <Loader size="sm" />
-        <Text size="sm">Cargando característica…</Text>
-      </Group>
+      <PageSkeleton variant="entity" label="Cargando característica…" />
     );
   }
   if (state.status === "error") {

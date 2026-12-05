@@ -1,9 +1,10 @@
-import { Button, Group, Skeleton, Table, Text } from "@mantine/core";
+import { Button, Group, Table, Text } from "@mantine/core";
 import {
   EmptyState,
   FeedbackAlert,
   SectionCard,
   StatusBadge,
+  TableSkeleton,
 } from "../../../components/shared";
 import type { LocationDistribution } from "../services/inventoryTypes";
 
@@ -58,7 +59,9 @@ export function LocationDistributionTable({
   if (loading) {
     return (
       <SectionCard title="Distribución de stock por ubicación física">
-        <Skeleton height={140} radius="sm" />
+        <div data-skeleton-region="inventory-distribution">
+          <TableSkeleton count={6} rows={3} minWidth={580} />
+        </div>
       </SectionCard>
     );
   }

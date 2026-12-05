@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useContext } from "react";
+import { useEffect, useState, useCallback, useContext, useRef } from "react";
+import { classifyUiError, type ClassifiedUiError } from "../../shared/errorFeedback";
 import type {
   ProductAttributeValue,
   ProductCreatePayload,
@@ -41,6 +42,19 @@ export interface UseProductFormOptions {
   initialProduct?: ProductDetailView;
   scenario?: string;
   onSuccess?: (product: ProductDetailView) => void;
+}
+
+function hasPendingChanges(current: ProductFormData, saved: ProductFormData): boolean {
+  const { atributos: currentAttributes, ...currentFields } = current;
+  const { atributos: savedAttributes, ...savedFields } = saved;
+  if ((Object.keys(currentFields) as (keyof typeof currentFields)[]).some(
+    (key) => !Object.is(currentFields[key], savedFields[key]),
+  )) return true;
+
+  const attributeIds = new Set([...Object.keys(currentAttributes), ...Object.keys(savedAttributes)]);
+  return [...attributeIds].some(
+    (id) => !Object.is(currentAttributes[id] ?? "", savedAttributes[id] ?? ""),
+  );
 }
 
 export function useProductForm({
@@ -116,9 +130,13 @@ export function useProductForm({
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [validationAttempt, setValidationAttempt] = useState(0);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [classifiedError, setClassifiedError] = useState<ClassifiedUiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+  const submittingRef = useRef(false);
+  const [savedForm, setSavedForm] = useState(formData);
+  const isDirty = hasPendingChanges(formData, savedForm);
   const [writeOutcomeUnknown, setWriteOutcomeUnknown] = useState(false);
   const [reconciledProductId, setReconciledProductId] = useState<string | null>(null);
   const reconcileCreateBySku = async () => {
@@ -164,12 +182,14 @@ export function useProductForm({
           const firstCat = cats[0]?.id || "";
           const firstBrd = brds[0]?.id || "";
           const firstType = types[0]?.id || "";
-          setFormData((prev) => ({
+          const withDefaults = (prev: ProductFormData): ProductFormData => ({
             ...prev,
             categoriaId: prev.categoriaId || firstCat,
             marcaId: prev.marcaId || firstBrd,
             tipoProductoId: prev.tipoProductoId || firstType,
-          }));
+          });
+          setFormData(withDefaults);
+          setSavedForm(withDefaults);
         }
         setLoadingMasters(false);
       })
@@ -195,16 +215,20 @@ export function useProductForm({
         setSchemaResult({ typeId: formData.tipoProductoId, service: taxonomyService, attributes: schemas });
         // Historical mocks sometimes stored an option ID in valor. Accept it only
         // when the confirmed provider lists that exact ID; never infer from labels.
-        if (initialProduct) setFormData((previous) => {
-          const atributos = { ...previous.atributos };
-          initialProduct.attributes.forEach((attribute) => {
-            if (attribute.tipo !== "LISTA" || attribute.valorId !== undefined || atributos[attribute.caracteristicaId] !== "") return;
-            const option = schemas.find((schema) => schema.caracteristicaId === attribute.caracteristicaId)
-              ?.opciones?.find((item) => item.id === attribute.valor);
-            if (option) atributos[attribute.caracteristicaId] = option.id;
-          });
-          return { ...previous, atributos };
-        });
+        if (initialProduct) {
+          const withConfirmedOptions = (previous: ProductFormData): ProductFormData => {
+            const atributos = { ...previous.atributos };
+            initialProduct.attributes.forEach((attribute) => {
+              if (attribute.tipo !== "LISTA" || attribute.valorId !== undefined || atributos[attribute.caracteristicaId] !== "") return;
+              const option = schemas.find((schema) => schema.caracteristicaId === attribute.caracteristicaId)
+                ?.opciones?.find((item) => item.id === attribute.valor);
+              if (option) atributos[attribute.caracteristicaId] = option.id;
+            });
+            return { ...previous, atributos };
+          };
+          setFormData(withConfirmedOptions);
+          if (initialProduct.typeId === formData.tipoProductoId) setSavedForm(withConfirmedOptions);
+        }
       })
       .catch((error: unknown) => {
         if (active) setSchemaResult({ typeId: formData.tipoProductoId, service: taxonomyService, error: error instanceof Error ? error.message : "No se pudo confirmar el esquema de Taxonomía. Tus atributos se conservan; reintenta antes de guardar." });
@@ -226,7 +250,6 @@ export function useProductForm({
     <K extends keyof ProductFormData>(field: K, value: ProductFormData[K]) => {
       if (isEdit && field === "tipoProductoId" && !canCorrectType) return;
       setFormData((prev) => ({ ...prev, [field]: value }));
-      setIsDirty(true);
       setErrors((prev) => {
         const next = { ...prev };
         delete next[field as string];
@@ -242,7 +265,6 @@ export function useProductForm({
         ...prev,
         atributos: { ...prev.atributos, [caracteristicaId]: value },
       }));
-      setIsDirty(true);
       setErrors((prev) => {
         const next = { ...prev };
         delete next[`attr_${caracteristicaId}`];
@@ -323,21 +345,27 @@ export function useProductForm({
     });
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const valid = Object.keys(newErrors).length === 0;
+    if (!valid) setValidationAttempt((c) => c + 1);
+    return valid;
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (submitting || writeOutcomeUnknown) return;
+    if (submittingRef.current || submitting || writeOutcomeUnknown) return;
     if (!schemaConfirmed || loadingMasters) {
-      setGeneralError(schemaError ?? "Espera a que se confirme el esquema de Taxonomía antes de guardar.");
+      const msg = schemaError ?? "Espera a que se confirme el esquema de Taxonomía antes de guardar.";
+      setGeneralError(msg);
+      setClassifiedError(classifyUiError(msg));
       return;
     }
 
     if (!validate()) return;
 
+    submittingRef.current = true;
     setSubmitting(true);
     setGeneralError(null);
+    setClassifiedError(null);
 
     // Format attributes
     const formattedAttributes: ProductAttributeValue[] = [];
@@ -416,7 +444,7 @@ export function useProductForm({
           payload,
           scenario,
         );
-        setIsDirty(false);
+        setSavedForm(formData);
         onSuccess?.(updated);
       } else {
         const payload: ProductCreatePayload = {
@@ -435,7 +463,7 @@ export function useProductForm({
         const created = mode === "api"
           ? await runCatalogCreateIntent(promotionSession?.snapshot().user?.id, `product:${payload.skuBase.trim()}`, () => catalogService.create(payload, scenario))
           : await catalogService.create(payload, scenario);
-        setIsDirty(false);
+        setSavedForm(formData);
         onSuccess?.(created);
       }
     } catch (err) {
@@ -446,23 +474,29 @@ export function useProductForm({
             ...prev,
             skuBase: err.message,
           }));
+          setValidationAttempt((c) => c + 1);
         } else if (err.kind === "invalid_physical") {
           setGeneralError(err.message);
+          setClassifiedError(classifyUiError(err));
         } else if (err.kind === "version_conflict") {
-          setGeneralError(
-            "Conflicto de versión (409): Otro usuario modificó este producto. Conservamos tus cambios para que puedas revisarlos.",
-          );
+          const msg = "Conflicto de versión (409): Otro usuario modificó este producto. Conservamos tus cambios para que puedas revisarlos.";
+          setGeneralError(msg);
+          setClassifiedError(classifyUiError({ kind: "version_conflict", status: 409, message: msg }));
         } else if (err.kind === "active_rejected") {
-          setGeneralError(
-            "La edición fue rechazada: el producto ACTIVO no puede perder sus requisitos de publicación.",
-          );
+          const msg = "La edición fue rechazada: el producto ACTIVO no puede perder sus requisitos de publicación.";
+          setGeneralError(msg);
+          setClassifiedError(classifyUiError({ kind: "active_rejected", status: 422, message: msg }));
         } else {
           setGeneralError(err.message);
+          setClassifiedError(classifyUiError(err));
         }
       } else {
-        setGeneralError("Error inesperado al procesar la solicitud.");
+        const classified = classifyUiError(err, "Error inesperado al procesar la solicitud.");
+        setGeneralError(classified.message);
+        setClassifiedError(classified);
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -472,7 +506,9 @@ export function useProductForm({
     updateField,
     updateAttribute,
     errors,
+    validationAttempt,
     generalError,
+    classifiedError,
     submitting,
     isDirty,
     writeOutcomeUnknown,

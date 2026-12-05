@@ -1,4 +1,7 @@
+import { Suspense, type ReactNode } from "react";
 import type { RouteObject } from "react-router-dom";
+import { InventoryRouteLoading } from "../../features/inventory/components/InventoryRouteLoading";
+import type { InventoryView } from "../../features/inventory/components/InventoryPageHeader";
 import {
   AuditLayout,
   AuditHistoryPage,
@@ -69,6 +72,11 @@ import {
   ComboDetailPage,
   ComboEditPage,
 } from "./productPages";
+
+function inventoryRoute(view: InventoryView, page: ReactNode) {
+  return <Suspense fallback={<InventoryRouteLoading view={view} />}>{page}</Suspense>;
+}
+
 export const productRoutes: RouteObject[] = [
   { path: "/combos", element: <ComboListPage /> },
   { path: "/combos/nuevo", element: <ComboCreatePage /> },
@@ -232,8 +240,8 @@ export const productRoutes: RouteObject[] = [
     ],
   },
   // MK-015 y MK-016: Control de stock, umbrales, traslados y dashboard analítico
-  { path: "/inventario", element: <StockControlPage /> },
-  { path: "/inventario/umbrales", element: <ThresholdsPage /> },
-  { path: "/inventario/traslados", element: <TransfersPage /> },
-  { path: "/inventario/dashboard", element: <InventoryDashboardPage /> },
+  { path: "/inventario", element: inventoryRoute("stock", <StockControlPage />) },
+  { path: "/inventario/umbrales", element: inventoryRoute("thresholds", <ThresholdsPage />) },
+  { path: "/inventario/traslados", element: inventoryRoute("transfers", <TransfersPage />) },
+  { path: "/inventario/dashboard", element: inventoryRoute("dashboard", <InventoryDashboardPage />) },
 ];

@@ -3,17 +3,16 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   Group,
-  Loader,
   NumberInput,
   Select,
   Stack,
-  Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
 } from "../../../components/shared";
 import { useCategoryDetail } from "../hooks/useCategoryDetail";
@@ -41,10 +40,7 @@ function EditCategoryLoader({ id }: { id: string }) {
 
   const contenido =
     state.status === "loading" ? (
-      <Group gap="sm" role="status">
-        <Loader size="sm" />
-        <Text size="sm">Cargando categoría…</Text>
-      </Group>
+      <PageSkeleton variant="category-form" withHeader={false} label="Cargando categoría…" />
     ) : state.status === "error" ? (
       <FeedbackAlert semantic="error" title="No se pudo cargar la categoría">
         {state.message}
