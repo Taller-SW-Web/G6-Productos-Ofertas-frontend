@@ -193,8 +193,16 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(histDetailBefore.status()).toBe(200);
     const histBeforeDto = (await histDetailBefore.json()) as {
       catalog_version: number;
+    };
+    const histPublicBefore = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/${histId}`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(histPublicBefore.status()).toBe(200);
+    const histPublicDto = (await histPublicBefore.json()) as {
       images: string[];
     };
+    expect(histPublicDto.images.length).toBeGreaterThan(0);
 
     const editHistRes = await request.patch(
       `${env.gatewayUrl}/api/v1/productos/${histId}`,
@@ -213,7 +221,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       images: string[];
     };
     expect(editHistDto.status).toBe("ACTIVO");
-    expect(editHistDto.images).toEqual(histBeforeDto.images);
+    expect(editHistDto.images).toEqual(histPublicDto.images);
 
     const idemActivateRes = await request.post(
       `${env.gatewayUrl}/api/v1/productos/${histId}/activar`,
