@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { join } from "node:path";
 
 async function selectOption(
   page: Page,
@@ -438,15 +439,60 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await selectOption(page, /Escenario de revisión/, "Error de consulta");
     await expect(page.getByText("No se pudieron cargar los indicadores")).toBeVisible();
     await expect(page.getByText("No se pudieron cargar las alertas")).toBeVisible();
+    await expect(page.getByText("Sin alertas operativas activas")).toHaveCount(0);
+    await expect(page.getByText("0 alertas", { exact: true })).toHaveCount(0);
 
     await selectOption(page, /Escenario de revisión/, "Sin registros");
     await expect(page.getByText("Sin alertas operativas activas")).toBeVisible();
+    await expect(page.getByText("0 alertas", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Sin ubicaciones para los filtros aplicados"),
     ).toBeVisible();
     await expect(
       page.getByText("No se encontraron SKUs para los criterios seleccionados"),
     ).toBeVisible();
+  });
+
+  test("UX-P0-07: SKU y estado filtran las alertas y la tabla, conservando los agregados", async ({ page }) => {
+    await page.goto("/inventario/dashboard");
+    const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
+    const indicators = page.getByLabel("Indicadores de inventario");
+    const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
+    const table = page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" });
+    await expect(alerts.getByText("Stock bajo: Polo Running Dry-Fit")).toBeAttached();
+    await expect(indicators).toBeVisible();
+    await expect(distribution.getByRole("table")).toBeVisible();
+    const indicatorsBefore = await indicators.innerText();
+    const distributionBefore = await distribution.innerText();
+    await expect(page.getByText(/se aplican a las alertas y a la tabla/)).toBeVisible();
+
+    await page.getByRole("textbox", { name: "Buscar en inventario" }).fill("POL-RUN-L-BLU");
+    await expect(page).toHaveURL(/search=POL-RUN-L-BLU/);
+    await expect(table.getByRole("cell", { name: "POL-RUN-L-BLU" }).first()).toBeVisible();
+    await expect(table.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toHaveCount(0);
+    await expect(alerts.getByText("Stock bajo: Polo Running Dry-Fit")).toBeVisible();
+    await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
+    await expect(distribution).toHaveText(distributionBefore, { useInnerText: true });
+
+    await selectOption(page, "Filtrar por estado", "Disponible");
+    await expect(page).toHaveURL(/status=DISPONIBLE/);
+    await expect(alerts.getByText("Sin alertas para los filtros aplicados")).toBeVisible();
+    await expect(alerts.getByText("Sin alertas operativas activas")).toHaveCount(0);
+    await expect(page.getByText("0 alertas", { exact: true })).toBeVisible();
+    await expect(table).toHaveCount(0);
+    await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
+    await expect(distribution).toHaveText(distributionBefore, { useInnerText: true });
+
+    const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
+    if (directory) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: join(directory, "inventario", "sin-coincidencias.png") });
+    }
+
+    await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+    await expect(alerts.getByText("Stock bajo: Polo Running Dry-Fit")).toBeAttached();
+    await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
+    await expect(distribution).toHaveText(distributionBefore, { useInnerText: true });
   });
 
   test("MK-016/P1: El enlace de la alerta conserva SKU y ubicación específica", async ({

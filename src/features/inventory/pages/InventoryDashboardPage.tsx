@@ -78,6 +78,12 @@ export function InventoryDashboardPage() {
     }),
     [params, urlSearch],
   );
+  const hasAlertFilters = Boolean(
+    filters.search?.trim() ||
+    [filters.category, filters.brand, filters.locationId, filters.status].some(
+      (value) => value && value !== "all",
+    ),
+  );
 
   const {
     kpis,
@@ -352,6 +358,7 @@ export function InventoryDashboardPage() {
           </Title>
           <DashboardAlerts
             alerts={alerts}
+            filtered={hasAlertFilters}
             loading={detailLoading}
             error={sections.alerts.error}
             blockedReason={sections.alerts.blockedReason}
@@ -372,9 +379,11 @@ export function InventoryDashboardPage() {
             )}
           </Group>
           <Text size="sm" mb="sm">
+            La búsqueda por SKU y los filtros de estado, categoría, marca y ubicación
+            se aplican a las alertas y a la tabla.{" "}
             {mode === "api"
-              ? "Estos indicadores globales solo admiten el filtro de ubicación. La búsqueda por SKU, categoría, marca y estado se aplica a la tabla inferior."
-              : "La búsqueda por SKU y estado se aplica a la tabla inferior; los indicadores admiten categoría, marca y ubicación."}
+              ? "Los indicadores y la distribución solo admiten el filtro de ubicación."
+              : "Los indicadores y la distribución admiten categoría, marca y ubicación."}
           </Text>
           <DashboardKpiGrid
             kpis={kpis}
@@ -397,7 +406,7 @@ export function InventoryDashboardPage() {
         {/* Zona 5: Tabla analítica de inventario */}
         <SectionCard
           title="Inventario analítico por SKU"
-          description="Consulta saldos físicos por SKU y ubicación. Los filtros de categoría y marca se aplican sobre los metadatos de Catálogo; el cálculo agregado de KPIs normativos no admite filtros de estado de stock (status), catálogo ni texto libre en el contrato actual."
+          description="Consulta saldos físicos por SKU y ubicación. Los filtros de categoría y marca usan los metadatos de Catálogo."
         >
           <Stack gap="md">
             <FilterBar>

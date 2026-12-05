@@ -360,6 +360,7 @@ for (const screen of screens) {
     if (screen.variant === "inventory-dashboard") {
       await expect(page.getByRole("region", { name: "Listado de alertas operativas" }))
         .toHaveAttribute("aria-busy", "false");
+      await expect(page.getByText("Desplázate para ver más", { exact: true })).toBeVisible();
       await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" }))
         .toBeVisible();
     }
@@ -382,8 +383,9 @@ for (const screen of screens) {
   });
 }
 
-for (const count of [0, 2, undefined]) {
-  test(`UX-P0-02 · Inventario conserva la geometría tras resolver ${count ?? "muchas"} alertas`, async ({ page }) => {
+for (const count of [0, 1, 2, undefined]) {
+  const fixture = count === 1 ? "una alerta" : `${count ?? "muchas"} alertas`;
+  test(`UX-P0-02 · Inventario conserva la geometría tras resolver ${fixture}`, async ({ page }) => {
     await holdFixtureRead(
       page, "scenarioInventoryAdapter", ["getDashboardAlerts"], "inventory-dashboard", count,
     );
@@ -406,16 +408,27 @@ for (const count of [0, 2, undefined]) {
     await expect(region).toHaveAttribute("aria-busy", "false");
     const actions = region.getByRole("link");
     if (count === undefined) {
-      expect(await actions.count()).toBeGreaterThan(2);
+      const total = await actions.count();
+      expect(total).toBeGreaterThan(2);
+      await expect(page.getByText(`${total} alertas`, { exact: true })).toBeVisible();
+      await expect(region).toHaveAccessibleDescription("Desplázate para ver más");
       expect(await region.evaluate((element) => element.scrollHeight)).toBeGreaterThan(
         await region.evaluate((element) => element.clientHeight),
       );
       await region.focus();
+      await expect(region).toBeFocused();
       await page.keyboard.press("End");
       await expect.poll(() => region.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      await expect(actions.last()).toBeInViewport();
     } else {
       await expect(actions).toHaveCount(count);
-      if (count === 0) await expect(region.getByText("Sin alertas operativas activas")).toBeVisible();
+      const label = count === 1 ? "1 alerta" : `${count} alertas`;
+      await expect(page.getByText(label, { exact: true })).toBeVisible();
+      if (count < 2) await expect(region).not.toHaveAccessibleDescription("Desplázate para ver más");
+      if (count === 0) {
+        await expect(region.getByText("Sin alertas operativas activas")).toBeVisible();
+        await expect(page.getByText("Desplázate para ver más", { exact: true })).toHaveCount(0);
+      }
     }
     const after = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
     for (const [index, rect] of after.entries()) {
