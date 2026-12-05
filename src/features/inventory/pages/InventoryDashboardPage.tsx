@@ -1,7 +1,8 @@
+import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
 import { DataModeContext } from "../../../app/config/DataModeContext";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   ActionIcon,
   Button,
@@ -13,7 +14,6 @@ import {
   Title,
 } from "@mantine/core";
 import {
-  IconBox,
   IconEye,
   IconSearch,
   IconX,
@@ -22,7 +22,6 @@ import {
   EntityTable,
   FeedbackAlert,
   FilterBar,
-  PageHeader,
   SectionCard,
   StatusBadge,
   type TableColumn,
@@ -286,24 +285,7 @@ export function InventoryDashboardPage() {
 
   return (
     <>
-      <PageHeader
-        title="Dashboard analítico y alertas de stock"
-        description="Monitorea disponibilidad, bloqueos y traslados por ubicación sin modificar los saldos."
-        breadcrumbs={[
-          { label: "Inventario" },
-          { label: "Dashboard analítico" },
-        ]}
-        actions={
-          <Button
-            component={Link}
-            to="/inventario"
-            variant="outline"
-            leftSection={<IconBox size={16} />}
-          >
-            Ir a Control de stock
-          </Button>
-        }
-      />
+      <InventoryPageHeader view="dashboard" />
 
       <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={aggregateLoading ? "inventory-dashboard" : undefined}>
         <Group justify="space-between" wrap="nowrap" gap="xs">

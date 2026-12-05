@@ -520,3 +520,114 @@ for (const count of [0, 1, 2, undefined]) {
     expect(after[0]?.height).toBe(before[0]?.height);
   });
 }
+
+test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante módulo y consulta", async ({ page }) => {
+  await holdFixtureRead(page, "scenarioInventoryAdapter", [
+    "getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems",
+  ], "inventory-dashboard");
+  let releaseModule!: () => void;
+  const moduleGate = new Promise<void>((resolve) => { releaseModule = resolve; });
+  await page.route(/\/InventoryDashboardPage\.tsx(?:\?.*)?$/, async (route) => {
+    await moduleGate;
+    await route.continue();
+  });
+  await page.goto("/productos");
+  await expect(page.getByRole("heading", { name: "Gestión de productos" })).toBeVisible();
+  const shellFlashes: string[] = [];
+  await page.exposeFunction("reportGenericInventoryFallback", () => shellFlashes.push("shell"));
+  await page.evaluate(() => {
+    const selector = '[data-skeleton-variant="shell"]';
+    const observer = new MutationObserver((changes) => {
+      for (const change of changes) {
+        for (const node of change.addedNodes) {
+          if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+            (window as Window & { reportGenericInventoryFallback?: () => void }).reportGenericInventoryFallback?.();
+          }
+        }
+      }
+    });
+    observer.observe(document.getElementById("contenido")!, { childList: true, subtree: true });
+  });
+  const nav = page.getByRole("navigation", { name: "Navegación de la aplicación" });
+  await nav.getByRole("link", { name: "Dashboard analítico", exact: true }).click();
+  const moduleLoading = page.locator('[data-inventory-route-loading="dashboard"]');
+  const dataLoading = page.locator('[data-skeleton-variant="inventory-dashboard"]');
+  const header = page.getByRole("heading", { name: "Dashboard analítico y alertas de stock" });
+  const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
+  const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
+  const anchors = [header, alerts, kpis];
+  async function positions() {
+    await page.evaluate(() => document.fonts.ready);
+    return Promise.all(anchors.map(async (anchor) => {
+      await expect(anchor).toBeVisible();
+      const rect = await anchor.boundingBox();
+      expect(rect).not.toBeNull();
+      return { x: rect!.x, y: rect!.y, width: rect!.width };
+    }));
+  }
+  const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
+  async function capturePhase(phase: string) {
+    if (!directory) return;
+    const folder = join(directory, "inventario-ruta-fria");
+    await mkdir(folder, { recursive: true });
+    await page.screenshot({ path: join(folder, `${phase}.png`) });
+  }
+
+  await expect(moduleLoading).toBeVisible();
+  await expect(dataLoading).toHaveCount(0);
+  await expect(alerts).toHaveAttribute("aria-busy", "true");
+  await expect(moduleLoading.locator('[data-skeleton-region="inventory-kpis"] > *')).toHaveCount(12);
+  const cold = await positions();
+  await capturePhase("1-modulo");
+
+  releaseModule();
+  await expect(moduleLoading).toHaveCount(0);
+  await expect(dataLoading).toBeVisible();
+  await expect(alerts).toHaveAttribute("aria-busy", "true");
+  expect(await positions()).toEqual(cold);
+  await capturePhase("2-consulta");
+
+  await page.evaluate(() => (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release());
+  await expect(dataLoading).toHaveCount(0);
+  await expect(alerts).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
+  expect(await positions()).toEqual(cold);
+  await capturePhase("3-contenido");
+  expect(shellFlashes).toEqual([]);
+});
+
+test("UX-P0-02 · Control de stock anticipa diez filas y el paginador", async ({ page }) => {
+  await page.goto("/tests/harness/inventory-adapter.html?stock-pagination=1&path=%2Finventario%3Fpagina%3D2");
+  const loading = page.locator('main [role="status"]').filter({ has: page.locator('[data-skeleton-region="table"]') });
+  const paginationSkeleton = page.locator('[data-skeleton-region="stock-pagination"]');
+  await expect(loading.locator("tbody tr")).toHaveCount(10);
+  await expect(paginationSkeleton).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await paginationSkeleton.boundingBox();
+  expect(before).not.toBeNull();
+  const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
+  const folder = directory && join(directory, "inventario-stock-paginado");
+  if (folder) {
+    await mkdir(folder, { recursive: true });
+    await page.screenshot({ path: join(folder, "1-consulta.png"), fullPage: true });
+  }
+
+  await page.evaluate(() => window.releaseInventoryPage?.());
+  const table = page.getByRole("table", { name: "Tabla de inventario por SKU y ubicación física" });
+  await expect(table.locator("tbody tr")).toHaveCount(10);
+  await expect(table.getByText("PAG-STOCK-21", { exact: true })).toBeVisible();
+  const total = page.getByText("30 saldos físicos", { exact: true });
+  const pagination = total.locator("..");
+  await expect(pagination).toBeVisible();
+  await expect(paginationSkeleton).toHaveCount(0);
+  const after = await pagination.boundingBox();
+  expect(after).not.toBeNull();
+  expect(Math.abs(after!.y - before!.y), `Paginación: ${before!.y} → ${after!.y}`).toBeLessThanOrEqual(32);
+  expect(after!.width).toBe(before!.width);
+  if (folder) await page.screenshot({ path: join(folder, "2-contenido.png"), fullPage: true });
+
+  await pagination.getByRole("button", { name: "1", exact: true }).click();
+  await expect(page).toHaveURL(/pagina=1$/);
+  await expect(table.locator("tbody tr")).toHaveCount(20);
+  await expect(table.getByText("PAG-STOCK-1", { exact: true })).toBeVisible();
+});

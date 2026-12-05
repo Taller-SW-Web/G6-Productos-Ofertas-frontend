@@ -61,18 +61,21 @@ export function TableSkeleton({
   columns,
   count,
   rows = 3,
+  rowHeight = 48,
   minWidth = 0,
 }:
   | {
       columns: readonly { key: string; width?: number | string; align?: "left" | "right" }[];
       count?: never;
       rows?: number;
+      rowHeight?: number;
       minWidth?: number;
     }
   | {
       columns?: never;
       count: number;
       rows?: number;
+      rowHeight?: number;
       minWidth?: number;
     }) {
   const cells =
@@ -102,7 +105,7 @@ export function TableSkeleton({
           {Array.from({ length: rows }, (_, row) => (
             <Table.Tr key={row}>
               {cells.map(({ key, align }) => (
-                <Table.Td key={key} style={{ height: 48 }}>
+                <Table.Td key={key} style={{ height: rowHeight }}>
                   <Skeleton height={14} width={align === "right" ? "52%" : "78%"} ml={align === "right" ? "auto" : undefined} />
                 </Table.Td>
               ))}

@@ -1,10 +1,9 @@
+import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Button, Stack } from "@mantine/core";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { useSearchParams } from "react-router-dom";
+import { Stack } from "@mantine/core";
 import {
   FeedbackAlert,
-  PageHeader,
   PageSkeleton,
   UnsavedChangesModal,
 } from "../../../components/shared";
@@ -40,25 +39,7 @@ export function ThresholdsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Configuración de umbrales de stock"
-        description="Establece los niveles mínimos de alerta de stock bajo a nivel global o por SKU."
-        breadcrumbs={[
-          { label: "Inventario" },
-          { label: "Control de stock", to: "/inventario" },
-          { label: "Umbrales" },
-        ]}
-        actions={
-          <Button
-            component={Link}
-            to="/inventario"
-            variant="outline"
-            leftSection={<IconArrowLeft size={16} />}
-          >
-            Volver a Control de stock
-          </Button>
-        }
-      />
+      <InventoryPageHeader view="thresholds" />
 
       <Stack gap="lg">
         {isRevisionMode && <DevScenarioSelector />}
