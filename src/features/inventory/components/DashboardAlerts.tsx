@@ -1,18 +1,25 @@
 import { useEffect, useId, useRef, useState, type Ref } from "react";
-import { Box, Button, Group, Paper, Skeleton, Stack, Text } from "@mantine/core";
-import { IconArrowRight, IconChevronDown } from "@tabler/icons-react";
+import { Box, Button, Group, Modal, Paper, Skeleton, Stack, Text } from "@mantine/core";
+import { IconAlertCircle, IconAlertTriangle, IconArrowRight, IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import { FeedbackAlert } from "../../../components/shared";
+import { semanticTokens } from "../../../theme/tokens";
 import type { InventoryAlert } from "../services/inventoryTypes";
 
 interface DashboardAlertsProps {
   alerts: InventoryAlert[];
-  filtered: boolean;
+  filtered?: boolean;
   loading?: boolean;
   error?: string | null;
   blockedReason?: string | null;
   onRetry?: () => void;
 }
+
+const alertGroups = [
+  { severity: "error", title: "Alertas críticas de inventario", description: "alertas críticas activas", Icon: IconAlertCircle },
+  { severity: "warning", title: "Alertas de stock bajo y seguimiento", description: "alertas operativas activas", Icon: IconAlertTriangle },
+  { severity: "info", title: "Alertas informativas de inventario", description: "alertas informativas activas", Icon: IconInfoCircle },
+] as const;
 
 export function DashboardAlerts(props: DashboardAlertsProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -132,27 +139,83 @@ function DashboardAlertContents({
   }
 
   return (
-    <Stack gap="sm" ref={listRef}>
-      {alerts.map((alt) => (
-        <FeedbackAlert
-          key={alt.id}
-          semantic={alt.severity}
-          title={alt.title}
-          actions={
-            <Button
-              component={Link}
-              to={alt.targetRoute}
-              size="sm"
-              variant="subtle"
-              rightSection={<IconArrowRight size={14} />}
-            >
-              {alt.actionLabel}
-            </Button>
-          }
+    <GroupedAlerts alerts={alerts} listRef={listRef} />
+  );
+}
+
+function AlertCard({ alert, onOpenDetail }: { alert: InventoryAlert; onOpenDetail?: () => void }) {
+  return (
+    <FeedbackAlert
+      semantic={alert.severity}
+      title={alert.title}
+      actions={
+        <Button
+          component={Link}
+          to={alert.targetRoute}
+          onClick={onOpenDetail}
+          size="sm"
+          variant="subtle"
+          rightSection={<IconArrowRight size={14} />}
         >
-          {alt.message}
-        </FeedbackAlert>
-      ))}
-    </Stack>
+          {alert.actionLabel}
+        </Button>
+      }
+    >
+      {alert.message}
+    </FeedbackAlert>
+  );
+}
+
+function GroupedAlerts({ alerts, listRef }: { alerts: InventoryAlert[]; listRef: Ref<HTMLDivElement> }) {
+  const [openSeverity, setOpenSeverity] = useState<InventoryAlert["severity"] | null>(null);
+  const groups = alertGroups.map((group) => ({
+    ...group,
+    alerts: alerts.filter((alert) => alert.severity === group.severity),
+  }));
+  const active = groups.find((group) => group.severity === openSeverity && group.alerts.length > 1);
+  const close = () => setOpenSeverity(null);
+
+  return (
+    <>
+      <Stack gap="sm" ref={listRef}>
+        {groups.map(({ severity, title, description, Icon, alerts: items }) => {
+          const [first] = items;
+          if (!first) return null;
+          if (items.length === 1) return <AlertCard key={severity} alert={first} />;
+          const colors = semanticTokens[severity];
+
+          return (
+            <Paper
+              key={severity}
+              p="sm"
+              style={{ background: colors.background, borderColor: colors.border }}
+            >
+              <Group justify="space-between" gap="sm">
+                <Group gap="xs" wrap="nowrap">
+                  <Icon size={20} aria-hidden="true" color={colors.text} />
+                  <Text size="sm" fw={600}>{items.length} {description}</Text>
+                </Group>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-haspopup="dialog"
+                  aria-label={`Ver más (${items.length}) · ${title}`}
+                  onClick={() => setOpenSeverity(severity)}
+                >
+                  Ver más ({items.length})
+                </Button>
+              </Group>
+            </Paper>
+          );
+        })}
+      </Stack>
+      <Modal opened={Boolean(active)} onClose={close} title={active?.title} size="lg" closeButtonProps={{ "aria-label": "Cerrar alertas" }}>
+        <Stack gap="sm">
+          {active?.alerts.map((alert) => (
+            <AlertCard key={alert.id} alert={alert} onOpenDetail={close} />
+          ))}
+        </Stack>
+      </Modal>
+    </>
   );
 }

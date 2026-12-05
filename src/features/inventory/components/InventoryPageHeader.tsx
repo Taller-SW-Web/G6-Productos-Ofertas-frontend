@@ -1,5 +1,5 @@
 import { Button, Group } from "@mantine/core";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { IconAdjustments, IconArrowLeft, IconBox, IconChartBar, IconTruckDelivery } from "@tabler/icons-react";
 import { PageHeader } from "../../../components/shared";
 
@@ -29,8 +29,16 @@ const views = {
 export type InventoryView = keyof typeof views;
 
 export function InventoryPageHeader({ view }: { view: InventoryView }) {
+  const [params] = useSearchParams();
   const { title, description, section } = views[view];
   const returnsToStock = view === "thresholds" || view === "transfers";
+  const stockFilters = new URLSearchParams();
+  if (view === "dashboard") {
+    for (const key of ["search", "locationId", "status"]) {
+      const value = params.get(key);
+      if (value && value !== "all") stockFilters.set(key, value);
+    }
+  }
   return (
     <PageHeader
       title={title}
@@ -55,7 +63,7 @@ export function InventoryPageHeader({ view }: { view: InventoryView }) {
       ) : (
         <Button
           component={Link}
-          to="/inventario"
+          to={{ pathname: "/inventario", search: stockFilters.toString() }}
           variant="outline"
           leftSection={view === "dashboard" ? <IconBox size={16} /> : <IconArrowLeft size={16} />}
         >

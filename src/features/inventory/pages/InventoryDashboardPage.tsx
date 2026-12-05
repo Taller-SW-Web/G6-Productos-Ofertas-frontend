@@ -361,8 +361,9 @@ export function InventoryDashboardPage() {
             )}
           </Group>
           <Text size="sm" mb="sm">
-            La búsqueda por SKU y los filtros de estado, categoría, marca y ubicación
-            se aplican a las alertas y a la tabla.{" "}
+            La búsqueda por SKU y los filtros de categoría, marca y ubicación
+            se aplican a las alertas y a la tabla. El estado filtra los saldos y
+            las alertas de stock.{" "}
             {mode === "api"
               ? "Los indicadores y la distribución solo admiten el filtro de ubicación."
               : "Los indicadores y la distribución admiten categoría, marca y ubicación."}

@@ -422,7 +422,7 @@ for (const screen of screens) {
     if (screen.variant === "inventory-dashboard") {
       await expect(page.getByRole("region", { name: "Listado de alertas operativas" }))
         .toHaveAttribute("aria-busy", "false");
-      await expect(page.getByText("Desplázate para ver más", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Ver más.*Alertas/ }).first()).toBeVisible();
       await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" }))
         .toBeVisible();
     }
@@ -487,29 +487,52 @@ for (const count of [0, 1, 2, undefined]) {
       (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release(),
     );
     await expect(region).toHaveAttribute("aria-busy", "false");
-    const actions = region.getByRole("link");
+    const expand = region.getByRole("button", { name: /Ver más.*Alertas/ });
+    let total = await region.getByRole("link").count();
+    const groupCount = await expand.count();
+    const evidence = count === undefined && process.env.G6_SKELETON_ARTIFACT_DIR
+      ? join(process.env.G6_SKELETON_ARTIFACT_DIR, "inventario")
+      : undefined;
     if (count === undefined) {
-      const total = await actions.count();
-      expect(total).toBeGreaterThan(2);
-      await expect(page.getByText(`${total} alertas`, { exact: true })).toBeVisible();
-      await expect(region).toHaveAccessibleDescription("Desplázate para ver más");
-      expect(await region.evaluate((element) => element.scrollHeight)).toBeGreaterThan(
-        await region.evaluate((element) => element.clientHeight),
-      );
-      await region.focus();
-      await expect(region).toBeFocused();
-      await page.keyboard.press("End");
-      await expect.poll(() => region.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-      await expect(actions.last()).toBeInViewport();
-    } else {
-      await expect(actions).toHaveCount(count);
-      const label = count === 1 ? "1 alerta" : `${count} alertas`;
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
-      if (count < 2) await expect(region).not.toHaveAccessibleDescription("Desplázate para ver más");
-      if (count === 0) {
-        await expect(region.getByText("Sin alertas operativas activas")).toBeVisible();
-        await expect(page.getByText("Desplázate para ver más", { exact: true })).toHaveCount(0);
+      expect(groupCount).toBeGreaterThan(0);
+      await expect(expand.last()).toBeInViewport();
+    }
+    if (evidence) {
+      await mkdir(evidence, { recursive: true });
+      await page.screenshot({ path: join(evidence, "alertas-resumen.png"), animations: "disabled" });
+    }
+    for (const [index, button] of (await expand.all()).entries()) {
+      const size = Number((await button.innerText()).match(/\((\d+)\)/)?.[1]);
+      expect(size).toBeGreaterThan(1);
+      await button.focus();
+      await expect(button).toBeFocused();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("link")).toHaveCount(size);
+      if (evidence && index === 0) {
+        await page.screenshot({ path: join(evidence, "alertas-agrupadas.png"), animations: "disabled" });
       }
+      await dialog.getByRole("button", { name: "Cerrar alertas" }).focus();
+      for (let index = 0; index < size; index++) {
+        await page.keyboard.press("Tab");
+      }
+      await expect(dialog.getByRole("link").last()).toBeFocused();
+      await expect(dialog.getByRole("link").last()).toBeInViewport();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(button).toBeFocused();
+      total += size;
+    }
+    if (count === undefined) {
+      expect(total).toBeGreaterThan(2);
+    } else {
+      expect(total).toBe(count);
+    }
+    await expect(page.getByText(total === 1 ? "1 alerta" : `${total} alertas`, { exact: true })).toBeVisible();
+    if (count === 0) {
+      await expect(region.getByText("Sin alertas operativas activas")).toBeVisible();
+      await expect(region).not.toHaveAccessibleDescription("Desplázate para ver más");
     }
     const after = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
     for (const [index, rect] of after.entries()) {

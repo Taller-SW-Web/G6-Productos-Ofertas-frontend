@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
+import { findInventoryAlert } from "./support/inventoryAlerts";
 
 async function selectOption(
   page: Page,
@@ -300,9 +301,8 @@ test.describe("MK-015: Control de stock, umbrales y traslados (Issue #17)", () =
       .click();
     await expect(page).toHaveURL(/\/inventario\/dashboard/);
 
-    await expect(
-      page.getByText("Discrepancia en recepción de traslado TR-2026-094"),
-    ).toBeVisible();
+    const alert = await findInventoryAlert(page, "Discrepancia en recepción de traslado TR-2026-094", "críticas");
+    await expect(alert).toBeVisible();
   });
 
   test("MK-015: Deshabilitar la marca de recepción final evita el aviso de discrepancia", async ({
@@ -417,10 +417,10 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toHaveCount(0);
 
     // Las alertas incoherentes con el filtro desaparecen; la de Calzado permanece
-    await expect(
-      page.getByText("Discrepancia en recepción de traslado"),
-    ).toBeVisible();
+    const discrepancy = await findInventoryAlert(page, /Discrepancia en recepción de traslado/, "críticas");
+    await expect(discrepancy).toBeVisible();
     await expect(page.getByText("SKU Crítico Agotado")).toHaveCount(0);
+    if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
 
     // La distribución solo contiene la ubicación con SKUs de Calzado
     await expect(
@@ -459,7 +459,8 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     const indicators = page.getByLabel("Indicadores de inventario");
     const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
     const table = page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" });
-    await expect(alerts.getByText("Stock bajo: Polo Running Dry-Fit")).toBeAttached();
+    const lowStock = alerts.getByRole("button", { name: /Ver más.*Alertas de stock bajo/ });
+    await expect(lowStock).toBeVisible();
     await expect(indicators).toBeVisible();
     await expect(distribution.getByRole("table")).toBeVisible();
     const indicatorsBefore = await indicators.innerText();
@@ -483,6 +484,8 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
     await expect(distribution).toHaveText(distributionBefore, { useInnerText: true });
 
+    const stockLink = page.getByRole("link", { name: "Ir a Control de stock" });
+    await expect(stockLink).toHaveAttribute("href", "/inventario?search=POL-RUN-L-BLU&status=DISPONIBLE");
     const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
     if (directory) {
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -490,7 +493,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     }
 
     await page.getByRole("button", { name: "Limpiar", exact: true }).click();
-    await expect(alerts.getByText("Stock bajo: Polo Running Dry-Fit")).toBeAttached();
+    await expect(lowStock).toBeVisible();
     await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
     await expect(distribution).toHaveText(distributionBefore, { useInnerText: true });
   });
@@ -500,9 +503,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
   }) => {
     await page.goto("/inventario/dashboard");
 
-    const alert = page
-      .locator('[role="alert"], [role="status"]')
-      .filter({ hasText: "Stock bajo: Polo Running Dry-Fit" });
+    const alert = await findInventoryAlert(page, "Stock bajo: Polo Running Dry-Fit", "de stock bajo");
     const detailLink = alert.getByRole("link", { name: "Ver detalle" });
 
     await expect(detailLink).toHaveAttribute("href", /search=POL-RUN-L-BLU/);

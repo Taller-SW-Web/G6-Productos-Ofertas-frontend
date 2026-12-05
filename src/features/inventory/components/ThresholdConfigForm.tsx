@@ -38,6 +38,18 @@ const THRESHOLD_FIELD_LABELS: Record<string, string> = {
   skuThreshold: "Umbral específico por SKU",
 };
 
+type ThresholdValue = number | string;
+
+function parseThreshold(value: ThresholdValue): number | null {
+  if (typeof value === "string" && !/^\d+$/.test(value.trim())) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+const globalErrorMessage = "Ingresa un entero mayor o igual a 0 para el umbral global.";
+const skuErrorMessage = "Ingresa un entero mayor o igual a 0 para el umbral del SKU.";
+const invalidThresholdMessage = "Ingresa un número entero mayor o igual a 0.";
+
 export function ThresholdConfigForm({
   thresholds,
   stockItems,
@@ -49,28 +61,31 @@ export function ThresholdConfigForm({
   onDirtyChange,
   onUpdateStart,
 }: ThresholdConfigFormProps) {
-  const [globalVal, setGlobalVal] = useState<number | string>(
-    thresholds.globalThreshold,
-  );
+  const [globalDraft, setGlobalDraft] = useState<ThresholdValue | null>(null);
   const [selectedSku, setSelectedSku] = useState<string | null>(
     stockItems[0]?.sku ?? null,
   );
-  const [skuVal, setSkuVal] = useState<number | string>(
-    selectedSku
-      ? (thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold)
-      : 10,
-  );
-  const [globalDirty, setGlobalDirty] = useState(false);
-  const [skuDirty, setSkuDirty] = useState(false);
+  const [skuDraft, setSkuDraft] = useState<ThresholdValue | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [validationAttempt, setValidationAttempt] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const singleFlight = useSingleFlightAction();
   const isBusy = saving || singleFlight.busy;
+  const savedSkuThreshold = selectedSku
+    ? (thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold)
+    : null;
+  const globalValue = globalDraft ?? thresholds.globalThreshold;
+  const skuValue = skuDraft ?? savedSkuThreshold ?? "";
+  const globalThreshold = parseThreshold(globalValue);
+  const skuThreshold = parseThreshold(skuValue);
+  const globalInvalid = globalValue !== "" && globalThreshold === null;
+  const skuInvalid = skuValue !== "" && skuThreshold === null;
+  const dirty = globalThreshold !== thresholds.globalThreshold ||
+    (selectedSku !== null && skuThreshold !== savedSkuThreshold);
 
   useEffect(() => {
-    onDirtyChange?.(globalDirty || skuDirty);
-  }, [globalDirty, skuDirty, onDirtyChange]);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   useEffect(() => {
     if (validationAttempt === 0) return;
@@ -82,11 +97,10 @@ export function ThresholdConfigForm({
 
   const handleGlobalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const val = Number(globalVal);
-    if (globalVal === "" || !Number.isSafeInteger(val) || val < 0) {
+    if (globalThreshold === null) {
       setErrors((prev) => ({
         ...prev,
-        globalThreshold: "Ingresa un entero mayor o igual a 0 para el umbral global.",
+        globalThreshold: globalErrorMessage,
       }));
       setValidationAttempt((c) => c + 1);
       return;
@@ -98,19 +112,18 @@ export function ThresholdConfigForm({
     });
     await singleFlight.run(async () => {
       onUpdateStart?.();
-      const updated = await onUpdateGlobal(val);
-      if (updated) setGlobalDirty(false);
+      const updated = await onUpdateGlobal(globalThreshold);
+      if (updated) setGlobalDraft(null);
     });
   };
 
   const handleSkuSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSku) return;
-    const val = Number(skuVal);
-    if (skuVal === "" || !Number.isSafeInteger(val) || val < 0) {
+    if (skuThreshold === null) {
       setErrors((prev) => ({
         ...prev,
-        skuThreshold: "Ingresa un entero mayor o igual a 0 para el umbral del SKU.",
+        skuThreshold: skuErrorMessage,
       }));
       setValidationAttempt((c) => c + 1);
       return;
@@ -122,8 +135,8 @@ export function ThresholdConfigForm({
     });
     await singleFlight.run(async () => {
       onUpdateStart?.();
-      const updated = await onUpdateSku(selectedSku, val);
-      if (updated) setSkuDirty(false);
+      const updated = await onUpdateSku(selectedSku, skuThreshold);
+      if (updated) setSkuDraft(null);
     });
   };
 
@@ -162,17 +175,17 @@ export function ThresholdConfigForm({
                   min={0}
                   step={1}
                   decimalScale={0}
-                  value={globalDirty ? globalVal : thresholds.globalThreshold}
+                  clampBehavior="none"
+                  value={globalValue}
                   onChange={(value) => {
-                    setGlobalVal(value);
-                    setGlobalDirty(true);
+                    setGlobalDraft(parseThreshold(value) === thresholds.globalThreshold ? null : value);
                     setErrors((prev) => {
                       const next = { ...prev };
                       delete next.globalThreshold;
                       return next;
                     });
                   }}
-                  error={errors.globalThreshold}
+                  error={errors.globalThreshold ?? (globalInvalid ? invalidThresholdMessage : undefined)}
                   disabled={isBusy}
                   aria-label="Umbral global de stock bajo"
                 />
@@ -180,7 +193,7 @@ export function ThresholdConfigForm({
                   <Button
                     type="submit"
                     loading={isBusy}
-                    disabled={isBusy}
+                    disabled={isBusy || globalInvalid}
                     leftSection={<IconDeviceFloppy size={16} />}
                   >
                     Guardar umbral global
@@ -204,12 +217,12 @@ export function ThresholdConfigForm({
                   value={selectedSku}
                   onChange={(val) => {
                     setSelectedSku(val);
-                    if (val) {
-                      setSkuVal(
-                        thresholds.skuOverrides[val] ?? thresholds.globalThreshold,
-                      );
-                      setSkuDirty(false);
-                    }
+                    setSkuDraft(null);
+                    setErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.skuThreshold;
+                      return next;
+                    });
                   }}
                   disabled={isBusy}
                   aria-label="Seleccionar SKU para umbral"
@@ -222,25 +235,18 @@ export function ThresholdConfigForm({
                   min={0}
                   step={1}
                   decimalScale={0}
-                  value={
-                    skuDirty
-                      ? skuVal
-                      : selectedSku
-                        ? (thresholds.skuOverrides[selectedSku] ??
-                          thresholds.globalThreshold)
-                        : skuVal
-                  }
+                  clampBehavior="none"
+                  value={skuValue}
                   onChange={(value) => {
-                    setSkuVal(value);
-                    setSkuDirty(true);
+                    setSkuDraft(value !== "" && parseThreshold(value) === savedSkuThreshold ? null : value);
                     setErrors((prev) => {
                       const next = { ...prev };
                       delete next.skuThreshold;
                       return next;
                     });
                   }}
-                  error={errors.skuThreshold}
-                  disabled={isBusy}
+                  error={errors.skuThreshold ?? (skuInvalid ? invalidThresholdMessage : undefined)}
+                  disabled={isBusy || !selectedSku}
                   aria-label="Umbral específico por SKU"
                 />
                 <Group justify="flex-end">
@@ -248,7 +254,7 @@ export function ThresholdConfigForm({
                     type="submit"
                     variant="filled"
                     loading={isBusy}
-                    disabled={!selectedSku || isBusy}
+                    disabled={!selectedSku || isBusy || skuInvalid}
                     leftSection={<IconCheck size={16} />}
                   >
                     Aplicar a SKU
