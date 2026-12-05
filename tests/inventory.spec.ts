@@ -396,10 +396,15 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     ).toBeVisible();
     await expect(page.getByText("Almacén Central Lima").first()).toBeVisible();
 
-    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Ir a Control de stock" }).first(),
-    ).toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
+
+    const searchInput = page.getByRole("textbox", {
+      name: "Buscar en inventario",
+    });
+    await searchInput.fill("Casaca");
+    await expect(page.getByText("CAS-TRK-L-GRN")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).not.toBeVisible();
   });
 
   test("MK-016/P0: Los filtros de categoría y marca alinean KPIs, alertas, distribución y tabla", async ({
@@ -408,6 +413,10 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await page.goto("/inventario/dashboard");
 
     await selectOption(page, "Filtrar por categoría", "Calzado");
+
+    // Solo quedan SKUs de Calzado: la tabla no debe mostrar artículos de otras categorías
+    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toHaveCount(0);
 
     // Esperar a que la carga filtrada finalice verificando la distribución de Calzado
     await expect(
@@ -432,9 +441,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(page.getByText("SKU Crítico Agotado")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Limpiar" }).click();
-    await expect(
-      page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
-    ).toBeVisible();
+    await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toBeVisible();
   });
 
   test("MK-016/P1: Estados de error y vacío del dashboard son explícitos", async ({
@@ -452,7 +459,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
       page.getByText("Sin ubicaciones para los filtros aplicados"),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Ir a Control de stock" }).first(),
+      page.getByText("No se encontraron SKUs para los criterios seleccionados"),
     ).toBeVisible();
   });
 
