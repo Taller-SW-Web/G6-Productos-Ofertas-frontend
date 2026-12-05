@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Box, Button, Group, Stack, Text } from "@mantine/core";
+import { Box, Button, Group, Stack } from "@mantine/core";
 import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton } from "../../../components/shared";
 import { useVariantForm } from "../hooks/useVariantForm";
 import { VariantFormFields } from "../components/VariantFormFields";
 import { useCatalogServices } from "../hooks/useCatalogServices";
@@ -56,9 +56,7 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
   if (loading) {
     return (
       <Box p="lg">
-        <Text size="sm" c="dimmed">
-          Cargando producto padre...
-        </Text>
+        <PageSkeleton variant="form" label="Cargando producto padre..." />
       </Box>
     );
   }

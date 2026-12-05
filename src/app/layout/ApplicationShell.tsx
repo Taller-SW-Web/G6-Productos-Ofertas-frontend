@@ -10,6 +10,7 @@ import { ApplicationNavigation } from "../navigation/ApplicationNavigation";
 import classes from "../app.module.css";
 import { CommercialModeGate } from "../config/CommercialModeGate";
 import { TaxonomyModeGate } from "../config/TaxonomyModeGate";
+import { PageSkeleton } from "../../components/shared";
 
 export function ApplicationShell() {
   const { session, view } = useAuthSession();
@@ -49,11 +50,7 @@ export function ApplicationShell() {
       </AppShell.Navbar>
       <AppShell.Main id="contenido" style={{ minWidth: 0 }}>
         <Suspense
-          fallback={
-            <Text size="sm" role="status">
-              Cargando página…
-            </Text>
-          }
+          fallback={<PageSkeleton variant="shell" label="Cargando página…" />}
         >
           <CommercialModeGate>
             <TaxonomyModeGate>

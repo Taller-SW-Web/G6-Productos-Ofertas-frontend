@@ -1,0 +1,441 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+
+const screens = [
+  {
+    id: "catalogo",
+    path: "/productos/PROD-RUN-001",
+    adapter: "mockCatalogRepository",
+    methods: ["getById"],
+    variant: "product",
+    regions: [
+      "header",
+      "identity",
+      "sku-section",
+      "technical-attributes",
+      "publication-image",
+      "preparation-status",
+    ],
+    final: "Camiseta Running Endurance",
+    section: "Variantes y SKUs Vendibles",
+    ownHeader: false,
+  },
+  {
+    id: "catalogo-simple",
+    path: "/productos/PROD-MOCH-001",
+    adapter: "mockCatalogRepository",
+    methods: ["getById"],
+    variant: "product",
+    regions: ["identity", "sku-section", "technical-attributes", "publication-image"],
+    final: "Mochila Deportiva Endurance",
+    section: "Perfil Físico del SKU Simple",
+    ownHeader: false,
+  },
+  {
+    id: "preparacion-producto",
+    path: "/productos/PROD-MOCH-001/preparacion",
+    adapter: "mockCatalogRepository",
+    methods: ["getPreparation"],
+    variant: "preparation",
+    regions: ["pricing-preparation", "inventory-preparation", "activation-checklist"],
+    final: "Preparación del producto",
+    section: "Checklist para Activación Comercial",
+    ownHeader: false,
+  },
+  {
+    id: "variantes",
+    path: "/productos/PROD-RUN-001/variantes",
+    adapter: "mockCatalogRepository",
+    methods: ["getById"],
+    variant: "variant-list",
+    regions: ["parent-product", "filters", "table"],
+    final: "Variantes de Camiseta Running Endurance",
+    ownHeader: false,
+  },
+  {
+    id: "inventario",
+    path: "/inventario/dashboard",
+    adapter: "scenarioInventoryAdapter",
+    methods: ["getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems"],
+    variant: "inventory-dashboard",
+    regions: [
+      "inventory-alerts",
+      "inventory-kpis",
+      "inventory-distribution",
+      "table",
+    ],
+    final: "Dashboard analítico y alertas de stock",
+    section: "Inventario analítico por SKU",
+    ownHeader: true,
+  },
+  {
+    id: "precios-edicion",
+    path: "/precios/editar?target=base",
+    adapter: "mockPricingRepository",
+    methods: ["readEditable"],
+    variant: "price-edit",
+    regions: ["price-summary", "price-proposal", "offer-actions", "change-reason"],
+    final: "Editar precio",
+    section: "Propuesta de nuevos valores",
+    ownHeader: true,
+  },
+  {
+    id: "combos",
+    path: "/combos/combo-001",
+    adapter: "mockCombosRepository",
+    methods: ["getById"],
+    variant: "combo",
+    regions: ["commercial-summary", "reference-prices", "components", "table"],
+    final: "Conjunto Trail Esencial",
+    section: "Componentes",
+    ownHeader: true,
+  },
+  {
+    id: "taxonomia",
+    path: "/marcas/nike",
+    adapter: "mockBrandAdapter",
+    methods: ["obtener"],
+    variant: "brand",
+    regions: ["identity", "brand-logo"],
+    final: "Nike",
+    ownHeader: true,
+  },
+  {
+    id: "categorias",
+    path: "/categorias/calzado",
+    adapter: "mockCategoryAdapter",
+    methods: ["obtener"],
+    variant: "category",
+    regions: ["identity", "hierarchy"],
+    final: "Calzado",
+    ownHeader: true,
+  },
+  {
+    id: "valores",
+    path: "/caracteristicas/color/valores",
+    adapter: "mockCharacteristicAdapter",
+    methods: ["obtener"],
+    variant: "characteristic-values",
+    regions: ["new-value", "value-list", "table"],
+    final: "Valores de: Color",
+    section: "Agregar valor permitido",
+    ownHeader: false,
+  },
+  {
+    id: "asociacion",
+    path: "/tipos-producto/accesorios/asociar",
+    adapter: "mockProductTypeAdapter",
+    methods: ["listarCaracteristicasDisponibles"],
+    variant: "characteristic-association",
+    regions: ["association-fields"],
+    final: "Asociar característica",
+    section: "Asociar característica al tipo de producto",
+    ownHeader: true,
+  },
+  {
+    id: "promociones",
+    path: "/promociones/carrera",
+    adapter: "mockCampaignRepository",
+    methods: ["read"],
+    variant: "campaign",
+    regions: ["rule-details", "eligible-products", "combination-policy"],
+    section: "Alcance de productos y SKU",
+    ownHeader: true,
+  },
+  {
+    id: "recomendaciones",
+    path: "/recomendaciones/mejora-rendimiento",
+    adapter: "mockRecommendationRepository",
+    methods: ["read"],
+    variant: "recommendation",
+    regions: ["rule-details", "products-and-conditions", "table"],
+    final: "Mejora tu rendimiento",
+    ownHeader: true,
+  },
+  {
+    id: "cupones",
+    path: "/cupones/bienvenida15",
+    adapter: "mockCouponRepository",
+    methods: ["read"],
+    variant: "coupon",
+    regions: ["rule-details", "validity-and-limits"],
+    section: "Configuración del cupón",
+    ownHeader: true,
+  },
+  {
+    id: "carga-masiva",
+    path: "/carga-masiva/importaciones/batch-processing",
+    adapter: "mockBulkRepository",
+    methods: ["getImport"],
+    variant: "bulk-progress",
+    regions: [
+      "batch-status",
+      "batch-counters",
+      "batch-domain-breakdown",
+      "batch-rows",
+      "table",
+    ],
+    final: "Seguimiento de importación: batch-processing",
+    section: "Lote de importación: batch-processing",
+    ownHeader: true,
+    status: "Procesando lote",
+  },
+  {
+    id: "importacion-precios",
+    path: "/precios/importaciones/batch-013-01",
+    adapter: "mockPricingRepository",
+    methods: ["readBatch"],
+    variant: "price-batch",
+    regions: ["batch-status", "batch-counters", "table"],
+    final: "Resultado de importación",
+    ownHeader: true,
+    status: "Completado parcialmente",
+  },
+  ...[
+    { id: "bulk-exito", batch: "batch-completed", status: "Completado" },
+    { id: "bulk-mixto", batch: "batch-partial", status: "Completado con observaciones" },
+    { id: "bulk-fallo", batch: "batch-failed-general", status: "Fallo general" },
+  ].map(({ id, batch, status }) => ({
+    id,
+    path: `/carga-masiva/importaciones/${batch}/resultado`,
+    adapter: "mockBulkRepository",
+    methods: ["getImport"],
+    variant: "bulk-result",
+    regions: ["batch-status", "batch-counters", "batch-rows", "table"],
+    final: `Resultado de importación: ${batch}`,
+    ownHeader: true,
+    status,
+  })),
+] as const;
+
+type Gate = { release: () => void; wait: Promise<void> };
+
+/** Holds only a named read in the mock module served to this browser. */
+async function holdFixtureRead(
+  page: Page,
+  adapter: string,
+  methods: readonly string[],
+  variant: string,
+  maxAlerts?: number,
+) {
+  await page.addInitScript(() => {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate = {
+      release,
+      wait,
+    };
+  });
+  await page.route(
+    new RegExp("/" + adapter + "\\.ts(?:\\?.*)?$"),
+    async (route) => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const declaration = new RegExp(
+        "(async\\s+(?:" + methods.join("|") + ")\\([^)]*\\)\\s*\\{)",
+        "g",
+      );
+      if (!declaration.test(source))
+        throw new Error("No se encontró la lectura del fixture " + adapter);
+      const gated = source.replace(
+          declaration,
+          "$1 if (document.querySelector(" +
+            JSON.stringify(`[data-skeleton-variant="${variant}"]`) +
+            ")) await globalThis.g6SkeletonGate.wait;",
+        );
+      const alertRead = "this.delegate.getDashboardAlerts(filters, signal)";
+      if (maxAlerts !== undefined && !gated.includes(alertRead)) {
+        throw new Error("No se encontró el origen de las alertas de prueba");
+      }
+      await route.fulfill({
+        response,
+        body: maxAlerts === undefined
+          ? gated
+          : gated.replace(alertRead, `${alertRead}.then(items => items.slice(0, ${maxAlerts}))`),
+      });
+    },
+  );
+}
+
+async function captureLoading(
+  page: Page,
+  directory: string,
+  fullPage: boolean,
+) {
+  await mkdir(directory, { recursive: true });
+  const frames: { file: string; time: number }[] = [];
+  if (fullPage) {
+    await page.screenshot({
+      path: join(directory, "estructura.png"),
+      fullPage: true,
+    });
+  }
+  const capture = async () => {
+    const file = "frame-" + String(frames.length).padStart(3, "0") + ".jpg";
+    const time = performance.now();
+    await page.screenshot({
+      path: join(directory, file),
+      type: "jpeg",
+      quality: 86,
+    });
+    frames.push({ file, time });
+  };
+  const starts = performance.now();
+  while (performance.now() - starts < 3900) {
+    await capture();
+    await pause(Math.max(0, 85 - (performance.now() - frames.at(-1)!.time)));
+  }
+  return async () => {
+    await capture();
+    if (fullPage) {
+      await page.screenshot({
+        path: join(directory, "contenido.png"),
+        fullPage: true,
+      });
+    }
+    await writeFile(join(directory, "frames.json"), JSON.stringify(frames));
+  };
+}
+
+for (const screen of screens) {
+  test(`UX-P0-02 · ${screen.id}, estructura inicial y contenido final`, async ({
+    page,
+  }) => {
+    await holdFixtureRead(page, screen.adapter, screen.methods, screen.variant);
+    await page.goto(screen.path, { waitUntil: "commit" });
+    const loading = page.locator(`[data-skeleton-variant="${screen.variant}"]`);
+    await expect(loading).toBeVisible({ timeout: 12000 });
+
+    for (const name of screen.regions) {
+      await expect(
+        loading.locator(`[data-skeleton-region="${name}"]`).first(),
+      ).toBeAttached();
+    }
+
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveCount(screen.ownHeader ? 1 : 0);
+    await expect(
+      loading.locator('[data-skeleton-region="header"]'),
+    ).toHaveCount(screen.ownHeader ? 0 : 1);
+    if (screen.variant === "inventory-dashboard") {
+      await expect(
+        page.getByRole("textbox", { name: "Buscar en inventario" }),
+      ).toBeVisible();
+      await expect(
+        loading.locator('[data-skeleton-region="inventory-kpis"] > *'),
+      ).toHaveCount(12);
+    }
+    if (screen.variant === "product") {
+      await expect(loading.locator("table")).toHaveCount(0);
+    }
+    if (screen.variant === "bulk-progress" || screen.variant === "bulk-result") {
+      await expect(loading.locator('[data-skeleton-region="batch-rows"] thead th')).toHaveCount(8);
+    }
+    const headerTop = screen.ownHeader
+      ? (await heading.boundingBox())?.y
+      : undefined;
+    const navigation = page.getByRole("navigation", {
+      name: "Navegación de la aplicación",
+    });
+    const initialNavigation = await navigation.boundingBox();
+    expect(initialNavigation).not.toBeNull();
+    const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
+    const captureFinal = directory
+      ? await captureLoading(
+          page,
+          join(directory, screen.id),
+          screen.id === "inventario",
+        )
+      : undefined;
+    await page.evaluate(() =>
+      (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release(),
+    );
+    await expect(loading).toHaveCount(0);
+    await expect(heading).toHaveCount(1);
+    if ("final" in screen) await expect(heading).toHaveText(screen.final);
+    if (screen.variant === "inventory-dashboard") {
+      await expect(page.getByRole("region", { name: "Listado de alertas operativas" }))
+        .toHaveAttribute("aria-busy", "false");
+      await expect(page.getByText("Desplázate para ver más", { exact: true })).toBeVisible();
+      await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" }))
+        .toBeVisible();
+    }
+    if ("section" in screen)
+      await expect(
+        page.getByRole("heading", { name: screen.section }),
+      ).toBeVisible();
+    if ("status" in screen)
+      await expect(
+        page.getByText(screen.status, { exact: true }).first(),
+      ).toBeVisible();
+    if (headerTop !== undefined) {
+      const loadedTop = (await heading.boundingBox())?.y;
+      expect(Math.abs((loadedTop ?? Infinity) - headerTop)).toBeLessThanOrEqual(
+        12,
+      );
+    }
+    expect(await navigation.boundingBox()).toEqual(initialNavigation);
+    await captureFinal?.();
+  });
+}
+
+for (const count of [0, 1, 2, undefined]) {
+  const fixture = count === 1 ? "una alerta" : `${count ?? "muchas"} alertas`;
+  test(`UX-P0-02 · Inventario conserva la geometría tras resolver ${fixture}`, async ({ page }) => {
+    await holdFixtureRead(
+      page, "scenarioInventoryAdapter", ["getDashboardAlerts"], "inventory-dashboard", count,
+    );
+    await page.goto("/inventario/dashboard");
+    const region = page.getByRole("region", { name: "Listado de alertas operativas" });
+    const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
+    const distribution = page.getByRole("heading", { name: "Distribución de stock por ubicación física" });
+    const skuTable = page.getByRole("heading", { name: "Inventario analítico por SKU" });
+    await expect(region).toHaveAttribute("aria-busy", "true");
+    // Deja resolver el agregado para medir únicamente el efecto de las alertas.
+    await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const anchors = [region, kpis, distribution, skuTable];
+    const before = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
+    expect(before.every(Boolean)).toBe(true);
+
+    await page.evaluate(() =>
+      (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release(),
+    );
+    await expect(region).toHaveAttribute("aria-busy", "false");
+    const actions = region.getByRole("link");
+    if (count === undefined) {
+      const total = await actions.count();
+      expect(total).toBeGreaterThan(2);
+      await expect(page.getByText(`${total} alertas`, { exact: true })).toBeVisible();
+      await expect(region).toHaveAccessibleDescription("Desplázate para ver más");
+      expect(await region.evaluate((element) => element.scrollHeight)).toBeGreaterThan(
+        await region.evaluate((element) => element.clientHeight),
+      );
+      await region.focus();
+      await expect(region).toBeFocused();
+      await page.keyboard.press("End");
+      await expect.poll(() => region.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      await expect(actions.last()).toBeInViewport();
+    } else {
+      await expect(actions).toHaveCount(count);
+      const label = count === 1 ? "1 alerta" : `${count} alertas`;
+      await expect(page.getByText(label, { exact: true })).toBeVisible();
+      if (count < 2) await expect(region).not.toHaveAccessibleDescription("Desplázate para ver más");
+      if (count === 0) {
+        await expect(region.getByText("Sin alertas operativas activas")).toBeVisible();
+        await expect(page.getByText("Desplázate para ver más", { exact: true })).toHaveCount(0);
+      }
+    }
+    const after = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
+    for (const [index, rect] of after.entries()) {
+      expect(rect).not.toBeNull();
+      const label = ["región de alertas", "KPIs", "distribución", "tabla SKU"][index];
+      expect(Math.abs(rect!.y - before[index]!.y), `${label}: ${before[index]!.y} → ${rect!.y}`).toBeLessThanOrEqual(2);
+    }
+    expect(after[0]?.height).toBe(before[0]?.height);
+  });
+}

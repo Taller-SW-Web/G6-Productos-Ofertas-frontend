@@ -26,6 +26,7 @@ import {
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -52,11 +53,10 @@ export function VariantDetailPage() {
 
   if (loading) {
     return (
-      <Box p="lg">
-        <Text size="sm" c="dimmed">
-          Cargando detalle de la variante...
-        </Text>
-      </Box>
+      <PageSkeleton
+        variant="variant"
+        label="Cargando detalle de la variante..."
+      />
     );
   }
 

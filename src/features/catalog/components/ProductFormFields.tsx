@@ -91,6 +91,8 @@ export function ProductFormFields({
       >
         <Stack gap="md">
           <TextInput
+            data-field="nombre"
+            name="nombre"
             label="Nombre del producto"
             required
             placeholder="Ej. Camiseta Running Endurance"
@@ -100,6 +102,8 @@ export function ProductFormFields({
           />
 
           <Textarea
+            data-field="descripcion"
+            name="descripcion"
             label="Descripción comercial"
             required
             rows={3}
@@ -111,6 +115,8 @@ export function ProductFormFields({
 
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <Select
+              data-field="categoriaId"
+              name="categoriaId"
               label="Categoría"
               required
               data={categoryOptions}
@@ -120,6 +126,8 @@ export function ProductFormFields({
             />
 
             <Select
+              data-field="marcaId"
+              name="marcaId"
               label="Marca"
               required
               data={brandOptions}
@@ -130,6 +138,8 @@ export function ProductFormFields({
 
             <div>
               <Select
+                data-field="tipoProductoId"
+                name="tipoProductoId"
                 label="Tipo de producto"
                 required
                 data={typeOptions}
@@ -187,6 +197,8 @@ export function ProductFormFields({
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <div>
               <TextInput
+                data-field="skuBase"
+                name="skuBase"
                 label="SKU Base"
                 required={!isEdit}
                 placeholder="Ej. CAM-RUN-001"
@@ -206,6 +218,8 @@ export function ProductFormFields({
 
             <div>
               <NumberInput
+                data-field="precioBaseInicial"
+                name="precioBaseInicial"
                 label="Precio base inicial (S/.)"
                 required={!isEdit}
                 min={0.01}
@@ -250,6 +264,8 @@ export function ProductFormFields({
           <Stack gap="md">
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md">
               <NumberInput
+                data-field="pesoKg"
+                name="pesoKg"
                 label="Peso (kg)"
                 min={0.01}
                 step={0.1}
@@ -261,6 +277,8 @@ export function ProductFormFields({
                 error={errors.pesoKg}
               />
               <NumberInput
+                data-field="largoCm"
+                name="largoCm"
                 label="Largo (cm)"
                 min={0.1}
                 step={1}
@@ -272,6 +290,8 @@ export function ProductFormFields({
                 error={errors.largoCm}
               />
               <NumberInput
+                data-field="anchoCm"
+                name="anchoCm"
                 label="Ancho (cm)"
                 min={0.1}
                 step={1}
@@ -283,6 +303,8 @@ export function ProductFormFields({
                 error={errors.anchoCm}
               />
               <NumberInput
+                data-field="altoCm"
+                name="altoCm"
                 label="Alto (cm)"
                 min={0.1}
                 step={1}
@@ -355,11 +377,14 @@ export function ProductFormFields({
                 {attributeSchema.map((schema) => {
                   const currentValue = formData.atributos[schema.caracteristicaId];
                   const label = `${schema.nombre}${schema.obligatorio ? " *" : ""}`;
+                  const field = `attr_${schema.caracteristicaId}`;
+                  const inputProps = { "data-field": field, name: field, error: errors[field] };
 
                   if (schema.tipo === "TEXTO") {
                     return (
                       <TextInput
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={label}
                         placeholder={`Ingresa ${schema.nombre.toLowerCase()}...`}
                         value={currentValue !== undefined ? String(currentValue) : ""}
@@ -377,6 +402,7 @@ export function ProductFormFields({
                     return (
                       <NumberInput
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={`${label} ${schema.unidad ? `(${schema.unidad})` : ""}`}
                         placeholder="0"
                         value={typeof currentValue === "number" ? currentValue : ""}
@@ -400,10 +426,10 @@ export function ProductFormFields({
                     return (
                       <Select
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={label}
                         placeholder="Selecciona una opción"
                         data={opts}
-                        error={errors[`attr_${schema.caracteristicaId}`]}
                         value={currentValue ? String(currentValue) : null}
                         onChange={(val) =>
                           updateAttribute(schema.caracteristicaId, val || "")

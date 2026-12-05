@@ -1,4 +1,5 @@
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useDebouncedValue } from "@mantine/hooks";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -42,15 +43,46 @@ export function InventoryDashboardPage() {
   const mode = useContext(DataModeContext);
   const [params, setParams] = useSearchParams();
 
+  const urlSearch = params.get("search") ?? "";
+  const [searchText, setSearchText] = useState(urlSearch);
+  const [debouncedSearch] = useDebouncedValue(searchText, 250);
+  const committedSearch = useRef(urlSearch);
+
+  useEffect(() => {
+    if (urlSearch === committedSearch.current) return;
+    committedSearch.current = urlSearch;
+    setSearchText(urlSearch);
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const normalized = debouncedSearch.trim();
+    if (debouncedSearch !== searchText || normalized === committedSearch.current) {
+      return;
+    }
+    committedSearch.current = normalized;
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (normalized) nextParams.set("search", normalized);
+      else nextParams.delete("search");
+      return nextParams;
+    });
+  }, [debouncedSearch, searchText, setParams]);
+
   const filters: DashboardFiltersQuery = useMemo(
     () => ({
-      search: params.get("search") ?? "",
+      search: urlSearch,
       category: params.get("category") ?? "all",
       brand: params.get("brand") ?? "all",
       locationId: params.get("locationId") ?? "all",
       status: params.get("status") ?? "all",
     }),
-    [params],
+    [params, urlSearch],
+  );
+  const hasAlertFilters = Boolean(
+    filters.search?.trim() ||
+    [filters.category, filters.brand, filters.locationId, filters.status].some(
+      (value) => value && value !== "all",
+    ),
   );
 
   const {
@@ -59,7 +91,10 @@ export function InventoryDashboardPage() {
     alerts,
     distribution,
     stockItems,
+    aggregateLoading,
+    detailLoading,
     loading,
+    refreshing,
     sections,
     refetch,
   } = useInventoryDashboard(filters);
@@ -88,6 +123,8 @@ export function InventoryDashboardPage() {
   };
 
   const handleResetFilters = () => {
+    committedSearch.current = "";
+    setSearchText("");
     setParams(new URLSearchParams());
   };
 
@@ -229,7 +266,7 @@ export function InventoryDashboardPage() {
     },
   ];
 
-  const tableState = loading
+  const tableState = detailLoading
     ? { status: "loading" as const }
     : sections.stockItems.error
       ? {
@@ -268,18 +305,17 @@ export function InventoryDashboardPage() {
         }
       />
 
-      <Stack gap="xl">
-        <Text
-          size="sm"
-          style={{
-            color: "var(--po-secondary)",
-            fontSize: 14,
-            lineHeight: "20px",
-          }}
-          fw={600}
-        >
-          Panel de solo lectura
-        </Text>
+      <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={aggregateLoading ? "inventory-dashboard" : undefined}>
+        <Group justify="space-between" wrap="nowrap" gap="xs">
+          <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600} truncate>
+            Panel de solo lectura
+          </Text>
+          {refreshing && (
+            <Text size="sm" lh="20px" role="status" truncate>
+              Actualizando datos de inventario…
+            </Text>
+          )}
+        </Group>
 
         {isRevisionMode && <DevScenarioSelector />}
 
@@ -322,7 +358,8 @@ export function InventoryDashboardPage() {
           </Title>
           <DashboardAlerts
             alerts={alerts}
-            loading={loading}
+            filtered={hasAlertFilters}
+            loading={detailLoading}
             error={sections.alerts.error}
             blockedReason={sections.alerts.blockedReason}
             onRetry={refetch}
@@ -342,13 +379,15 @@ export function InventoryDashboardPage() {
             )}
           </Group>
           <Text size="sm" mb="sm">
+            La búsqueda por SKU y los filtros de estado, categoría, marca y ubicación
+            se aplican a las alertas y a la tabla.{" "}
             {mode === "api"
-              ? "Estos indicadores globales solo admiten el filtro de ubicación. La búsqueda por SKU, categoría, marca y estado se aplica a la tabla inferior."
-              : "La búsqueda por SKU y estado se aplica a la tabla inferior; los indicadores admiten categoría, marca y ubicación."}
+              ? "Los indicadores y la distribución solo admiten el filtro de ubicación."
+              : "Los indicadores y la distribución admiten categoría, marca y ubicación."}
           </Text>
           <DashboardKpiGrid
             kpis={kpis}
-            loading={loading}
+            loading={aggregateLoading}
             error={sections.kpis.error}
             blockedReason={sections.kpis.blockedReason}
             onRetry={refetch}
@@ -358,7 +397,7 @@ export function InventoryDashboardPage() {
         {/* Zona 4: Distribución por ubicación */}
         <LocationDistributionTable
           distribution={distribution}
-          loading={loading}
+          loading={aggregateLoading}
           error={sections.distribution.error}
           blockedReason={sections.distribution.blockedReason}
           onRetry={refetch}
@@ -367,15 +406,15 @@ export function InventoryDashboardPage() {
         {/* Zona 5: Tabla analítica de inventario */}
         <SectionCard
           title="Inventario analítico por SKU"
-          description="Consulta saldos físicos por SKU y ubicación. Los filtros de categoría y marca se aplican sobre los metadatos de Catálogo; el cálculo agregado de KPIs normativos no admite filtros de estado de stock (status), catálogo ni texto libre en el contrato actual."
+          description="Consulta saldos físicos por SKU y ubicación. Los filtros de categoría y marca usan los metadatos de Catálogo."
         >
           <Stack gap="md">
             <FilterBar>
               <TextInput
                 placeholder="Buscar SKU o producto..."
                 leftSection={<IconSearch size={16} />}
-                value={filters.search ?? ""}
-                onChange={(e) => handleFilterChange("search", e.currentTarget.value)}
+                value={searchText}
+                onChange={(e) => setSearchText(e.currentTarget.value)}
                 style={{ flex: 1, minWidth: 220 }}
                 aria-label="Buscar en inventario"
               />

@@ -1,0 +1,37 @@
+# Cobertura de cargas iniciales UX-P0-02
+
+PR [#119](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-frontend/pull/119) · Issue [#114](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-frontend/issues/114)
+
+**Inventario, código comprobado y capturas actualizadas** `340b384d5488ef69f9058b277b9822e01d555d5b`.
+
+Las grabaciones de Catálogo, Pricing y Bulk corresponden a `dfe9d848122b7615f9654a2d7049a1dba978b619`. Los clips de Combos, Marca, Categoría, Promoción, Recomendación y Cupón se conservan de `006cf917e10445494a086a2bcb21e74efdfc82c0`.
+
+Las pruebas esperan una lectura controlada de un fixture mock en Chromium a 1440 × 900. La aplicación conserva sus tiempos normales. Las dos capturas de Inventario muestran el contenido por debajo del primer viewport.
+
+| Área | Estructura comprobada | Evidencia |
+| --- | --- | --- |
+| Catálogo | Identidad, zona de SKU neutra, características y columna lateral. La misma carga inicial admite un producto simple o con variantes. Preparación con tarjetas de Pricing e Inventario y checklist. | [Detalle con variantes](P0/ux-p0-02-skeleton-loading.gif) · [Detalle simple](P0/skeletons/catalogo-simple.gif) · [Preparación](P0/skeletons/preparacion-producto.gif) |
+| Inventario | Alertas en una región desplazable de altura estable, con contador y aviso si la lista desborda. La consulta general vacía, el filtro sin coincidencias y el fallo de consulta tienen mensajes distintos. Los KPI y la distribución se conservan al buscar o filtrar por estado. | [Dashboard](P0/skeletons/inventario.gif) · [Carga completa](P0/skeletons/inventario-estructura.png) · [Contenido completo](P0/skeletons/inventario-contenido.png) · [Filtro sin coincidencias](P0/skeletons/inventario-sin-coincidencias.png) |
+| Combos | Resumen comercial, precios de referencia y componentes. | [Detalle de combo](P0/skeletons/combos.gif) |
+| Taxonomía | Marca, categoría, valores y asociación de características. Las vistas con cabecera propia la conservan. | [Marca](P0/skeletons/taxonomia.gif) · [Categoría](P0/skeletons/categorias.gif) |
+| Promociones | Configuración, alcance y política de combinación. | [Promoción](P0/skeletons/promociones.gif) |
+| Recomendaciones | Datos de la regla y productos candidatos. | [Regla de recomendación](P0/skeletons/recomendaciones.gif) |
+| Cupones | Configuración y límites. | [Detalle de cupón](P0/skeletons/cupones.gif) |
+| Pricing y Price Audit | Edición con resumen, importe, moneda, acciones de oferta y motivo. Lote de precios con tres contadores y cinco columnas; auditoría con filtros y siete columnas. | [Edición de precio](P0/skeletons/precios-edicion.gif) · Pruebas de lote de precios y auditoría |
+| Bulk | Seguimiento y resultado con contadores, dominios y ocho columnas. | [Evidencias de estados Bulk](#estados-de-bulk) |
+
+`tests/skeleton-families.spec.ts` cubre 19 rutas y mide las posiciones de alertas, KPI, distribución y tabla SKU para cero, una, dos y muchas alertas, con una tolerancia de 2 px. Comprueba el contador, la descripción accesible del aviso y que la tecla Fin permite alcanzar el último enlace. `tests/inventory.spec.ts` diferencia consulta vacía, filtro sin coincidencias y fallo. La prueba de búsqueda y estado verifica el mismo contenido en KPI y distribución mientras cambian las alertas y la tabla. `useInventoryDashboardH4.spec.ts` comprueba el número de llamadas y la cancelación independiente del detalle.
+
+## Estados de Bulk
+
+| Estado | Fixture o recorrido | Evidencia |
+| --- | --- | --- |
+| Admisión `202` | Alta CSV en modo mock. Respuesta en cola. | [Admisión](P0/ux-p0-03-06-08-estados-bulk.gif) |
+| Procesamiento | Fixture mock `batch-processing`. | [Seguimiento](P0/skeletons/carga-masiva.gif) |
+| Éxito terminal | Fixture mock `batch-completed`. | [Completado](P0/skeletons/bulk-exito.gif) |
+| Resultado mixto terminal | Fixture mock `batch-partial`. | [Completado con observaciones](P0/skeletons/bulk-mixto.gif) |
+| Fallo terminal | Fixture mock `batch-failed-general`. | [Fallo general](P0/skeletons/bulk-fallo.gif) |
+
+Los fixtures terminales son lotes independientes con resultados preparados. El flujo Bulk y su semántica de estados ya existían. Este PR ajusta sus cargas iniciales y prueba y documenta esos estados. La evidencia autenticada de una importación terminal en servicios reales sigue pendiente.
+
+[Matriz de los ocho criterios P0 y backlog P1/P2](MATRIZ_EVIDENCIAS_UI_UX_H6.md).

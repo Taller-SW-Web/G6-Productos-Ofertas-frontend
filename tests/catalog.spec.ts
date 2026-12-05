@@ -99,7 +99,9 @@ test.describe("MK-003 Gestión de productos (CRUD principal)", () => {
 
     // Check minimum validation triggers
     await page.getByRole("button", { name: "Guardar borrador" }).click();
-    await expect(page.getByText("El nombre es obligatorio.")).toBeVisible();
+    await expect(
+      page.getByRole("paragraph").filter({ hasText: "El nombre es obligatorio." }),
+    ).toBeVisible();
 
     // Fill minimum required data
     await page.getByLabel("Nombre del producto").fill("Casaca Polar Andina");
@@ -136,7 +138,9 @@ test.describe("MK-003 Gestión de productos (CRUD principal)", () => {
 
     await page.getByRole("button", { name: "Guardar borrador" }).click();
     await expect(
-      page.getByText("El SKU base \"CAM-RUN\" ya está registrado en el catálogo."),
+      page
+        .getByRole("paragraph")
+        .filter({ hasText: "El SKU base \"CAM-RUN\" ya está registrado en el catálogo." }),
     ).toBeVisible();
 
     // Form inputs must remain preserved

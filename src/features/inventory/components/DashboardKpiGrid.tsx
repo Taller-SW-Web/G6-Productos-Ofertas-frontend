@@ -1,5 +1,5 @@
-import { Button, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
-import { FeedbackAlert, MetricCard } from "../../../components/shared";
+import { Button, SimpleGrid, Stack, Text } from "@mantine/core";
+import { FeedbackAlert, MetricCard, MetricsSkeleton } from "../../../components/shared";
 import type { InventoryKpiSummary } from "../services/inventoryTypes";
 
 interface DashboardKpiGridProps {
@@ -66,15 +66,12 @@ export function DashboardKpiGrid({
     );
   }
 
-  if (loading || !kpis) {
+  if (loading) {
     return (
-      <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="lg">
-        {Array.from({ length: 12 }).map((_, i) => (
-          <Skeleton key={i} height={130} radius="sm" />
-        ))}
-      </SimpleGrid>
+      <MetricsSkeleton count={12} region="inventory-kpis" />
     );
   }
+  if (!kpis) return null;
 
   return (
     <Stack gap="sm">

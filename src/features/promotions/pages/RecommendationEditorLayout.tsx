@@ -7,8 +7,8 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { Button, Skeleton, Stack, Text } from "@mantine/core";
-import { EmptyState, FeedbackAlert } from "../../../components/shared";
+import { Button, Stack } from "@mantine/core";
+import { EmptyState, FeedbackAlert, PageSkeleton } from "../../../components/shared";
 import { useAdministrationRead } from "../hooks/useAdministrationRead";
 import { useAdministrationEditor } from "../hooks/useAdministrationEditor";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
@@ -60,10 +60,7 @@ export function RecommendationEditorLayout({
   const state = useAdministrationRead(ruleId ?? kind, read);
   if (state.status === "loading")
     return (
-      <Stack role="status">
-        <Text>Cargando regla…</Text>
-        <Skeleton height={200} />
-      </Stack>
+      <PageSkeleton variant="recommendation-form" label="Cargando regla…" />
     );
   if (state.status === "error")
     return (

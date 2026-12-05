@@ -7,7 +7,6 @@ import {
   Card,
   Group,
   Image,
-  Loader,
   SimpleGrid,
   Stack,
   Table,
@@ -25,6 +24,7 @@ import {
 import {
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -72,12 +72,10 @@ export function ProductDetailPage({ initialDialog }: ProductDetailPageProps) {
 
   if (detailState.status === "loading") {
     return (
-      <Stack align="center" justify="center" py={80}>
-        <Loader size="lg" />
-        <Text size="sm" c="dimmed">
-          Cargando detalle del producto...
-        </Text>
-      </Stack>
+      <PageSkeleton
+        variant="product"
+        label="Cargando detalle del producto..."
+      />
     );
   }
 
@@ -199,7 +197,7 @@ export function ProductDetailPage({ initialDialog }: ProductDetailPageProps) {
 
       <Group align="flex-start" gap="xl" wrap="wrap">
         {/* Main Column */}
-        <Box style={{ flex: "1 1 600px", minWidth: 320 }}>
+        <Box style={{ flex: "1 1 600px", minWidth: "min(320px, 100%)" }}>
           <Stack gap="xl">
             {/* Identity and general info */}
             <SectionCard title="Identidad y Clasificación">

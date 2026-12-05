@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Group, Loader, Radio, Select, Stack, Text } from "@mantine/core";
-import { FeedbackAlert, PageHeader, SectionCard } from "../../../components/shared";
+import { Button, Group, Radio, Select, Stack, Text } from "@mantine/core";
+import {
+  FeedbackAlert,
+  PageHeader,
+  PageSkeleton,
+  SectionCard,
+} from "../../../components/shared";
 import { useAsociarCaracteristica } from "../hooks/useAsociarCaracteristica";
 import { useCaracteristicasDisponibles } from "../hooks/useCaracteristicasDisponibles";
 import type { CharacteristicType } from "../types";
@@ -88,10 +93,11 @@ function ProductTypeAssociateContent({ id }: { id: string }) {
         )}
 
         {cargandoDisponibles && (
-          <Group gap="sm" role="status">
-            <Loader size="sm" />
-            <Text size="sm">Cargando características disponibles…</Text>
-          </Group>
+          <PageSkeleton
+            variant="characteristic-association"
+            withHeader={false}
+            label="Cargando características disponibles…"
+          />
         )}
 
         {errorDisponibles && (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Group, Select, Stack, Text } from "@mantine/core";
 import { Link, useSearchParams } from "react-router-dom";
-import { EmptyState, FeedbackAlert } from "../../../components/shared";
+import { EmptyState, FeedbackAlert, PageSkeleton } from "../../../components/shared";
 import { usePricingRead } from "../hooks/usePricingRequest";
 import { priceChannelLabel } from "../services/pricePresentation";
 import type { PricingCatalogSelection, PricingProductOption, PriceChannel, PriceTarget } from "../services/pricingRepository";
@@ -22,7 +22,9 @@ export function ApiCurrentPricePage({ selection }: { selection: PricingCatalogSe
       requiresTarget={false}
       actions={<Button component={Link} to={"/precios/importar?" + params} variant="outline">Cargas de precios</Button>}
     >
-      {state.status === "loading" && <Text size="sm" role="status">Cargando productos…</Text>}
+      {state.status === "loading" && (
+        <PageSkeleton variant="price-target" withHeader={false} label="Cargando productos…" />
+      )}
       {state.status === "error" && (
         <FeedbackAlert semantic="error" title="Selección no disponible" actions={
           <Button variant="outline" onClick={() => setRetry(value => value + 1)}>Volver a cargar productos</Button>
@@ -69,7 +71,7 @@ function PriceSelection({ selection, firstPage }: {
   };
 
   if (targetId && !known && direct.status === "loading") {
-    return <Text size="sm" role="status">Verificando el producto o SKU…</Text>;
+    return <PageSkeleton variant="price-target" withHeader={false} label="Verificando el producto o SKU…" />;
   }
   return (
     <Stack gap="lg">
