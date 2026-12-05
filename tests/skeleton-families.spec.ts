@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -31,6 +31,21 @@ const screens = [
     regions: ["identity", "sku-section", "technical-attributes", "publication-image"],
     final: "Mochila Deportiva Endurance",
     section: "Perfil Físico del SKU Simple",
+    ownHeader: false,
+  },
+  {
+    id: "catalogo-edicion",
+    path: "/productos/PROD-MOCH-001/editar",
+    adapter: "mockCatalogRepository",
+    methods: ["getById"],
+    variant: "product-edit",
+    regions: [
+      "product-form-identity",
+      "product-form-sales",
+      "product-form-physical",
+      "product-form-media",
+    ],
+    final: "Editar: Mochila Deportiva Endurance",
     ownHeader: false,
   },
   {
@@ -301,6 +316,46 @@ async function captureLoading(
   };
 }
 
+type LayoutRegion = {
+  placeholder: string;
+  content: Locator;
+  maxShift: number;
+};
+
+function productLayout(page: Page, variant: string): LayoutRegion[] {
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  if (variant === "product-edit") {
+    return [
+      { placeholder: "product-form-identity", content: region("1. Identidad y Datos Generales"), maxShift: 8 },
+      { placeholder: "product-form-sales", content: region("2. Modelo de Venta y Precio Inicial"), maxShift: 22 },
+      { placeholder: "product-form-physical", content: region("3. Perfil Físico"), maxShift: 32 },
+      { placeholder: "product-form-media", content: region("4. Imagen y Características Técnicas"), maxShift: 52 },
+    ];
+  }
+  if (variant === "product") {
+    return [
+      { placeholder: "identity", content: region("Identidad y Clasificación"), maxShift: 8 },
+      {
+        placeholder: "sku-section",
+        content: page.getByRole("region", { name: /Perfil Físico del SKU Simple|Variantes y SKUs Vendibles/ }),
+        maxShift: 20,
+      },
+      { placeholder: "technical-attributes", content: region("Características Técnicas"), maxShift: 100 },
+      {
+        placeholder: "publication-image",
+        content: page.getByText("Imagen de publicación", { exact: true }).locator(".."),
+        maxShift: 8,
+      },
+      {
+        placeholder: "preparation-status",
+        content: page.getByText("Estado de preparación", { exact: true }).locator("../.."),
+        maxShift: 40,
+      },
+    ];
+  }
+  return [];
+}
+
 for (const screen of screens) {
   test(`UX-P0-02 · ${screen.id}, estructura inicial y contenido final`, async ({
     page,
@@ -330,7 +385,9 @@ for (const screen of screens) {
       ).toHaveCount(12);
     }
     if (screen.variant === "product") {
-      await expect(loading.locator("table")).toHaveCount(0);
+      const sku = loading.locator('[data-skeleton-region="sku-section"]');
+      await expect(sku).toBeVisible();
+      await expect(sku.locator("table, input, button")).toHaveCount(0);
     }
     if (screen.variant === "bulk-progress" || screen.variant === "bulk-result") {
       await expect(loading.locator('[data-skeleton-region="batch-rows"] thead th')).toHaveCount(8);
@@ -343,12 +400,17 @@ for (const screen of screens) {
     });
     const initialNavigation = await navigation.boundingBox();
     expect(initialNavigation).not.toBeNull();
+    const layout = productLayout(page, screen.variant);
+    if (layout.length > 0) await page.evaluate(() => document.fonts.ready);
+    const before = await Promise.all(layout.map(({ placeholder }) =>
+      loading.locator(`[data-skeleton-region="${placeholder}"]`).boundingBox(),
+    ));
     const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
     const captureFinal = directory
       ? await captureLoading(
           page,
           join(directory, screen.id),
-          screen.id === "inventario",
+          screen.id === "inventario" || layout.length > 0,
         )
       : undefined;
     await page.evaluate(() =>
@@ -372,6 +434,25 @@ for (const screen of screens) {
       await expect(
         page.getByText(screen.status, { exact: true }).first(),
       ).toBeVisible();
+    if (screen.id === "catalogo") {
+      await expect(page.getByRole("columnheader", { name: "SKU Vendible" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Perfil Físico del SKU Simple" })).toHaveCount(0);
+    }
+    if (screen.id === "catalogo-simple") {
+      await expect(page.getByText("Peso", { exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Variantes y SKUs Vendibles" })).toHaveCount(0);
+    }
+    if (screen.id === "catalogo-edicion") {
+      await expect(page.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
+    }
+    for (const [index, { placeholder, content, maxShift }] of layout.entries()) {
+      await expect(content).toBeVisible();
+      const initial = before[index]!;
+      const final = (await content.boundingBox())!;
+      expect.soft(Math.abs(final.x - initial.x), `${placeholder}: columna`).toBeLessThanOrEqual(2);
+      expect.soft(Math.abs(final.width - initial.width), `${placeholder}: ancho`).toBeLessThanOrEqual(2);
+      expect.soft(Math.abs(final.y - initial.y), `${placeholder}: inicio ${initial.y} → ${final.y}`).toBeLessThanOrEqual(maxShift);
+    }
     if (headerTop !== undefined) {
       const loadedTop = (await heading.boundingBox())?.y;
       expect(Math.abs((loadedTop ?? Infinity) - headerTop)).toBeLessThanOrEqual(

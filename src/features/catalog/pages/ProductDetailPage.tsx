@@ -124,6 +124,7 @@ export function ProductDetailPage({ initialDialog }: ProductDetailPageProps) {
   return (
     <Stack gap="xl">
       <PageHeader
+        actionsBelow
         title={p.name}
         description={`SKU Base: ${p.skuBase ?? "Sin SKU base"} · Modelo: ${p.hasVariants ? "Con variantes" : "Simple"}`}
         breadcrumbs={[

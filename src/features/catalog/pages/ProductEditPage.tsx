@@ -55,7 +55,7 @@ export function ProductEditPage() {
   if (detailState.status === "loading") {
     return (
       <PageSkeleton
-        variant="form"
+        variant="product-edit"
         label="Cargando datos del producto..."
       />
     );
@@ -222,11 +222,6 @@ function ProductEditFormContent({
         onSelectField={(key) => focusFieldByKey(formRef.current, key)}
       />
 
-      {schemaLoading && (
-        <FeedbackAlert semantic="info" title="Cargando esquema">
-          Confirmando las características de Taxonomía…
-        </FeedbackAlert>
-      )}
       {schemaError && (
         <FeedbackAlert semantic="error" title="Esquema no disponible">
           {schemaError}
@@ -246,6 +241,7 @@ function ProductEditFormContent({
             brands={brands}
             productTypes={productTypes}
             attributeSchema={attributeSchema}
+            schemaLoading={schemaLoading}
             schemaConfirmed={schemaConfirmed}
             isEdit={true}
             canCorrectType={canCorrectType}

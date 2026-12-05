@@ -35,6 +35,7 @@ interface ProductFormFieldsProps {
   brands: TaxonomyBrand[];
   productTypes: TaxonomyProductType[];
   attributeSchema: AttributeSchema[];
+  schemaLoading?: boolean;
   schemaConfirmed: boolean;
   isEdit?: boolean;
   canCorrectType?: boolean;
@@ -56,6 +57,7 @@ export function ProductFormFields({
   brands,
   productTypes,
   attributeSchema,
+  schemaLoading = false,
   schemaConfirmed,
   isEdit = false,
   canCorrectType = false,
@@ -366,7 +368,11 @@ export function ProductFormFields({
               Características técnicas del tipo {schemaConfirmed ? `(${attributeSchema.length})` : "(sin confirmar)"}
             </Text>
 
-            {!schemaConfirmed ? (
+            {schemaLoading ? (
+              <Text size="sm" c="dimmed" role="status">
+                Confirmando las características de Taxonomía…
+              </Text>
+            ) : !schemaConfirmed ? (
               <Text size="sm" c="dimmed">Las características no están disponibles hasta confirmar el esquema.</Text>
             ) : attributeSchema.length === 0 ? (
               <Text size="sm" c="dimmed">

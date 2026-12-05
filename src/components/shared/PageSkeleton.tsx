@@ -8,6 +8,7 @@ import {
   Stack,
   Table,
   Text,
+  type SimpleGridProps,
 } from "@mantine/core";
 import { tokens } from "../../theme/tokens";
 
@@ -23,6 +24,7 @@ export type PageSkeletonVariant =
   | "audit"
   | "schema"
   | "form"
+  | "product-edit"
   | "brand-form"
   | "category-form"
   | "characteristic-form"
@@ -112,20 +114,39 @@ export function TableSkeleton({
   );
 }
 
-function Panel({ region, children }: { region: string; children: ReactNode }) {
+function Panel({
+  region,
+  description = false,
+  children,
+}: {
+  region: string;
+  description?: boolean;
+  children: ReactNode;
+}) {
   return (
     <Paper withBorder p="lg" data-skeleton-region={region}>
       <Stack gap="md">
-        <Skeleton height={20} width="32%" />
+        {description ? (
+          <Stack gap="xs">
+            <Skeleton height={28} width="48%" />
+            <Skeleton height={20} width="72%" />
+          </Stack>
+        ) : (
+          <Skeleton height={20} width="32%" />
+        )}
         {children}
       </Stack>
     </Paper>
   );
 }
 
-function Facts({ count, fields = false }: { count: number; fields?: boolean }) {
+function Facts({ count, fields = false, cols = grid }: {
+  count: number;
+  fields?: boolean;
+  cols?: SimpleGridProps["cols"];
+}) {
   return (
-    <SimpleGrid cols={grid} spacing="md">
+    <SimpleGrid cols={cols} spacing="md">
       {Array.from({ length: count }, (_, i) => (
         <Stack key={i} gap={6}>
           <Skeleton height={12} width="45%" />
@@ -187,7 +208,45 @@ export function MetricsSkeleton({
   );
 }
 
-function CatalogDetail({ product }: { product: boolean }) {
+function ProductDetailSkeleton() {
+  return (
+    <Group align="flex-start" gap="xl" wrap="wrap">
+      <Stack gap="xl" style={{ flex: "1 1 600px", minWidth: "min(320px, 100%)" }}>
+        <Panel region="identity">
+          <Skeleton height={20} width="88%" />
+          <Facts count={6} cols={{ base: 2, sm: 3 }} />
+        </Panel>
+        <Panel region="sku-section" description>
+          {/* Both models use this slot. Its contents depend on the confirmed product. */}
+          <Skeleton height={156} />
+        </Panel>
+        <Panel region="technical-attributes">
+          <Skeleton height={42} width="72%" />
+        </Panel>
+      </Stack>
+      <Stack gap="xl" style={{ flex: "0 0 320px", maxWidth: "100%", width: 320 }}>
+        <Paper withBorder p="lg" data-skeleton-region="publication-image">
+          <Stack gap="xs">
+            <Skeleton height={20} width="55%" />
+            <Skeleton height={210} />
+          </Stack>
+        </Paper>
+        <Panel region="preparation-status">
+          <Stack gap="xs">
+            {[0, 1].map((row) => (
+              <Group key={row} justify="space-between" wrap="nowrap">
+                <Skeleton height={16} width="32%" />
+                <Skeleton height={24} width="35%" />
+              </Group>
+            ))}
+          </Stack>
+        </Panel>
+      </Stack>
+    </Group>
+  );
+}
+
+function VariantDetailSkeleton() {
   return (
     <Group align="flex-start" gap="xl" wrap="wrap">
       <Stack gap="xl" style={{ flex: "1 1 600px", minWidth: "min(320px, 100%)" }}>
@@ -195,13 +254,8 @@ function CatalogDetail({ product }: { product: boolean }) {
           <Skeleton height={16} width="88%" />
           <Facts count={6} />
         </Panel>
-        <Panel region={product ? "sku-section" : "physical-profile"}>
-          {product ? (
-            <Stack gap="sm">
-              <Skeleton height={14} width="64%" />
-              <Skeleton height={104} />
-            </Stack>
-          ) : <Facts count={4} />}
+        <Panel region="physical-profile">
+          <Facts count={4} />
         </Panel>
         <Panel region="technical-attributes">
           <Facts count={4} />
@@ -209,13 +263,83 @@ function CatalogDetail({ product }: { product: boolean }) {
       </Stack>
       <Stack gap="xl" style={{ flex: "0 1 320px", maxWidth: "100%", width: 320 }}>
         <Panel region="publication-image">
-          <Skeleton height={product ? 224 : 156} />
+          <Skeleton height={156} />
         </Panel>
         <Panel region="preparation-status">
           <Facts count={2} />
         </Panel>
       </Stack>
     </Group>
+  );
+}
+
+function EditField({ height = 40 }: { height?: number }) {
+  return (
+    <Stack gap={4}>
+      <Skeleton height={20} width="45%" />
+      <Skeleton height={height} />
+    </Stack>
+  );
+}
+
+function ProductEditSkeleton() {
+  return (
+    <Stack gap="xl" maw={880}>
+      <Panel region="product-form-identity" description>
+        <EditField />
+        <EditField height={100} />
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+          <EditField />
+          <EditField />
+          <Stack gap={4}>
+            <EditField />
+            <Skeleton height={32} width="90%" />
+          </Stack>
+        </SimpleGrid>
+      </Panel>
+      <Panel region="product-form-sales" description>
+        <Stack gap="xs">
+          <Skeleton height={20} width={112} />
+          <Stack gap="xl">
+            {[0, 1].map((option) => (
+              <Group key={option} gap="xs" mih={32}>
+                <Skeleton circle height={20} />
+                <Skeleton height={16} width={option === 0 ? "44%" : "52%"} />
+              </Group>
+            ))}
+          </Stack>
+          <Skeleton height={20} width="42%" />
+        </Stack>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+          {[0, 1].map((field) => (
+            <Stack key={field} gap={4}>
+              <EditField />
+              <Skeleton height={16} width="82%" />
+            </Stack>
+          ))}
+        </SimpleGrid>
+      </Panel>
+      <Panel region="product-form-physical" description>
+        <Skeleton height={50} />
+        <Skeleton height={20} width="49%" />
+        <Skeleton height={20} width="80%" />
+      </Panel>
+      <Panel region="product-form-media" description>
+        <Stack gap={6}>
+          <EditField />
+          <Skeleton height={100} width={100} />
+          <Skeleton height={16} width="48%" />
+        </Stack>
+        <Stack gap="sm">
+          <Skeleton height={20} width="40%" />
+          <Skeleton height={60} width="80%" />
+        </Stack>
+      </Panel>
+      <Group gap="md" mt="md">
+        <Skeleton height={40} width={156} />
+        <Skeleton height={40} width={108} />
+      </Group>
+    </Stack>
   );
 }
 
@@ -273,8 +397,9 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
         </Stack>
       );
     case "product":
+      return <ProductDetailSkeleton />;
     case "variant":
-      return <CatalogDetail product={variant === "product"} />;
+      return <VariantDetailSkeleton />;
     case "entity":
       return (
         <Panel region="identity">
@@ -330,6 +455,8 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
     case "form":
     case "thresholds":
       return <Editor variant={variant} />;
+    case "product-edit":
+      return <ProductEditSkeleton />;
     case "brand-form":
       return (
         <Panel region="brand-fields">
@@ -607,38 +734,54 @@ export function PageSkeleton({
   label = "Cargando contenido…",
   withHeader = variant !== "shell",
 }: PageSkeletonProps) {
+  const productPage = variant === "product" || variant === "product-edit";
   return (
     <Stack
       data-testid="page-skeleton"
       data-skeleton-variant={variant}
-      gap="lg"
+      gap={productPage ? "xl" : "lg"}
       role="status"
       aria-busy="true"
       aria-label={label}
     >
       {withHeader && (
-        <Stack gap="sm" data-skeleton-region="header" aria-hidden="true">
+        <Stack
+          gap="sm"
+          mb={productPage ? "lg" : undefined}
+          data-skeleton-region="header"
+          aria-hidden="true"
+        >
           <Skeleton height={18} width={190} />
-          <Group justify="space-between" wrap="wrap">
+          <Group justify="space-between" align={productPage ? "flex-start" : undefined} wrap="wrap">
             <Stack gap="sm" style={{ flex: "1 1 420px" }}>
-              <Skeleton height={36} width="58%" />
-              <Skeleton height={16} width="76%" />
-            </Stack>
-            <Group gap="xs">
-              {variant === "product" || variant === "variant" ? (
-                [0, 1, 2].map((action) => (
-                  <Skeleton key={action} height={40} width={82} />
-                ))
+              <Skeleton height={productPage ? 40 : 36} width="58%" />
+              {productPage ? (
+                <Text size="sm" c="dimmed">{label}</Text>
               ) : (
-                <Skeleton height={40} width={146} />
+                <Skeleton height={16} width="76%" />
               )}
-            </Group>
+            </Stack>
+            {!productPage && (
+              <Group gap="xs">
+                {variant === "variant" ? (
+                  [0, 1, 2].map((action) => (
+                    <Skeleton key={action} height={40} width={82} />
+                  ))
+                ) : (
+                  <Skeleton height={40} width={146} />
+                )}
+              </Group>
+            )}
           </Group>
+          {variant === "product" && (
+            <Group gap="sm" mt="md">
+              <Skeleton height={40} width={172} />
+              <Skeleton height={40} width={178} />
+            </Group>
+          )}
         </Stack>
       )}
-      <Text size="xs" c="dimmed">
-        {label}
-      </Text>
+      {(!productPage || !withHeader) && <Text size="xs" c="dimmed">{label}</Text>}
       <Stack gap="xl" aria-hidden="true">
         <PageBody variant={variant} />
       </Stack>
