@@ -197,7 +197,7 @@ export function ProductDetailPage({ initialDialog }: ProductDetailPageProps) {
 
       <Group align="flex-start" gap="xl" wrap="wrap">
         {/* Main Column */}
-        <Box style={{ flex: "1 1 600px", minWidth: 320 }}>
+        <Box style={{ flex: "1 1 600px", minWidth: "min(320px, 100%)" }}>
           <Stack gap="xl">
             {/* Identity and general info */}
             <SectionCard title="Identidad y Clasificación">

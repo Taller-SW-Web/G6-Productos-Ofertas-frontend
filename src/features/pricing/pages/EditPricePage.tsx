@@ -64,7 +64,7 @@ function EditContent() {
         maw={480}
       />
       {read.state.status === "loading" && (
-        <PageSkeleton variant="characteristic-form" withHeader={false} label="Cargando objetivo de escritura…" />
+        <PageSkeleton variant="price-edit" withHeader={false} label="Cargando objetivo de escritura…" />
       )}
       {read.state.status === "error" && (
         <FeedbackAlert semantic="error" title="Lectura requerida para editar">

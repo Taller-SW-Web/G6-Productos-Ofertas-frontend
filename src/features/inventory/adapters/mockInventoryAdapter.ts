@@ -536,8 +536,10 @@ export class MockInventoryAdapter implements InventoryRepository {
     return result;
   }
 
-  async getStockItems(filters?: StockFiltersQuery): Promise<StockItem[]> {
+  async getStockItems(filters?: StockFiltersQuery, signal?: AbortSignal): Promise<StockItem[]> {
+    signal?.throwIfAborted();
     await this.refreshCatalogMetadata();
+    signal?.throwIfAborted();
     return this.queryStockItems(filters).map(item => ({ ...item }));
   }
 
@@ -860,8 +862,11 @@ export class MockInventoryAdapter implements InventoryRepository {
 
   async getDashboardAlerts(
     filters?: DashboardFiltersQuery,
+    signal?: AbortSignal,
   ): Promise<InventoryAlert[]> {
+    signal?.throwIfAborted();
     await this.refreshCatalogMetadata();
+    signal?.throwIfAborted();
     const items = this.queryStockItems({
       search: filters?.search,
       category: filters?.category,

@@ -42,6 +42,19 @@ export interface UseProductFormOptions {
   onSuccess?: (product: ProductDetailView) => void;
 }
 
+function hasPendingChanges(current: ProductFormData, saved: ProductFormData): boolean {
+  const { atributos: currentAttributes, ...currentFields } = current;
+  const { atributos: savedAttributes, ...savedFields } = saved;
+  if ((Object.keys(currentFields) as (keyof typeof currentFields)[]).some(
+    (key) => !Object.is(currentFields[key], savedFields[key]),
+  )) return true;
+
+  const attributeIds = new Set([...Object.keys(currentAttributes), ...Object.keys(savedAttributes)]);
+  return [...attributeIds].some(
+    (id) => !Object.is(currentAttributes[id] ?? "", savedAttributes[id] ?? ""),
+  );
+}
+
 export function useProductForm({
   initialProduct,
   scenario,
@@ -116,7 +129,8 @@ export function useProductForm({
   const [classifiedError, setClassifiedError] = useState<ClassifiedUiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
-  const [isDirty, setIsDirty] = useState(false);
+  const [savedForm, setSavedForm] = useState(formData);
+  const isDirty = hasPendingChanges(formData, savedForm);
   const [writeOutcomeUnknown, setWriteOutcomeUnknown] = useState(false);
   const [reconciledProductId, setReconciledProductId] = useState<string | null>(null);
   const reconcileCreateBySku = async () => {
@@ -162,12 +176,14 @@ export function useProductForm({
           const firstCat = cats[0]?.id || "";
           const firstBrd = brds[0]?.id || "";
           const firstType = types[0]?.id || "";
-          setFormData((prev) => ({
+          const withDefaults = (prev: ProductFormData): ProductFormData => ({
             ...prev,
             categoriaId: prev.categoriaId || firstCat,
             marcaId: prev.marcaId || firstBrd,
             tipoProductoId: prev.tipoProductoId || firstType,
-          }));
+          });
+          setFormData(withDefaults);
+          setSavedForm(withDefaults);
         }
         setLoadingMasters(false);
       })
@@ -193,16 +209,20 @@ export function useProductForm({
         setSchemaResult({ typeId: formData.tipoProductoId, service: taxonomyService, attributes: schemas });
         // Historical mocks sometimes stored an option ID in valor. Accept it only
         // when the confirmed provider lists that exact ID; never infer from labels.
-        if (initialProduct) setFormData((previous) => {
-          const atributos = { ...previous.atributos };
-          initialProduct.attributes.forEach((attribute) => {
-            if (attribute.tipo !== "LISTA" || attribute.valorId !== undefined || atributos[attribute.caracteristicaId] !== "") return;
-            const option = schemas.find((schema) => schema.caracteristicaId === attribute.caracteristicaId)
-              ?.opciones?.find((item) => item.id === attribute.valor);
-            if (option) atributos[attribute.caracteristicaId] = option.id;
-          });
-          return { ...previous, atributos };
-        });
+        if (initialProduct) {
+          const withConfirmedOptions = (previous: ProductFormData): ProductFormData => {
+            const atributos = { ...previous.atributos };
+            initialProduct.attributes.forEach((attribute) => {
+              if (attribute.tipo !== "LISTA" || attribute.valorId !== undefined || atributos[attribute.caracteristicaId] !== "") return;
+              const option = schemas.find((schema) => schema.caracteristicaId === attribute.caracteristicaId)
+                ?.opciones?.find((item) => item.id === attribute.valor);
+              if (option) atributos[attribute.caracteristicaId] = option.id;
+            });
+            return { ...previous, atributos };
+          };
+          setFormData(withConfirmedOptions);
+          if (initialProduct.typeId === formData.tipoProductoId) setSavedForm(withConfirmedOptions);
+        }
       })
       .catch((error: unknown) => {
         if (active) setSchemaResult({ typeId: formData.tipoProductoId, service: taxonomyService, error: error instanceof Error ? error.message : "No se pudo confirmar el esquema de Taxonomía. Tus atributos se conservan; reintenta antes de guardar." });
@@ -224,7 +244,6 @@ export function useProductForm({
     <K extends keyof ProductFormData>(field: K, value: ProductFormData[K]) => {
       if (isEdit && field === "tipoProductoId" && !canCorrectType) return;
       setFormData((prev) => ({ ...prev, [field]: value }));
-      setIsDirty(true);
       setErrors((prev) => {
         const next = { ...prev };
         delete next[field as string];
@@ -240,7 +259,6 @@ export function useProductForm({
         ...prev,
         atributos: { ...prev.atributos, [caracteristicaId]: value },
       }));
-      setIsDirty(true);
       setErrors((prev) => {
         const next = { ...prev };
         delete next[`attr_${caracteristicaId}`];
@@ -405,7 +423,7 @@ export function useProductForm({
           payload,
           scenario,
         );
-        setIsDirty(false);
+        setSavedForm(formData);
         onSuccess?.(updated);
       } else {
         const payload: ProductCreatePayload = {
@@ -424,7 +442,7 @@ export function useProductForm({
         const created = mode === "api"
           ? await runCatalogCreateIntent(promotionSession?.snapshot().user?.id, `product:${payload.skuBase.trim()}`, () => catalogService.create(payload, scenario))
           : await catalogService.create(payload, scenario);
-        setIsDirty(false);
+        setSavedForm(formData);
         onSuccess?.(created);
       }
     } catch (err) {

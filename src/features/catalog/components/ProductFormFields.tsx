@@ -377,11 +377,14 @@ export function ProductFormFields({
                 {attributeSchema.map((schema) => {
                   const currentValue = formData.atributos[schema.caracteristicaId];
                   const label = `${schema.nombre}${schema.obligatorio ? " *" : ""}`;
+                  const field = `attr_${schema.caracteristicaId}`;
+                  const inputProps = { "data-field": field, name: field, error: errors[field] };
 
                   if (schema.tipo === "TEXTO") {
                     return (
                       <TextInput
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={label}
                         placeholder={`Ingresa ${schema.nombre.toLowerCase()}...`}
                         value={currentValue !== undefined ? String(currentValue) : ""}
@@ -399,6 +402,7 @@ export function ProductFormFields({
                     return (
                       <NumberInput
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={`${label} ${schema.unidad ? `(${schema.unidad})` : ""}`}
                         placeholder="0"
                         value={typeof currentValue === "number" ? currentValue : ""}
@@ -422,12 +426,10 @@ export function ProductFormFields({
                     return (
                       <Select
                         key={schema.caracteristicaId}
-                        data-field={`attr_${schema.caracteristicaId}`}
-                        name={`attr_${schema.caracteristicaId}`}
+                        {...inputProps}
                         label={label}
                         placeholder="Selecciona una opción"
                         data={opts}
-                        error={errors[`attr_${schema.caracteristicaId}`]}
                         value={currentValue ? String(currentValue) : null}
                         onChange={(val) =>
                           updateAttribute(schema.caracteristicaId, val || "")

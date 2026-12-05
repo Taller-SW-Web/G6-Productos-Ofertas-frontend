@@ -11,6 +11,7 @@ import { StockFilters } from "../../inventory/components/StockFilters";
 import { createHttpInventoryRepository } from "../../inventory/adapters/apiInventoryAdapter";
 import { useInventoryStock } from "../../inventory/hooks/useInventoryStock";
 import { resetInventoryRepository } from "../../inventory/services/inventoryProvider";
+import { ProductFormFields } from "../components/ProductFormFields";
 
 Object.defineProperty(window, "matchMedia", {
   value: () => ({
@@ -105,6 +106,17 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     expect(validationWithConflictText.category).toBe("validation");
   });
 
+  it("UX-P0-01: un 504 de escritura incierta requiere consulta; una lectura puede reintentarse", () => {
+    const timeout = { status: 504, message: "La pasarela no respondió." };
+    const write = classifyUiError({ ...timeout, kind: "write_unknown" });
+    expect(write).toMatchObject({ category: "timeout_unknown", retryable: false });
+    expect(write.recoveryHint).toContain("consulta el estado actual");
+    expect(classifyUiError(timeout)).toMatchObject({
+      category: "unavailable",
+      retryable: true,
+    });
+  });
+
   it("UX-P0-04: FormErrorSummary lista errores y focusFirstFormError enfoca el primer campo inválido", () => {
     const errors = {
       descripcion: "La descripción es obligatoria.",
@@ -143,6 +155,40 @@ describe("UX-P0 primitives (errorFeedback, focusFirstFormError, useSingleFlightA
     const focused = focusFirstFormError(form, errors, ["nombre", "descripcion"]);
     expect(focused).toBe(true);
     expect(document.activeElement?.getAttribute("data-field")).toBe("nombre");
+  });
+
+  it("UX-P0-04 conecta errores y foco de atributos TEXTO, NUMERO y LISTA con el campo real", () => {
+    const schema = [
+      { caracteristicaId: "text", nombre: "Material", tipo: "TEXTO", obligatorio: false },
+      { caracteristicaId: "num", nombre: "Capacidad", tipo: "NUMERO", obligatorio: false },
+      { caracteristicaId: "list", nombre: "Color", tipo: "LISTA", obligatorio: false, opciones: [{ id: "blue", valor: "Azul" }] },
+    ] as const;
+    const errors = { attr_text: "Revisa el material.", attr_num: "Revisa la capacidad.", attr_list: "Revisa el color." };
+    const { container } = render(
+      <MantineProvider>
+        <ProductFormFields
+          formData={{ nombre: "Guante", descripcion: "", categoriaId: "", tipoProductoId: "", marcaId: "", skuBase: "", tieneVariantes: false, precioBaseInicial: 0, imageUrl: "", atributos: { text: "Lona", num: 8, list: "blue" } }}
+          updateField={vi.fn()}
+          updateAttribute={vi.fn()}
+          errors={errors}
+          categories={[]}
+          brands={[]}
+          productTypes={[]}
+          attributeSchema={schema.map((field) => ({ ...field, opciones: "opciones" in field ? [...field.opciones] : undefined }))}
+          schemaConfirmed
+        />
+      </MantineProvider>,
+    );
+    for (const [key, message] of Object.entries(errors)) {
+      const input = container.querySelector(`input[data-field="${key}"]`);
+      expect(input).not.toBeNull();
+      expect(input?.getAttribute("aria-invalid")).toBe("true");
+      expect(container.querySelector(`[name="${key}"]`)).not.toBeNull();
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(focusFirstFormError(container, { [key]: message })).toBe(true);
+      expect(document.activeElement).toBe(input);
+    }
+    expect((screen.getByRole("textbox", { name: /Nombre del producto/ }) as HTMLInputElement).value).toBe("Guante");
   });
 
   it("UX-P0-06: useSingleFlightAction bloquea doble invocación síncrona mientras la acción está en curso", async () => {

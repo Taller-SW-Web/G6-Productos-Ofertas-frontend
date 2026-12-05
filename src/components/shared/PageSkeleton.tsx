@@ -9,6 +9,7 @@ import {
   Table,
   Text,
 } from "@mantine/core";
+import { tokens } from "../../theme/tokens";
 
 export type PageSkeletonVariant =
   | "shell"
@@ -30,6 +31,7 @@ export type PageSkeletonVariant =
   | "seo-form"
   | "price"
   | "price-target"
+  | "price-edit"
   | "price-batch"
   | "thresholds"
   | "preparation"
@@ -60,7 +62,7 @@ export function TableSkeleton({
   minWidth = 0,
 }:
   | {
-      columns: readonly { key: string; width?: number | string }[];
+      columns: readonly { key: string; width?: number | string; align?: "left" | "right" }[];
       count?: never;
       rows?: number;
       minWidth?: number;
@@ -76,6 +78,7 @@ export function TableSkeleton({
     Array.from({ length: count }, (_, i) => ({
       key: String(i),
       width: undefined,
+      align: undefined,
     }));
   return (
     <Box
@@ -86,9 +89,9 @@ export function TableSkeleton({
       <Table style={{ minWidth }}>
         <Table.Thead>
           <Table.Tr>
-            {cells.map(({ key, width }) => (
+            {cells.map(({ key, width, align }) => (
               <Table.Th key={key} style={{ width, height: 40 }}>
-                <Skeleton height={12} width="64%" />
+                <Skeleton height={12} width="64%" ml={align === "right" ? "auto" : undefined} />
               </Table.Th>
             ))}
           </Table.Tr>
@@ -96,9 +99,9 @@ export function TableSkeleton({
         <Table.Tbody>
           {Array.from({ length: rows }, (_, row) => (
             <Table.Tr key={row}>
-              {cells.map(({ key }) => (
+              {cells.map(({ key, align }) => (
                 <Table.Td key={key} style={{ height: 48 }}>
-                  <Skeleton height={14} width="78%" />
+                  <Skeleton height={14} width={align === "right" ? "52%" : "78%"} ml={align === "right" ? "auto" : undefined} />
                 </Table.Td>
               ))}
             </Table.Tr>
@@ -187,21 +190,26 @@ export function MetricsSkeleton({
 function CatalogDetail({ product }: { product: boolean }) {
   return (
     <Group align="flex-start" gap="xl" wrap="wrap">
-      <Stack gap="xl" style={{ flex: "1 1 600px", minWidth: 0 }}>
+      <Stack gap="xl" style={{ flex: "1 1 600px", minWidth: "min(320px, 100%)" }}>
         <Panel region="identity">
           <Skeleton height={16} width="88%" />
           <Facts count={6} />
         </Panel>
-        <Panel region={product ? "variants" : "physical-profile"}>
-          {product ? <TableSkeleton count={4} /> : <Facts count={4} />}
+        <Panel region={product ? "sku-section" : "physical-profile"}>
+          {product ? (
+            <Stack gap="sm">
+              <Skeleton height={14} width="64%" />
+              <Skeleton height={104} />
+            </Stack>
+          ) : <Facts count={4} />}
         </Panel>
         <Panel region="technical-attributes">
           <Facts count={4} />
         </Panel>
       </Stack>
-      <Stack gap="xl" style={{ flex: "0 1 300px", minWidth: 240 }}>
+      <Stack gap="xl" style={{ flex: "0 1 320px", maxWidth: "100%", width: 320 }}>
         <Panel region="publication-image">
-          <Skeleton height={156} />
+          <Skeleton height={product ? 224 : 156} />
         </Panel>
         <Panel region="preparation-status">
           <Facts count={2} />
@@ -406,6 +414,39 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
           <Skeleton height={40} width={115} />
         </Group>
       );
+    case "price-edit":
+      return (
+        <Stack gap="lg">
+          <Panel region="price-summary">
+            <MetricsSkeleton count={3} />
+            <Skeleton height={14} width="60%" />
+          </Panel>
+          <Box maw={tokens.layout.form}>
+            <Panel region="price-proposal">
+              <Skeleton height={16} width="82%" />
+              <SimpleGrid cols={2} spacing="lg">
+                <Skeleton height={58} />
+                <Skeleton height={58} />
+              </SimpleGrid>
+              <Stack gap="xs" data-skeleton-region="offer-actions">
+                <Skeleton height={14} width={128} />
+                <Group gap="md">
+                  {[0, 1, 2].map((option) => (
+                    <Group key={option} gap="xs">
+                      <Skeleton height={18} circle />
+                      <Skeleton height={14} width={86} />
+                    </Group>
+                  ))}
+                </Group>
+              </Stack>
+              <Skeleton height={86} data-skeleton-region="change-reason" />
+              <Group justify="flex-end">
+                <Skeleton height={40} width={136} />
+              </Group>
+            </Panel>
+          </Box>
+        </Stack>
+      );
     case "price-batch":
       return (
         <Stack gap="lg">
@@ -419,9 +460,27 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
     case "preparation":
       return (
         <Stack gap="xl">
-          <MetricsSkeleton count={3} region="service-status" />
-          <Panel region="checks">
-            <TableSkeleton count={4} />
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="xl">
+            {["pricing-preparation", "inventory-preparation"].map((region) => (
+              <Paper key={region} withBorder radius="md" p="lg" data-skeleton-region={region}>
+                <Stack gap="sm">
+                  <Group justify="space-between" mb="xs">
+                    <Skeleton height={20} width="46%" />
+                    <Skeleton height={24} width={108} />
+                  </Group>
+                  <Skeleton height={14} width="62%" />
+                  <Skeleton height={52} />
+                </Stack>
+              </Paper>
+            ))}
+          </SimpleGrid>
+          <Panel region="activation-checklist">
+            {[0, 1, 2].map((row) => (
+              <Group gap="xs" key={row} wrap="nowrap">
+                <Skeleton height={20} circle />
+                <Skeleton height={14} width={row === 0 ? "54%" : "34%"} />
+              </Group>
+            ))}
           </Panel>
         </Stack>
       );
@@ -536,7 +595,7 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
             </Stack>
           </Panel>
           <Panel region="batch-rows">
-            <TableSkeleton count={variant === "bulk-result" ? 6 : 5} />
+            <TableSkeleton count={8} minWidth={1270} />
           </Panel>
         </Stack>
       );

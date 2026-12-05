@@ -85,6 +85,8 @@ export function InventoryDashboardPage() {
     alerts,
     distribution,
     stockItems,
+    aggregateLoading,
+    detailLoading,
     loading,
     refreshing,
     sections,
@@ -258,7 +260,7 @@ export function InventoryDashboardPage() {
     },
   ];
 
-  const tableState = loading
+  const tableState = detailLoading
     ? { status: "loading" as const }
     : sections.stockItems.error
       ? {
@@ -297,19 +299,17 @@ export function InventoryDashboardPage() {
         }
       />
 
-      <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={loading ? "inventory-dashboard" : undefined}>
-        <Text
-          size="sm"
-          style={{
-            color: "var(--po-secondary)",
-            fontSize: 14,
-            lineHeight: "20px",
-          }}
-          fw={600}
-        >
-          Panel de solo lectura
-        </Text>
-        {refreshing && <Text size="sm" role="status">Actualizando indicadores de inventario…</Text>}
+      <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={aggregateLoading ? "inventory-dashboard" : undefined}>
+        <Group justify="space-between" wrap="nowrap" gap="xs">
+          <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600} truncate>
+            Panel de solo lectura
+          </Text>
+          {refreshing && (
+            <Text size="sm" lh="20px" role="status" truncate>
+              Actualizando datos de inventario…
+            </Text>
+          )}
+        </Group>
 
         {isRevisionMode && <DevScenarioSelector />}
 
@@ -352,7 +352,7 @@ export function InventoryDashboardPage() {
           </Title>
           <DashboardAlerts
             alerts={alerts}
-            loading={loading}
+            loading={detailLoading}
             error={sections.alerts.error}
             blockedReason={sections.alerts.blockedReason}
             onRetry={refetch}
@@ -378,7 +378,7 @@ export function InventoryDashboardPage() {
           </Text>
           <DashboardKpiGrid
             kpis={kpis}
-            loading={loading}
+            loading={aggregateLoading}
             error={sections.kpis.error}
             blockedReason={sections.kpis.blockedReason}
             onRetry={refetch}
@@ -388,7 +388,7 @@ export function InventoryDashboardPage() {
         {/* Zona 4: Distribución por ubicación */}
         <LocationDistributionTable
           distribution={distribution}
-          loading={loading}
+          loading={aggregateLoading}
           error={sections.distribution.error}
           blockedReason={sections.distribution.blockedReason}
           onRetry={refetch}

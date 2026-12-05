@@ -121,11 +121,12 @@ export function classifyUiError(
   if (status === 409) return conflict();
   if (status === 404) return notFound();
   if (status === 400 || status === 422) return validation();
+  // Un timeout de pasarela no determina el resultado de una escritura admitida.
+  if (hasKind("write_unknown")) return timeoutUnknown();
   if (status === 502 || status === 503 || status === 504) return unavailable();
 
   // Después del status, la estructura del error prevalece sobre el texto libre.
   if (
-    hasKind("write_unknown") ||
     hasKind("communication") ||
     hasKind("ETIMEDOUT")
   ) {

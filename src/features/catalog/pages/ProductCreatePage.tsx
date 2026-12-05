@@ -161,7 +161,10 @@ export function ProductCreatePage() {
 
       <FormErrorSummary
         errors={errors}
-        fieldLabels={PRODUCT_FIELD_LABELS}
+        fieldLabels={{
+          ...PRODUCT_FIELD_LABELS,
+          ...Object.fromEntries(attributeSchema.map((schema) => [`attr_${schema.caracteristicaId}`, schema.nombre])),
+        }}
         onSelectField={(key) => focusFieldByKey(formRef.current, key)}
       />
 

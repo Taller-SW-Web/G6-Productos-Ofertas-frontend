@@ -69,6 +69,23 @@ test.describe("H6-06 UX-P0: errores, skeleton contextual, validación/foco, sali
     await expect(globalInput).toHaveValue("7");
   });
 
+  test("UX-P0-05 permite salir después de restaurar los valores del producto", async ({ page }) => {
+    await page.goto("/productos/PROD-MOCH-001/editar");
+    const name = page.getByLabel("Nombre del producto");
+    const initial = "Mochila Deportiva Endurance";
+    await expect(name).toHaveValue(initial);
+    await name.fill("Mochila con edición pendiente");
+    const stockLink = page.getByRole("link", { name: "Control de stock" });
+    const unsaved = page.getByRole("dialog", { name: "Cambios sin guardar" });
+    await stockLink.click();
+    await expect(unsaved).toBeVisible();
+    await unsaved.getByRole("button", { name: "Seguir editando" }).click();
+    await name.fill(initial);
+    await stockLink.click();
+    await expect(page).toHaveURL(/\/inventario$/);
+    await expect(unsaved).toHaveCount(0);
+  });
+
   test("UX-P0-07 en Inventario: búsqueda con debounce actualiza el listado sin perder contexto", async ({
     page,
   }) => {

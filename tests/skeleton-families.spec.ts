@@ -13,13 +13,35 @@ const screens = [
     regions: [
       "header",
       "identity",
-      "variants",
+      "sku-section",
       "technical-attributes",
       "publication-image",
       "preparation-status",
     ],
     final: "Camiseta Running Endurance",
     section: "Variantes y SKUs Vendibles",
+    ownHeader: false,
+  },
+  {
+    id: "catalogo-simple",
+    path: "/productos/PROD-MOCH-001",
+    adapter: "mockCatalogRepository",
+    methods: ["getById"],
+    variant: "product",
+    regions: ["identity", "sku-section", "technical-attributes", "publication-image"],
+    final: "Mochila Deportiva Endurance",
+    section: "Perfil Físico del SKU Simple",
+    ownHeader: false,
+  },
+  {
+    id: "preparacion-producto",
+    path: "/productos/PROD-MOCH-001/preparacion",
+    adapter: "mockCatalogRepository",
+    methods: ["getPreparation"],
+    variant: "preparation",
+    regions: ["pricing-preparation", "inventory-preparation", "activation-checklist"],
+    final: "Preparación del producto",
+    section: "Checklist para Activación Comercial",
     ownHeader: false,
   },
   {
@@ -36,7 +58,7 @@ const screens = [
     id: "inventario",
     path: "/inventario/dashboard",
     adapter: "scenarioInventoryAdapter",
-    methods: ["getDashboardKpis"],
+    methods: ["getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems"],
     variant: "inventory-dashboard",
     regions: [
       "inventory-alerts",
@@ -46,6 +68,17 @@ const screens = [
     ],
     final: "Dashboard analítico y alertas de stock",
     section: "Inventario analítico por SKU",
+    ownHeader: true,
+  },
+  {
+    id: "precios-edicion",
+    path: "/precios/editar?target=base",
+    adapter: "mockPricingRepository",
+    methods: ["readEditable"],
+    variant: "price-edit",
+    regions: ["price-summary", "price-proposal", "offer-actions", "change-reason"],
+    final: "Editar precio",
+    section: "Propuesta de nuevos valores",
     ownHeader: true,
   },
   {
@@ -160,6 +193,21 @@ const screens = [
     ownHeader: true,
     status: "Completado parcialmente",
   },
+  ...[
+    { id: "bulk-exito", batch: "batch-completed", status: "Completado" },
+    { id: "bulk-mixto", batch: "batch-partial", status: "Completado con observaciones" },
+    { id: "bulk-fallo", batch: "batch-failed-general", status: "Fallo general" },
+  ].map(({ id, batch, status }) => ({
+    id,
+    path: `/carga-masiva/importaciones/${batch}/resultado`,
+    adapter: "mockBulkRepository",
+    methods: ["getImport"],
+    variant: "bulk-result",
+    regions: ["batch-status", "batch-counters", "batch-rows", "table"],
+    final: `Resultado de importación: ${batch}`,
+    ownHeader: true,
+    status,
+  })),
 ] as const;
 
 type Gate = { release: () => void; wait: Promise<void> };
@@ -170,6 +218,7 @@ async function holdFixtureRead(
   adapter: string,
   methods: readonly string[],
   variant: string,
+  maxAlerts?: number,
 ) {
   await page.addInitScript(() => {
     let release!: () => void;
@@ -192,14 +241,21 @@ async function holdFixtureRead(
       );
       if (!declaration.test(source))
         throw new Error("No se encontró la lectura del fixture " + adapter);
-      await route.fulfill({
-        response,
-        body: source.replace(
+      const gated = source.replace(
           declaration,
           "$1 if (document.querySelector(" +
             JSON.stringify(`[data-skeleton-variant="${variant}"]`) +
             ")) await globalThis.g6SkeletonGate.wait;",
-        ),
+        );
+      const alertRead = "this.delegate.getDashboardAlerts(filters, signal)";
+      if (maxAlerts !== undefined && !gated.includes(alertRead)) {
+        throw new Error("No se encontró el origen de las alertas de prueba");
+      }
+      await route.fulfill({
+        response,
+        body: maxAlerts === undefined
+          ? gated
+          : gated.replace(alertRead, `${alertRead}.then(items => items.slice(0, ${maxAlerts}))`),
       });
     },
   );
@@ -273,6 +329,12 @@ for (const screen of screens) {
         loading.locator('[data-skeleton-region="inventory-kpis"] > *'),
       ).toHaveCount(12);
     }
+    if (screen.variant === "product") {
+      await expect(loading.locator("table")).toHaveCount(0);
+    }
+    if (screen.variant === "bulk-progress" || screen.variant === "bulk-result") {
+      await expect(loading.locator('[data-skeleton-region="batch-rows"] thead th')).toHaveCount(8);
+    }
     const headerTop = screen.ownHeader
       ? (await heading.boundingBox())?.y
       : undefined;
@@ -295,6 +357,12 @@ for (const screen of screens) {
     await expect(loading).toHaveCount(0);
     await expect(heading).toHaveCount(1);
     if ("final" in screen) await expect(heading).toHaveText(screen.final);
+    if (screen.variant === "inventory-dashboard") {
+      await expect(page.getByRole("region", { name: "Listado de alertas operativas" }))
+        .toHaveAttribute("aria-busy", "false");
+      await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" }))
+        .toBeVisible();
+    }
     if ("section" in screen)
       await expect(
         page.getByRole("heading", { name: screen.section }),
@@ -311,5 +379,50 @@ for (const screen of screens) {
     }
     expect(await navigation.boundingBox()).toEqual(initialNavigation);
     await captureFinal?.();
+  });
+}
+
+for (const count of [0, 2, undefined]) {
+  test(`UX-P0-02 · Inventario conserva la geometría tras resolver ${count ?? "muchas"} alertas`, async ({ page }) => {
+    await holdFixtureRead(
+      page, "scenarioInventoryAdapter", ["getDashboardAlerts"], "inventory-dashboard", count,
+    );
+    await page.goto("/inventario/dashboard");
+    const region = page.getByRole("region", { name: "Listado de alertas operativas" });
+    const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
+    const distribution = page.getByRole("heading", { name: "Distribución de stock por ubicación física" });
+    const skuTable = page.getByRole("heading", { name: "Inventario analítico por SKU" });
+    await expect(region).toHaveAttribute("aria-busy", "true");
+    // Deja resolver el agregado para medir únicamente el efecto de las alertas.
+    await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const anchors = [region, kpis, distribution, skuTable];
+    const before = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
+    expect(before.every(Boolean)).toBe(true);
+
+    await page.evaluate(() =>
+      (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release(),
+    );
+    await expect(region).toHaveAttribute("aria-busy", "false");
+    const actions = region.getByRole("link");
+    if (count === undefined) {
+      expect(await actions.count()).toBeGreaterThan(2);
+      expect(await region.evaluate((element) => element.scrollHeight)).toBeGreaterThan(
+        await region.evaluate((element) => element.clientHeight),
+      );
+      await region.focus();
+      await page.keyboard.press("End");
+      await expect.poll(() => region.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    } else {
+      await expect(actions).toHaveCount(count);
+      if (count === 0) await expect(region.getByText("Sin alertas operativas activas")).toBeVisible();
+    }
+    const after = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
+    for (const [index, rect] of after.entries()) {
+      expect(rect).not.toBeNull();
+      const label = ["región de alertas", "KPIs", "distribución", "tabla SKU"][index];
+      expect(Math.abs(rect!.y - before[index]!.y), `${label}: ${before[index]!.y} → ${rect!.y}`).toBeLessThanOrEqual(2);
+    }
+    expect(after[0]?.height).toBe(before[0]?.height);
   });
 }
