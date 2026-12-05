@@ -124,4 +124,63 @@ test.describe("Cierre integral H6 — Verificación E2E en 1440x900", () => {
       ).toBeVisible();
     }
   });
+
+  test("G6-01: botón Ver situación de disponibilidad en combo recién creado abre vista dedicada sin redirigir y vuelve a definición", async ({
+    page,
+  }) => {
+    await page.goto("/combos/nuevo");
+    await page.getByRole("textbox", { name: "Nombre" }).fill("Combo Disponibilidad G6-01");
+    await page.getByRole("combobox", { name: "Producto" }).click();
+    await page.getByRole("option", { name: "Camiseta Running Endurance" }).click();
+    await page.getByRole("combobox", { name: "Variante / SKU" }).click();
+    await page.getByRole("option", { name: /Blanco/ }).click();
+    await page.getByRole("button", { name: "Agregar componente" }).click();
+    await page.getByRole("combobox", { name: "Producto" }).click();
+    await page.getByRole("option", { name: "Casaca Cortaviento Trail" }).click();
+    await page.getByRole("button", { name: "Agregar componente" }).click();
+    await page.getByRole("textbox", { name: "Precio del combo (PEN)" }).fill("199.90");
+    await page.getByRole("button", { name: "Crear combo" }).click();
+
+    await expect(
+      page.getByRole("heading", { name: "Combo Disponibilidad G6-01" }),
+    ).toBeVisible();
+
+    const availBtn = page.getByRole("link", {
+      name: "Ver situación de disponibilidad",
+    });
+    await expect(availBtn).toBeVisible();
+    await availBtn.click();
+
+    await expect(page).toHaveURL(/\/combos\/[^/]+\/no-disponible$/);
+    await expect(
+      page.getByRole("heading", { name: "Situación de disponibilidad" }),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Volver a definición" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Combo Disponibilidad G6-01" }),
+    ).toBeVisible();
+  });
+
+  test("G6-08 (recorrido completo): actualizar precio refleja nueva vigencia al consultar histórico", async ({
+    page,
+  }) => {
+    await page.goto("/precios/editar?target=base");
+    await page
+      .getByRole("textbox", { name: "Nuevo precio regular", exact: true })
+      .fill("277.50");
+    await page
+      .getByRole("textbox", { name: "Motivo del cambio", exact: true })
+      .fill("Ajuste E2E histórico G6-08");
+    await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Confirmar cambio de precio", exact: true })
+      .click();
+    await expect(page.getByText("Precio actualizado", { exact: true })).toBeVisible();
+
+    await page.goto("/precios/historico?target=base");
+    await page.getByRole("button", { name: /Usar fecha\/hora actual/i }).click();
+    await page.getByRole("button", { name: "Consultar precio" }).click();
+    await expect(page.getByText(/277[.,]50/)).toBeVisible();
+  });
 });

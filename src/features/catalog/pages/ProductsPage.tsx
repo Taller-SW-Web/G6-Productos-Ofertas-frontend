@@ -285,6 +285,11 @@ export function ProductsPage() {
     filteredExportParams.set("categoriaId", query.categoryId);
   if (query.typeId && query.typeId !== "all")
     filteredExportParams.set("tipoId", query.typeId);
+  if (query.saleModel === "variants" || query.saleModel === "simple")
+    filteredExportParams.set(
+      "tieneVariantes",
+      query.saleModel === "variants" ? "true" : "false",
+    );
 
   return (
     <Stack gap="xl">

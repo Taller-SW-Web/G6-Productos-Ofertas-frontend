@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Group, Stack, Table, Text } from "@mantine/core";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ComboAvailability } from "../components/ComboAvailability";
 import { useCombosRuntime } from "../hooks/useCombosRuntime";
 import { formatMoney } from "../services/comboRules";
@@ -209,22 +209,48 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
     : { state: combo.status === "INACTIVO" ? "COMBO_INACTIVO" : "NO_VERIFICABLE", verifiable: false, quantity: null, freshness: "NO_VERIFICABLE", calculatedAt: null, reason: availabilityResult.status === "error" ? availabilityResult.message : "Consultando disponibilidad…" };
   const comboView: Combo = { ...combo, availability: availabilityInfo };
 
-  if (unavailable && combo.status === "ACTIVO" && isVerifiedPositiveAvailability(availabilityInfo)) {
-    return <Navigate to={`/combos/${combo.id}`} replace />;
-  }
-
   const isUnavailable = isUnavailableForNewSales(comboView);
   const currentPrices = priceResult.status === "success" ? priceResult.prices : null;
   const currentTotals = currentPrices ? sumCurrentReferences(combo, currentPrices) : null;
   const storedRegularTotal = sumStored(combo, "regularUnitMinor");
   const storedPublicTotal = sumStored(combo, "publicUnitMinor");
+  const availabilityPageTitle = !unavailable
+    ? combo.name
+    : combo.status === "ACTIVO" && isVerifiedPositiveAvailability(availabilityInfo)
+      ? "Situación de disponibilidad"
+      : "Combo no disponible";
 
   return <>
-    <PageHeader title={unavailable ? "Combo no disponible" : combo.name} description={combo.description ?? undefined} breadcrumbs={breadcrumbs} actions={<Group><Button ref={editButton} component={Link} to={`/combos/${combo.id}/editar`} variant="outline">Editar</Button>{combo.status === "ACTIVO" && !unavailable && <Button ref={deactivateButton} color="danger" onClick={() => { setMutationError(null); focusAfterClose.current = "deactivate"; setConfirm(true); }}>Desactivar combo</Button>}{combo.status === "INACTIVO" && !unavailable && <Button ref={reactivateButton} color="teal" onClick={() => { setMutationError(null); focusAfterClose.current = "reactivate"; setConfirmReactivate(true); }}>Reactivar combo</Button>}</Group>} />
+    <PageHeader title={availabilityPageTitle} description={combo.description ?? undefined} breadcrumbs={breadcrumbs} actions={<Group><Button ref={editButton} component={Link} to={`/combos/${combo.id}/editar`} variant="outline">Editar</Button>{combo.status === "ACTIVO" && !unavailable && <Button ref={deactivateButton} color="danger" onClick={() => { setMutationError(null); focusAfterClose.current = "deactivate"; setConfirm(true); }}>Desactivar combo</Button>}{combo.status === "INACTIVO" && !unavailable && <Button ref={reactivateButton} color="teal" onClick={() => { setMutationError(null); focusAfterClose.current = "reactivate"; setConfirmReactivate(true); }}>Reactivar combo</Button>}</Group>} />
     {mutationError && <FeedbackAlert semantic="error" title="No se pudo completar la operación sobre el combo">{mutationError}</FeedbackAlert>}
     {isUnavailable && <FeedbackAlert semantic={availabilityInfo.state === "DISPONIBLE" ? "info" : "warning"} title={availabilityMessageText(comboView)}>{availabilityInfo.reason ?? "El estado administrativo se conserva; la disponibilidad es informativa y no garantiza stock."}</FeedbackAlert>}
 
     <Stack mt="lg" gap="lg">
+      {unavailable && (
+        <SectionCard title="Situación de disponibilidad">
+          <Group gap="xl" wrap="wrap">
+            <div>
+              <Text size="sm" c="dimmed">Estado de disponibilidad</Text>
+              <ComboAvailability combo={comboView} />
+            </div>
+            <div>
+              <Text size="sm" c="dimmed">Verificabilidad</Text>
+              <Text fw={600}>
+                {availabilityInfo.verifiable && availabilityResult.status !== "error"
+                  ? "Verificada"
+                  : "Disponibilidad no verificable"}
+              </Text>
+            </div>
+            <div>
+              <Text size="sm" c="dimmed">Último cálculo</Text>
+              <Text>{availabilityInfo.calculatedAt ?? "Pendiente / no calculado"}</Text>
+            </div>
+          </Group>
+          <Text size="sm" c="dimmed" mt="sm">
+            {availabilityInfo.reason ?? availabilityMessageText(comboView)}
+          </Text>
+        </SectionCard>
+      )}
       <SectionCard title="Resumen comercial">
         <Group gap="xl" wrap="wrap">
           <div><Text size="sm" c="dimmed">Estado</Text><StatusBadge>{combo.status}</StatusBadge></div>
@@ -277,7 +303,7 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
 
       {availabilityResult.status === "error" && <FeedbackAlert semantic="warning" title="Disponibilidad no verificable" actions={<Button variant="outline" onClick={() => setAvailabilityRetry((value) => value + 1)}>Reintentar disponibilidad</Button>}>{availabilityResult.message}</FeedbackAlert>}
 
-      <Group>{unavailable && <Button component={Link} to={`/combos/${combo.id}`} variant="outline">Ver definición</Button>}{!unavailable && isUnavailable && <Button component={Link} to={`/combos/${combo.id}/no-disponible`} variant="outline">Ver situación de disponibilidad</Button>}<Button component={Link} to="/combos" variant="subtle">Volver a combos</Button></Group>
+      <Group>{unavailable && <Button component={Link} to={`/combos/${combo.id}`} variant="outline">Volver a definición</Button>}{!unavailable && (isUnavailable || combo.status === "ACTIVO") && <Button component={Link} to={`/combos/${combo.id}/no-disponible`} variant="outline">Ver situación de disponibilidad</Button>}<Button component={Link} to="/combos" variant="subtle">Volver a combos</Button></Group>
     </Stack>
 
     <ConfirmDialog opened={confirm} title="Desactivar combo" confirmLabel="Desactivar combo" destructive submitting={submitting} returnFocus={false} onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "deactivate"; setConfirm(false); }} onConfirm={() => void deactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>

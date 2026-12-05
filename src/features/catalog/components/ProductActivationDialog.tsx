@@ -34,12 +34,12 @@ export function ProductActivationDialog({
     isUnknown,
   } = useProductStateMutation();
 
-  // Evaluate requirements locally for checklist preview (G6-04: require verified image)
+  // Evaluate requirements locally for checklist preview (G6-04 / P1: require authoritative verified === true)
   const hasAnyImage = Boolean(product.images && product.images.length > 0);
   const hasVerifiedImage = Boolean(
     product.images &&
       product.images.some(
-        (img) => Boolean(img.url?.trim()) && img.verified !== false,
+        (img) => Boolean(img.url?.trim()) && img.verified === true,
       ),
   );
   const hasImage = hasVerifiedImage;

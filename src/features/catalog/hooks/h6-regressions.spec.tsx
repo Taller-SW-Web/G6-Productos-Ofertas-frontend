@@ -2,11 +2,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { CatalogImageUploadField } from "../components/CatalogImageUploadField";
+import { ProductActivationDialog } from "../components/ProductActivationDialog";
 import { ProductFormFields } from "../components/ProductFormFields";
 import type { ProductFormData } from "./useProductForm";
+import { mapProduct } from "../adapters/httpCatalogMapper";
 import { initialProducts } from "../mocks/catalogFixtures";
+import { ComboDetailPage } from "../../combos/pages/ComboDetailPage";
 import { MockCombosRepository } from "../../combos/adapters/mockCombosRepository";
 import { comboFixtures } from "../../combos/mocks/comboFixtures";
 import { mockBulkRepository } from "../../bulk/adapters/mockBulkRepository";
@@ -50,7 +53,7 @@ async function readBlobText(blob: Blob): Promise<string> {
 }
 
 describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => {
-  it("G6-01/G6-02: Combos reactiva combo INACTIVO cuando sus SKUs están activos y enriquece productId", async () => {
+  it("G6-02: Combos reactiva combo INACTIVO cuando sus SKUs están activos y enriquece productId", async () => {
     const inactiveCombo = structuredClone(comboFixtures[0]!);
     inactiveCombo.id = "combo-inactivo-h6";
     inactiveCombo.status = "INACTIVO";
@@ -186,9 +189,11 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
     );
   });
 
-  it("G6-18: fixtures mock de Catálogo no dependen de URLs externas de terceros", () => {
+  it("G6-18: fixtures mock de Catálogo usan SVG inline administrado y no URLs externas", () => {
     for (const product of initialProducts) {
-      expect((product.imageUrl ?? "").startsWith("https://images.unsplash.com")).toBe(false);
+      if (product.imageUrl) {
+        expect(product.imageUrl.startsWith("data:image/svg+xml")).toBe(true);
+      }
     }
   });
 
@@ -367,5 +372,208 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
     const detail = await mockCharacteristicAdapter.obtener(created.id);
     expect(detail?.valoresActivos).toBe(2);
     expect(detail?.valores?.map((v) => v.nombre)).toEqual(["Algodón", "Poliéster"]);
+  });
+
+  it("P1 (Checklist): httpCatalogMapper conserva images_metadata autoritativo y ProductActivationDialog rechaza verified undefined", async () => {
+    const prep = {
+      productId: "prod-p1",
+      hasVariants: false,
+      pricing: { status: "COMPLETED" as const, manualRetryAllowed: false, code: null },
+      inventario: { status: "COMPLETED" as const, manualRetryAllowed: false, code: null },
+      variantes: [],
+    };
+    const baseDto = {
+      product_id: "prod-p1",
+      tiene_variantes: false,
+      variants: [],
+      images: ["https://cdn.local.test/managed-1.png"],
+      name: "Producto P1",
+      sku_base: "SKU-P1",
+      categoria_id: "cat-1",
+      tipo_producto_id: "type-1",
+      marca_id: "brand-1",
+      status: "BORRADOR",
+      catalog_version: 1,
+      attributes: [],
+      perfil_fisico: {
+        pesoKg: 1,
+        dimensionesCm: { largo: 10, ancho: 10, alto: 10 },
+      },
+    };
+
+    const withMetadata = mapProduct(
+      {
+        ...baseDto,
+        images_metadata: [
+          {
+            url: "https://cdn.local.test/managed-1.png",
+            image_id: "img-uuid-1",
+            verified: true,
+          },
+        ],
+      },
+      prep,
+      [],
+    );
+    expect(withMetadata.images?.[0]).toMatchObject({
+      url: "https://cdn.local.test/managed-1.png",
+      imageId: "img-uuid-1",
+      verified: true,
+    });
+
+    const withoutMetadata = mapProduct(baseDto, prep, []);
+    expect(withoutMetadata.images?.[0]?.verified).toBe(false);
+
+    const { CatalogServicesContext } = await import("../services/CatalogServicesContext");
+    const { DataModeContext } = await import("../../../app/config/DataModeContext");
+    const services = { catalog: { activate: vi.fn(), reactivate: vi.fn(), getById: vi.fn() } } as never;
+
+    const productWithUndefinedVerified = {
+      ...initialProducts[0]!,
+      hasVariants: false,
+      status: "BORRADOR" as const,
+      physicalProfile: { pesoKg: 1, largoCm: 10, anchoCm: 10, altoCm: 10 },
+      preparation: prep,
+      variants: [],
+      images: [{ url: "https://legacy.invalid/no-verified.png", principal: true }],
+    };
+
+    render(
+      <DataModeContext.Provider value="mock">
+        <CatalogServicesContext.Provider value={services}>
+          <MantineProvider>
+            <ProductActivationDialog
+              product={productWithUndefinedVerified}
+              opened
+              onCancel={() => {}}
+              onSuccess={() => {}}
+            />
+          </MantineProvider>
+        </CatalogServicesContext.Provider>
+      </DataModeContext.Provider>,
+    );
+    expect(await screen.findByText(/Sin verificar — reemplaza con imagen subida/i)).toBeTruthy();
+    expect(screen.queryByText(/Registrada y verificada/i)).toBeNull();
+  });
+
+  it("P1 (Exportación): mockBulkRepository filtra por tieneVariantes coincidiendo exactamente con ProductsPage", async () => {
+    const jobSimple = await mockBulkRepository.createExport("CSV", undefined, false, {
+      alcance: "RESULTADOS_FILTRADOS",
+      filtros: { tieneVariantes: false },
+    });
+    expect(jobSimple.filtros).toEqual({ tieneVariantes: false });
+    await mockBulkRepository.advanceMockExport?.(jobSimple.export_id);
+    await mockBulkRepository.advanceMockExport?.(jobSimple.export_id);
+    const simpleFile = await mockBulkRepository.getExportFile(jobSimple.export_id);
+    const simpleCsv = await readBlobText(simpleFile!.blob);
+
+    // Productos simples deben aparecer y productos con variantes no
+    expect(simpleCsv).toContain("Casaca Cortaviento Trail");
+    expect(simpleCsv).not.toContain("Camiseta Running Endurance");
+
+    const jobVariants = await mockBulkRepository.createExport("CSV", undefined, false, {
+      alcance: "RESULTADOS_FILTRADOS",
+      filtros: { tieneVariantes: true },
+    });
+    await mockBulkRepository.advanceMockExport?.(jobVariants.export_id);
+    await mockBulkRepository.advanceMockExport?.(jobVariants.export_id);
+    const variantsFile = await mockBulkRepository.getExportFile(jobVariants.export_id);
+    const variantsCsv = await readBlobText(variantsFile!.blob);
+
+    expect(variantsCsv).toContain("Camiseta Running Endurance");
+    expect(variantsCsv).not.toContain("Casaca Cortaviento Trail");
+  });
+
+  it("G6-01: ComboDetailPage al abrir /no-disponible desde combo recién creado muestra Situación de disponibilidad y Volver a definición", async () => {
+    const { CombosContext } = await import("../../combos/services/CombosContext");
+    const { createCombosRuntime } = await import("../../combos/services/combosService");
+    const { createPricingRuntime } = await import("../../pricing/services/pricingService");
+
+    const pricingRuntime = await createPricingRuntime("mock");
+    const runtime = await createCombosRuntime("mock", pricingRuntime);
+    const created = await runtime.combos.create({
+      name: "Combo Integración G6-01",
+      description: "Verificación de disponibilidad",
+      components: [
+        { sku: "CAM-RUN-BLA-M", quantity: 1 },
+        { sku: "CAS-COR-001", quantity: 1 },
+      ],
+      priceMinor: 9900,
+    });
+
+    render(
+      <MantineProvider>
+        <CombosContext.Provider value={runtime}>
+          <MemoryRouter initialEntries={[`/combos/${created.id}`]}>
+            <Routes>
+              <Route path="/combos/:comboId" element={<ComboDetailPage />} />
+              <Route
+                path="/combos/:comboId/no-disponible"
+                element={<ComboDetailPage unavailable />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </CombosContext.Provider>
+      </MantineProvider>,
+    );
+
+    const btn = await screen.findByRole("link", {
+      name: "Ver situación de disponibilidad",
+    });
+    fireEvent.click(btn);
+
+    expect(
+      await screen.findByRole("heading", { name: "Situación de disponibilidad" }),
+    ).toBeTruthy();
+    const backLink = screen.getByRole("link", { name: "Volver a definición" });
+    expect(backLink).toBeTruthy();
+
+    fireEvent.click(backLink);
+    expect(
+      await screen.findByRole("heading", { name: "Combo Integración G6-01" }),
+    ).toBeTruthy();
+  });
+
+  it("G6-08: actualizar precio via mockPricingRepository refleja nueva vigencia en readHistorical posterior", async () => {
+    let nowIso = "2026-10-18T10:00:00.000Z";
+    const repo = createMockPricingRepository({ now: () => nowIso });
+    const signal = new AbortController().signal;
+
+    const currentBefore = await repo.read(
+      { targetId: "base", channel: "global" },
+      signal,
+    );
+    expect(currentBefore).not.toBeNull();
+    const beforeRegular = currentBefore!.price.regular;
+
+    nowIso = "2026-10-18T12:00:00.000Z";
+    const updated = await repo.update(
+      {
+        target: { targetId: "base", channel: "global" },
+        version: currentBefore!.price.version,
+        draft: {
+          regular: "299.50",
+          offer: "",
+          offerAction: "ELIMINAR",
+          currency: currentBefore!.price.currency,
+          reason: "Integración G6-08",
+        },
+      },
+      signal,
+    );
+    expect(updated.regular).toBe("299.50");
+
+    const histOld = await repo.readHistorical(
+      { targetId: "base", channel: "global" },
+      "2026-10-18T11:00:00.000Z",
+      signal,
+    );
+    const histNew = await repo.readHistorical(
+      { targetId: "base", channel: "global" },
+      "2026-10-18T12:05:00.000Z",
+      signal,
+    );
+    expect(histOld?.price.regular).toBe(beforeRegular);
+    expect(histNew?.price.regular).toBe("299.50");
   });
 });

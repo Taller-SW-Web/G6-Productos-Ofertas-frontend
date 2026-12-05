@@ -25,6 +25,7 @@ export const initialProducts: ProductDetailView[] = [
       {
         url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
         principal: true,
+        verified: true,
       },
     ],
     attributes: [
@@ -130,6 +131,7 @@ export const initialProducts: ProductDetailView[] = [
       {
         url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23ecfeff'/><rect x='64' y='56' width='112' height='128' rx='16' fill='%230891b2' opacity='0.25'/><circle cx='120' cy='120' r='28' fill='%230891b2'/></svg>",
         principal: true,
+        verified: true,
       },
     ],
     attributes: [
@@ -193,6 +195,7 @@ export const initialProducts: ProductDetailView[] = [
       {
         url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fef2f2'/><path d='M52 152h136l-18-52H70z' fill='%23dc2626' opacity='0.8'/><rect x='56' y='158' width='128' height='18' rx='9' fill='%23991b1b'/></svg>",
         principal: true,
+        verified: true,
       },
     ],
     attributes: [
@@ -272,6 +275,7 @@ export const initialProducts: ProductDetailView[] = [
       {
         url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23ecfdf5'/><rect x='76' y='48' width='88' height='144' rx='18' fill='%23059669' opacity='0.8'/></svg>",
         principal: true,
+        verified: true,
       },
     ],
     attributes: [
@@ -539,6 +543,7 @@ export const initialVariants: VariantDetailView[] = [
       },
     },
     catalogVersion: 1,
+    imageVerified: true,
     inventoryPreparationStatus: "COMPLETED",
     inventoryPreparationCode: null,
     inventoryManualRetryAllowed: false,
@@ -588,6 +593,7 @@ export const initialVariants: VariantDetailView[] = [
       },
     },
     catalogVersion: 1,
+    imageVerified: true,
     inventoryPreparationStatus: "COMPLETED",
     inventoryPreparationCode: null,
     inventoryManualRetryAllowed: false,
@@ -630,6 +636,7 @@ export const initialVariants: VariantDetailView[] = [
       },
     },
     catalogVersion: 1,
+    imageVerified: true,
     inventoryPreparationStatus: "COMPLETED",
     inventoryPreparationCode: null,
     inventoryManualRetryAllowed: false,
@@ -679,6 +686,7 @@ export const initialVariants: VariantDetailView[] = [
       },
     },
     catalogVersion: 1,
+    imageVerified: true,
     inventoryPreparationStatus: "COMPLETED",
     inventoryPreparationCode: null,
     inventoryManualRetryAllowed: false,
@@ -728,6 +736,7 @@ export const initialVariants: VariantDetailView[] = [
       },
     },
     catalogVersion: 1,
+    imageVerified: true,
     inventoryPreparationStatus: "PENDING",
     inventoryPreparationCode: null,
     inventoryManualRetryAllowed: false,

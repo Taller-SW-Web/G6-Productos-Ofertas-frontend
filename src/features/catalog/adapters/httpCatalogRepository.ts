@@ -661,14 +661,28 @@ export function createHttpCatalogRepository(
                 url: string(image.url),
                 principal: boolean(image.principal),
                 posicion: integer(image.posicion),
-                ...(typeof image.verified === "boolean"
-                  ? { verified: image.verified }
-                  : {}),
+                verified: image.verified === true,
               };
             })
-          : dto.images === undefined
-            ? []
-            : array(dto.images).map((value) => ({ url: string(value) }));
+          : Array.isArray(dto.images_metadata)
+            ? dto.images_metadata.map((value, idx) => {
+                const meta = object(value);
+                return {
+                  url: string(meta.url),
+                  ...(typeof meta.image_id === "string"
+                    ? { imageId: meta.image_id }
+                    : {}),
+                  verified: meta.verified === true,
+                  principal: idx === 0,
+                };
+              })
+            : dto.images === undefined
+              ? []
+              : array(dto.images).map((value, idx) => ({
+                  url: string(value),
+                  verified: false,
+                  principal: idx === 0,
+                }));
       return {
         ...summary,
         description:

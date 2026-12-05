@@ -31,10 +31,21 @@ export function BulkDownloadsPage() {
       : "CATALOGO_COMPLETO_AUTORIZADO";
   const qParam = searchParams.get("q")?.trim();
   const estadoParam = searchParams.get("estado");
+  const tieneVariantesParam = searchParams.get("tieneVariantes");
+  const tieneVariantes =
+    tieneVariantesParam === "true"
+      ? true
+      : tieneVariantesParam === "false"
+        ? false
+        : undefined;
   const categoriaParam = searchParams.get("categoriaId")?.trim();
   const tipoParam = searchParams.get("tipoId")?.trim();
   const initialFilters: BulkExportFilters | undefined =
-    qParam || estadoParam || categoriaParam || tipoParam
+    qParam ||
+    estadoParam ||
+    tieneVariantes !== undefined ||
+    categoriaParam ||
+    tipoParam
       ? {
           ...(qParam ? { q: qParam } : {}),
           ...(estadoParam === "BORRADOR" ||
@@ -42,6 +53,7 @@ export function BulkDownloadsPage() {
           estadoParam === "INACTIVO"
             ? { estado: estadoParam }
             : {}),
+          ...(tieneVariantes !== undefined ? { tieneVariantes } : {}),
           ...(categoriaParam ? { categoriaId: categoriaParam } : {}),
           ...(tipoParam ? { tipoProductoIdsIncluidos: [tipoParam] } : {}),
         }
@@ -171,6 +183,17 @@ export function BulkDownloadsPage() {
                 Descargar plantilla {templateFormat} ({templateKind === "ejemplo" ? "de ejemplo" : "vacía"})
               </Button>
             </Group>
+            {templateKind === "ejemplo" && (
+              <FeedbackAlert
+                semantic="warning"
+                title="Sustituir UUIDs referenciales antes de importar"
+              >
+                La fila de ejemplo incluye UUIDs referenciales en{" "}
+                <strong>categoria_id</strong>, <strong>marca_id</strong> y{" "}
+                <strong>tipo_producto_id</strong>. Reemplázalos por UUIDs activos
+                de tu entorno en Taxonomía antes de ejecutar una carga real.
+              </FeedbackAlert>
+            )}
           </Stack>
         </SectionCard>
 

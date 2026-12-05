@@ -53,7 +53,7 @@ export function VariantActivationDialog({
   );
   const inventoryCompleted = variant.inventoryStatus === "COMPLETED";
   const hasRawImage = Boolean(variant.imageUrl && variant.imageUrl.trim());
-  const hasImage = hasRawImage && variant.imageVerified !== false;
+  const hasImage = hasRawImage && variant.imageVerified === true;
   const allConditionsMet = hasCompletePhysical && inventoryCompleted && hasImage;
 
   return (

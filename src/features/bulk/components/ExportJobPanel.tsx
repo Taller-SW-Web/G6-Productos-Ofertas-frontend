@@ -124,6 +124,14 @@ export function ExportJobPanel({
                     Estado: {initialFilters.estado}
                   </Badge>
                 )}
+                {initialFilters.tieneVariantes !== undefined && (
+                  <Badge size="xs" variant="light">
+                    Modelo:{" "}
+                    {initialFilters.tieneVariantes
+                      ? "Con variantes"
+                      : "Simple"}
+                  </Badge>
+                )}
                 {initialFilters.categoriaId && (
                   <Badge size="xs" variant="light">
                     Categoría: {initialFilters.categoriaId}

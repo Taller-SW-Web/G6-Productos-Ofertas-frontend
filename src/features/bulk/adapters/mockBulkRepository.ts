@@ -1338,6 +1338,9 @@ export const mockBulkRepository: BulkRepository & {
             pageSize: 200,
             ...(f?.q ? { q: f.q } : {}),
             ...(f?.estado ? { status: f.estado } : { status: "all" }),
+            ...(f?.tieneVariantes !== undefined
+              ? { saleModel: f.tieneVariantes ? "variants" : "simple" }
+              : {}),
             ...(f?.categoriaId ? { categoryId: f.categoriaId } : {}),
             ...(f?.tipoProductoIdsIncluidos?.length
               ? { typeIdsIncluded: f.tipoProductoIdsIncluidos }
