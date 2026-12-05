@@ -6,7 +6,8 @@ import { DashboardAlerts } from "./DashboardAlerts";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
 import { InventoryPageHeader, type InventoryView } from "./InventoryPageHeader";
 import { LocationDistributionTable } from "./LocationDistributionTable";
-import { StockPaginationSkeleton, stockLoadingTable } from "./StockLoading";
+import { StockPaginationSkeleton } from "./StockLoading";
+import { stockLoadingTable } from "./stockLoadingLayout";
 
 export function InventoryRouteLoading({ view }: { view: InventoryView }) {
   const isApi = useContext(DataModeContext) === "api";

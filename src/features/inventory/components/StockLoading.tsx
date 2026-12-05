@@ -1,8 +1,5 @@
 import { Group, Skeleton } from "@mantine/core";
 
-// The product and location cells can span several lines.
-export const stockLoadingTable = { rows: 10, rowHeight: 74 };
-
 export function StockPaginationSkeleton() {
   return (
     <Group justify="space-between" aria-hidden="true" data-skeleton-region="stock-pagination">

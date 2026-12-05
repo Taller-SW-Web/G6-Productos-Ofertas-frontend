@@ -11,7 +11,8 @@ import {
   type TableColumn,
 } from "../../../components/shared";
 import { StockFilters } from "../components/StockFilters";
-import { StockPaginationSkeleton, stockLoadingTable } from "../components/StockLoading";
+import { StockPaginationSkeleton } from "../components/StockLoading";
+import { stockLoadingTable } from "../components/stockLoadingLayout";
 import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
