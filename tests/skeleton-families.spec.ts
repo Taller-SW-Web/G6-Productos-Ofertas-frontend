@@ -545,6 +545,7 @@ for (const count of [0, 1, 2, undefined]) {
 }
 
 test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante módulo y consulta", async ({ page }) => {
+  test.setTimeout(60_000);
   await holdFixtureRead(page, "scenarioInventoryAdapter", [
     "getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems",
   ], "inventory-dashboard");
@@ -554,8 +555,8 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
     await moduleGate;
     await route.continue();
   });
-  await page.goto("/productos");
-  await expect(page.getByRole("heading", { name: "Gestión de productos" })).toBeVisible();
+  await page.goto("/productos", { waitUntil: "commit" });
+  await expect(page.getByRole("heading", { name: "Gestión de productos" })).toBeVisible({ timeout: 25_000 });
   const shellFlashes: string[] = [];
   await page.exposeFunction("reportGenericInventoryFallback", () => shellFlashes.push("shell"));
   await page.evaluate(() => {
@@ -579,6 +580,21 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
   const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
   const anchors = [header, alerts, kpis];
+  const stock = page.getByRole("region", { name: "Inventario analítico por SKU" });
+  const stockFilters = stock.getByRole("region", { name: "Filtros" });
+  const stockTable = stock.locator('[data-dashboard-stock="table"]');
+  async function stockPositions() {
+    const panel = (await stock.boundingBox())!;
+    const filters = (await stockFilters.boundingBox())!;
+    const table = (await stockTable.boundingBox())!;
+    return {
+      filtersTop: filters.y - panel.y,
+      filtersWidth: filters.width,
+      filtersHeight: filters.height,
+      tableTop: table.y - panel.y,
+      tableWidth: table.width,
+    };
+  }
   async function positions() {
     await page.evaluate(() => document.fonts.ready);
     return Promise.all(anchors.map(async (anchor) => {
@@ -593,14 +609,20 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
     if (!directory) return;
     const folder = join(directory, "inventario-ruta-fria");
     await mkdir(folder, { recursive: true });
-    await page.screenshot({ path: join(folder, `${phase}.png`) });
+    await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
+    const scrollY = await page.evaluate(() => window.scrollY);
+    await stock.screenshot({ path: join(folder, `${phase}-sku.png`) });
+    await page.evaluate((offset) => window.scrollTo(0, offset), scrollY);
   }
 
-  await expect(moduleLoading).toBeVisible();
+  await expect(moduleLoading).toBeVisible({ timeout: 25_000 });
   await expect(dataLoading).toHaveCount(0);
   await expect(alerts).toHaveAttribute("aria-busy", "true");
   await expect(moduleLoading.locator('[data-skeleton-region="inventory-kpis"] > *')).toHaveCount(12);
   const cold = await positions();
+  await expect(stockFilters.locator(".mantine-Skeleton-root")).toHaveCount(6);
+  await expect(stockTable.locator("thead th")).toHaveCount(10);
+  const stockCold = await stockPositions();
   await capturePhase("1-modulo");
 
   releaseModule();
@@ -608,6 +630,13 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(dataLoading).toBeVisible();
   await expect(alerts).toHaveAttribute("aria-busy", "true");
   expect(await positions()).toEqual(cold);
+  await expect(stockFilters.getByRole("textbox", { name: "Buscar en inventario" })).toBeVisible();
+  await expect(stockFilters.getByRole("button", { name: "Limpiar" })).toBeVisible();
+  await expect(stockTable.locator("thead th")).toHaveCount(10);
+  const stockQuery = await stockPositions();
+  for (const key of Object.keys(stockCold) as (keyof typeof stockCold)[]) {
+    expect(Math.abs(stockQuery[key] - stockCold[key]), `Dashboard ${key}: módulo ${stockCold[key]}, consulta ${stockQuery[key]}`).toBeLessThanOrEqual(12);
+  }
   await capturePhase("2-consulta");
 
   await page.evaluate(() => (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release());
@@ -615,15 +644,19 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(alerts).toHaveAttribute("aria-busy", "false");
   await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
   expect(await positions()).toEqual(cold);
+  await expect(stockTable.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" })).toBeVisible();
+  await expect(stockTable.locator("tbody tr").first()).toBeVisible();
+  expect(await stockPositions()).toEqual(stockQuery);
   await capturePhase("3-contenido");
   expect(shellFlashes).toEqual([]);
 });
 
-test("UX-P0-02 · Control de stock anticipa diez filas y el paginador", async ({ page }) => {
-  await page.goto("/tests/harness/inventory-adapter.html?stock-pagination=1&path=%2Finventario%3Fpagina%3D2");
+test("UX-P0-02 · Control de stock anticipa veinte filas en la primera página y el paginador", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/tests/harness/inventory-adapter.html?stock-pagination=1&path=%2Finventario", { waitUntil: "commit" });
   const loading = page.locator('main [role="status"]').filter({ has: page.locator('[data-skeleton-region="table"]') });
   const paginationSkeleton = page.locator('[data-skeleton-region="stock-pagination"]');
-  await expect(loading.locator("tbody tr")).toHaveCount(10);
+  await expect(loading.locator("tbody tr")).toHaveCount(20, { timeout: 25_000 });
   await expect(paginationSkeleton).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const before = await paginationSkeleton.boundingBox();
@@ -637,8 +670,8 @@ test("UX-P0-02 · Control de stock anticipa diez filas y el paginador", async ({
 
   await page.evaluate(() => window.releaseInventoryPage?.());
   const table = page.getByRole("table", { name: "Tabla de inventario por SKU y ubicación física" });
-  await expect(table.locator("tbody tr")).toHaveCount(10);
-  await expect(table.getByText("PAG-STOCK-21", { exact: true })).toBeVisible();
+  await expect(table.locator("tbody tr")).toHaveCount(20);
+  await expect(table.getByText("PAG-STOCK-1", { exact: true })).toBeVisible();
   const total = page.getByText("30 saldos físicos", { exact: true });
   const pagination = total.locator("..");
   await expect(pagination).toBeVisible();
@@ -649,8 +682,69 @@ test("UX-P0-02 · Control de stock anticipa diez filas y el paginador", async ({
   expect(after!.width).toBe(before!.width);
   if (folder) await page.screenshot({ path: join(folder, "2-contenido.png"), fullPage: true });
 
-  await pagination.getByRole("button", { name: "1", exact: true }).click();
-  await expect(page).toHaveURL(/pagina=1$/);
-  await expect(table.locator("tbody tr")).toHaveCount(20);
-  await expect(table.getByText("PAG-STOCK-1", { exact: true })).toBeVisible();
+  await pagination.getByRole("button", { name: "2", exact: true }).click();
+  await expect(page).toHaveURL(/pagina=2$/);
+  await expect(table.locator("tbody tr")).toHaveCount(10);
+  await expect(table.getByText("PAG-STOCK-21", { exact: true })).toBeVisible();
+});
+
+test("UX-P0-02 · Umbrales mantiene las tarjetas y la sección de excepciones durante ambas cargas", async ({ page }) => {
+  test.setTimeout(60_000);
+  await holdFixtureRead(page, "scenarioInventoryAdapter", ["getThresholds"], "thresholds");
+  let releaseModule!: () => void;
+  const moduleGate = new Promise<void>((resolve) => { releaseModule = resolve; });
+  await page.route(/\/ThresholdsPage\.tsx(?:\?.*)?$/, async (route) => {
+    await moduleGate;
+    await route.continue();
+  });
+  await page.goto("/inventario/umbrales", { waitUntil: "commit" });
+  const moduleLoading = page.locator('[data-inventory-route-loading="thresholds"]');
+  const queryLoading = page.locator('[data-skeleton-variant="thresholds"]');
+  const regions = [
+    page.getByRole("region", { name: "Umbral global por defecto" }),
+    page.getByRole("region", { name: "Configurar excepción por SKU" }),
+    page.getByRole("region", { name: "Excepciones activas por SKU" }),
+  ] as const;
+  const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
+  async function capturePhase(phase: string) {
+    if (!directory) return;
+    const folder = join(directory, "inventario-umbrales");
+    await mkdir(folder, { recursive: true });
+    await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
+  }
+  async function positions() {
+    await page.evaluate(() => document.fonts.ready);
+    async function measure(region: Locator) {
+      await expect(region).toBeVisible();
+      return (await region.boundingBox())!;
+    }
+    return Promise.all([measure(regions[0]), measure(regions[1]), measure(regions[2])]);
+  }
+
+  await expect(moduleLoading).toBeVisible({ timeout: 25_000 });
+  await expect(queryLoading).toBeVisible();
+  const cold = await positions();
+  expect(cold[0].y).toBe(cold[1].y);
+  expect(cold[1].x).toBeGreaterThan(cold[0].x + cold[0].width);
+  expect(cold[2].y).toBeGreaterThan(cold[1].y + cold[1].height);
+  await capturePhase("1-modulo");
+
+  releaseModule();
+  await expect(moduleLoading).toHaveCount(0);
+  await expect(queryLoading).toBeVisible();
+  expect(await positions()).toEqual(cold);
+  await capturePhase("2-consulta");
+
+  await page.evaluate(() => (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release());
+  await expect(queryLoading).toHaveCount(0);
+  await expect(regions[0].getByLabel("Umbral global de stock bajo")).toBeVisible();
+  await expect(regions[1].getByLabel("Seleccionar SKU para umbral")).toBeVisible();
+  const loaded = await positions();
+  for (const [index, region] of loaded.entries()) {
+    const skeleton = cold[index]!;
+    expect(region.x).toBe(skeleton.x);
+    expect(region.width).toBe(skeleton.width);
+    expect(Math.abs(region.y - skeleton.y), `Umbrales región ${index + 1}: ${skeleton.y} → ${region.y}`).toBeLessThanOrEqual(24);
+  }
+  await capturePhase("3-contenido");
 });

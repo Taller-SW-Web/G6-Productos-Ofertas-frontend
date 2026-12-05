@@ -4,10 +4,10 @@ import { useSearchParams } from "react-router-dom";
 import { Stack } from "@mantine/core";
 import {
   FeedbackAlert,
-  PageSkeleton,
   UnsavedChangesModal,
 } from "../../../components/shared";
 import { ThresholdConfigForm } from "../components/ThresholdConfigForm";
+import { ThresholdsLoading } from "../components/ThresholdsLayout";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
 import { useThresholds } from "../hooks/useThresholds";
@@ -44,9 +44,7 @@ export function ThresholdsPage() {
       <Stack gap="lg">
         {isRevisionMode && <DevScenarioSelector />}
 
-        {loading && !thresholds && (
-          <PageSkeleton variant="thresholds" withHeader={false} label="Cargando configuración de umbrales…" />
-        )}
+        {loading && !thresholds && <ThresholdsLoading />}
 
         {error && (
           <FeedbackAlert semantic="error" title="Error al cargar configuración de umbrales">

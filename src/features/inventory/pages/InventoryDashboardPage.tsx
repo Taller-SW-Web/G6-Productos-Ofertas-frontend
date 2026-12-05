@@ -21,13 +21,12 @@ import {
 import {
   EntityTable,
   FeedbackAlert,
-  FilterBar,
-  SectionCard,
   StatusBadge,
   type TableColumn,
 } from "../../../components/shared";
 import { DashboardAlerts } from "../components/DashboardAlerts";
 import { DashboardKpiGrid } from "../components/DashboardKpiGrid";
+import { DashboardStockPanel } from "../components/DashboardStockPanel";
 import { LocationDistributionTable } from "../components/LocationDistributionTable";
 import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
@@ -387,12 +386,9 @@ export function InventoryDashboardPage() {
         />
 
         {/* Zona 5: Tabla analítica de inventario */}
-        <SectionCard
-          title="Inventario analítico por SKU"
-          description="Consulta saldos físicos por SKU y ubicación. Los filtros de categoría y marca usan los metadatos de Catálogo."
-        >
-          <Stack gap="md">
-            <FilterBar>
+        <DashboardStockPanel
+          filters={(
+            <>
               <TextInput
                 placeholder="Buscar SKU o producto..."
                 leftSection={<IconSearch size={16} />}
@@ -449,36 +445,36 @@ export function InventoryDashboardPage() {
               >
                 Limpiar
               </Button>
-            </FilterBar>
-
-            {sections.stockItems.blockedReason ? (
-              <FeedbackAlert
-                semantic="warning"
-                title="Existencias por SKU no verificables con el contrato vigente"
-              >
-                {sections.stockItems.blockedReason}
-              </FeedbackAlert>
-            ) : (
-              <EntityTable
-                caption="Existencias detalladas filtrables en almacenes y tiendas"
-                columns={columns}
-                rows={stockItems}
-                rowKey={(row) => `${row.sku}:${row.locationId}`}
-                state={tableState}
-                empty={{
-                  title: "No se encontraron saldos de stock",
-                  description:
-                    "No se encontraron SKUs para los criterios seleccionados.",
-                  action: (
-                    <Button variant="outline" size="xs" onClick={handleResetFilters}>
-                      Limpiar filtros
-                    </Button>
-                  ),
-                }}
-              />
-            )}
-          </Stack>
-        </SectionCard>
+            </>
+          )}
+        >
+          {sections.stockItems.blockedReason ? (
+            <FeedbackAlert
+              semantic="warning"
+              title="Existencias por SKU no verificables con el contrato vigente"
+            >
+              {sections.stockItems.blockedReason}
+            </FeedbackAlert>
+          ) : (
+            <EntityTable
+              caption="Existencias detalladas filtrables en almacenes y tiendas"
+              columns={columns}
+              rows={stockItems}
+              rowKey={(row) => `${row.sku}:${row.locationId}`}
+              state={tableState}
+              empty={{
+                title: "No se encontraron saldos de stock",
+                description:
+                  "No se encontraron SKUs para los criterios seleccionados.",
+                action: (
+                  <Button variant="outline" size="xs" onClick={handleResetFilters}>
+                    Limpiar filtros
+                  </Button>
+                ),
+              }}
+            />
+          )}
+        </DashboardStockPanel>
       </Stack>
 
       <StockDetailDrawer

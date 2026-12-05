@@ -1,12 +1,14 @@
 import { useContext } from "react";
 import { Box, Group, Paper, Skeleton, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
 import { DataModeContext } from "../../../app/config/DataModeContext";
-import { FilterBar, PageSkeleton, SectionCard, TableSkeleton } from "../../../components/shared";
+import { FilterBar, TableSkeleton } from "../../../components/shared";
 import { DashboardAlerts } from "./DashboardAlerts";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
+import { DashboardStockLoading } from "./DashboardStockPanel";
 import { InventoryPageHeader, type InventoryView } from "./InventoryPageHeader";
 import { LocationDistributionTable } from "./LocationDistributionTable";
 import { StockPaginationSkeleton } from "./StockLoading";
+import { ThresholdsLoading } from "./ThresholdsLayout";
 import { stockLoadingTable } from "./stockLoadingLayout";
 
 export function InventoryRouteLoading({ view }: { view: InventoryView }) {
@@ -18,7 +20,7 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
       <InventoryPageHeader view={view} />
       <VisuallyHidden role="status">Cargando página de Inventario…</VisuallyHidden>
       {view === "thresholds" ? (
-        <PageSkeleton variant="thresholds" withHeader={false} label="Cargando configuración de umbrales…" />
+        <ThresholdsLoading />
       ) : view === "dashboard" ? (
         <Stack gap="xl" aria-busy="true">
           <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600}>Panel de solo lectura</Text>
@@ -38,9 +40,7 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
             <DashboardKpiGrid kpis={null} loading />
           </div>
           <LocationDistributionTable distribution={[]} loading />
-          <SectionCard title="Inventario analítico por SKU">
-            <TableSkeleton count={10} />
-          </SectionCard>
+          <DashboardStockLoading />
         </Stack>
       ) : (
         <Stack gap="lg" aria-busy="true">

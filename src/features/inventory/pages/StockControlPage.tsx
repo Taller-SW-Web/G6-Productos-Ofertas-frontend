@@ -35,7 +35,7 @@ export function StockControlPage() {
 
   const requestedPage = Number(params.get("pagina"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const { items, total, pages, loading, error, refetch } = useInventoryStock(filters, isApi ? page : undefined);
+  const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(filters, isApi ? page : undefined);
   const { locations, loading: catalogLoading } = useInventoryFilterOptions();
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
@@ -194,7 +194,7 @@ export function StockControlPage() {
   ];
 
   const tableState = loading
-    ? { status: "loading" as const, ...stockLoadingTable }
+    ? { status: "loading" as const, ...stockLoadingTable, rows: expectedPageRows }
     : error
       ? {
           status: "error" as const,
