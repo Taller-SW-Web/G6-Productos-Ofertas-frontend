@@ -19,7 +19,8 @@ import {
 import { useCategoryDetail } from "../hooks/useCategoryDetail";
 import { useCategoryTree } from "../hooks/useCategoryTree";
 import { useUpdateCategory } from "../hooks/useUpdateCategory";
-import type { CategoryDetail, CategoryNode } from "../types";
+import { buildCategoryParentOptions } from "../services/categoryParentOptions";
+import type { CategoryDetail } from "../types";
 
 // MK-008-S03: editar categoría en `/categorias/:id/editar`.
 export function EditCategoryPage() {
@@ -79,6 +80,17 @@ function EditCategoryLoader({ id }: { id: string }) {
   );
 }
 
+function parseNonNegativeOrder(raw: number | string | null): number | null {
+  if (raw === null) return null;
+  if (typeof raw === "number") {
+    return Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
   const navigate = useNavigate();
 
@@ -95,24 +107,19 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
   const [nombre, setNombre] = useState(detalle.nombre);
   const [padreId, setPadreId] = useState<string | null>(detalle.padreId ?? null);
   const [descripcion, setDescripcion] = useState(detalle.descripcion ?? "");
-  const [orden, setOrden] = useState<number | null>(detalle.orden);
+  const [orden, setOrden] = useState<number | string>(detalle.orden ?? "");
+  const [ordenDirty, setOrdenDirty] = useState(false);
   const [nombreError, setNombreError] = useState<string | null>(null);
+
+  const parsedOrden = parseNonNegativeOrder(orden);
+  const ordenError =
+    ordenDirty && parsedOrden === null
+      ? "El orden debe ser un número entero mayor o igual a 0."
+      : null;
 
   const padres = useMemo(() => {
     if (treeState.status !== "success") return [];
-    const opciones: { value: string; label: string }[] = [];
-    const recorrer = (nodos: CategoryNode[], profundidad: number) => {
-      for (const nodo of nodos) {
-        if (nodo.id === detalle.id) continue;
-        opciones.push({
-          value: nodo.id,
-          label: `${"— ".repeat(profundidad)}${nodo.nombre}`,
-        });
-        if (nodo.hijas?.length) recorrer(nodo.hijas, profundidad + 1);
-      }
-    };
-    recorrer(treeState.nodos, 0);
-    return opciones;
+    return buildCategoryParentOptions(treeState.nodos, detalle.id);
   }, [treeState, detalle.id]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -122,8 +129,9 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
       setNombreError("Ingresa el nombre de la categoría.");
       return;
     }
-    if (orden === null) { setNombreError("Ingresa un orden porque el servicio no publicó el valor actual."); return; }
     setNombreError(null);
+    setOrdenDirty(true);
+    if (parsedOrden === null) return;
     actualizar({
       id: detalle.id,
       nombre: limpio,
@@ -131,7 +139,7 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
       slug: detalle.slug ?? "",
       padreId: padreId ?? undefined,
       descripcion: descripcion.trim() || undefined,
-      orden,
+      orden: parsedOrden,
     });
   };
 
@@ -162,7 +170,7 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
             title="Datos de la categoría"
             description="Actualiza nombre, categoría padre, descripción y orden. El slug se administra por separado en SEO."
           >
-            {error && <FeedbackAlert semantic={isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden: orden ?? detalle.orden ?? 0 }) ? "warning" : "error"} title={isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden: orden ?? detalle.orden ?? 0 }) ? "Resultado incierto" : "No se pudo guardar"} actions={orden !== null && isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden }) ? <Button variant="outline" onClick={() => void reconciliar({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden })}>Consultar categoría</Button> : undefined}>{error}</FeedbackAlert>}
+            {error && <FeedbackAlert semantic={isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden: parsedOrden ?? detalle.orden ?? 0 }) ? "warning" : "error"} title={isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden: parsedOrden ?? detalle.orden ?? 0 }) ? "Resultado incierto" : "No se pudo guardar"} actions={parsedOrden !== null && isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden: parsedOrden }) ? <Button variant="outline" onClick={() => void reconciliar({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden: parsedOrden })}>Consultar categoría</Button> : undefined}>{error}</FeedbackAlert>}
             <form onSubmit={handleSubmit} noValidate>
               <Stack gap="md">
                 <TextInput
@@ -175,6 +183,7 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
                 <Select
                   label="Categoría padre (opcional)"
                   placeholder="Categoría raíz"
+                  description="Indica la jerarquía (Nivel 1 y Nivel 2 disponibles; Nivel 3 alcanza la profundidad máxima)."
                   data={padres}
                   value={padreId}
                   clearable
@@ -184,12 +193,15 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
                 />
                 <NumberInput
                   label="Orden"
-                  min={1}
+                  min={0}
                   allowDecimal={false}
-                  value={orden ?? ""}
-                  onChange={(value) =>
-                    setOrden(typeof value === "number" ? value : null)
-                  }
+                  clampBehavior="none"
+                  value={orden}
+                  error={ordenError}
+                  onChange={(value) => {
+                    setOrdenDirty(true);
+                    setOrden(value);
+                  }}
                 />
                 <Textarea
                   label="Descripción (opcional)"
@@ -205,7 +217,22 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
                   >
                     Cancelar
                   </Button>
-                  <Button type="submit" loading={phase === "guardando"} disabled={orden !== null && isUnknownIntent({ id: detalle.id, nombre: nombre.trim(), slug: detalle.slug ?? "", padreId: padreId ?? undefined, descripcion: descripcion.trim() || undefined, orden })}>
+                  <Button
+                    type="submit"
+                    loading={phase === "guardando"}
+                    disabled={
+                      Boolean(ordenError) ||
+                      (parsedOrden !== null &&
+                        isUnknownIntent({
+                          id: detalle.id,
+                          nombre: nombre.trim(),
+                          slug: detalle.slug ?? "",
+                          padreId: padreId ?? undefined,
+                          descripcion: descripcion.trim() || undefined,
+                          orden: parsedOrden,
+                        }))
+                    }
+                  >
                     Guardar cambios
                   </Button>
                 </Group>

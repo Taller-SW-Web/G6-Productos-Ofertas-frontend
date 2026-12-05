@@ -12,12 +12,40 @@ import {
 } from "../../../components/shared";
 import { ExportJobPanel } from "../components/ExportJobPanel";
 import { useBulkDownloads } from "../hooks/useBulkFlow";
-import type { BulkExportFormat } from "../types/bulk";
+import type {
+  BulkExportFilters,
+  BulkExportFormat,
+  BulkExportScope,
+  BulkTemplateKind,
+} from "../types/bulk";
 
 export function BulkDownloadsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialExportId = searchParams.get("export_id") ?? undefined;
   const [templateFormat, setTemplateFormat] = useState<BulkExportFormat>("CSV");
+  const [templateKind, setTemplateKind] = useState<BulkTemplateKind>("ejemplo");
+
+  const initialScope: BulkExportScope =
+    searchParams.get("alcance") === "RESULTADOS_FILTRADOS"
+      ? "RESULTADOS_FILTRADOS"
+      : "CATALOGO_COMPLETO_AUTORIZADO";
+  const qParam = searchParams.get("q")?.trim();
+  const estadoParam = searchParams.get("estado");
+  const categoriaParam = searchParams.get("categoriaId")?.trim();
+  const tipoParam = searchParams.get("tipoId")?.trim();
+  const initialFilters: BulkExportFilters | undefined =
+    qParam || estadoParam || categoriaParam || tipoParam
+      ? {
+          ...(qParam ? { q: qParam } : {}),
+          ...(estadoParam === "BORRADOR" ||
+          estadoParam === "ACTIVO" ||
+          estadoParam === "INACTIVO"
+            ? { estado: estadoParam }
+            : {}),
+          ...(categoriaParam ? { categoriaId: categoriaParam } : {}),
+          ...(tipoParam ? { tipoProductoIdsIncluidos: [tipoParam] } : {}),
+        }
+      : undefined;
 
   const {
     exportJob,
@@ -103,32 +131,44 @@ export function BulkDownloadsPage() {
 
         {/* Template Downloads Section */}
         <SectionCard
-          title="Archivos de ejemplo para importación"
-          description="Estructura de referencia para preparar archivos de importación masiva"
+          title="Plantillas de importación (v2)"
+          description="Estructura oficial con las 16 columnas obligatorias: descargable vacía o con una fila de ejemplo válida"
         >
           <Stack gap="md">
-
             <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
-              <Radio.Group
-                label="Formato de plantilla"
-                description="Selecciona el formato del archivo."
-                value={templateFormat}
-                onChange={(value) => setTemplateFormat(value as BulkExportFormat)}
-              >
-                <Group mt="xs" gap="lg">
-                  <Radio value="CSV" label="CSV de ejemplo" />
-                  <Radio value="XLSX" label="XLSX" />
-                </Group>
-              </Radio.Group>
+              <Group gap="xl" wrap="wrap">
+                <Radio.Group
+                  label="Formato de plantilla"
+                  description="Selecciona el formato del archivo."
+                  value={templateFormat}
+                  onChange={(value) => setTemplateFormat(value as BulkExportFormat)}
+                >
+                  <Group mt="xs" gap="lg">
+                    <Radio value="CSV" label="CSV" />
+                    <Radio value="XLSX" label="XLSX" />
+                  </Group>
+                </Radio.Group>
+                <Radio.Group
+                  label="Contenido"
+                  description="Elige entre solo encabezados o una fila válida de muestra."
+                  value={templateKind}
+                  onChange={(value) => setTemplateKind(value as BulkTemplateKind)}
+                >
+                  <Group mt="xs" gap="lg">
+                    <Radio value="ejemplo" label="Con ejemplo válido" />
+                    <Radio value="vacia" label="Vacía (solo encabezados)" />
+                  </Group>
+                </Radio.Group>
+              </Group>
               <Button
                 variant="outline"
                 size="sm"
                 leftSection={<IconDownload size={16} stroke={2} aria-hidden="true" />}
-                onClick={() => downloadTemplate(templateFormat)}
+                onClick={() => downloadTemplate(templateFormat, templateKind)}
                 loading={downloadingTemplate}
                 disabled={downloadingTemplate}
               >
-                Descargar {templateFormat} {templateFormat === "CSV" ? "de ejemplo" : ""}
+                Descargar plantilla {templateFormat} ({templateKind === "ejemplo" ? "de ejemplo" : "vacía"})
               </Button>
             </Group>
           </Stack>
@@ -146,6 +186,8 @@ export function BulkDownloadsPage() {
           downloading={downloadingExport}
           stale={isStale}
           dataMode={dataMode}
+          initialScope={initialScope}
+          initialFilters={initialFilters}
         />
       </Stack>
     </>

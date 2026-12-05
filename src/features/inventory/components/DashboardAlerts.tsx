@@ -1,4 +1,5 @@
-import { Button, Skeleton, Stack } from "@mantine/core";
+import { useState } from "react";
+import { Button, Group, Modal, Skeleton, Stack, Text } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import { FeedbackAlert } from "../../../components/shared";
@@ -19,6 +20,11 @@ export function DashboardAlerts({
   blockedReason,
   onRetry,
 }: DashboardAlertsProps) {
+  const [activeGroup, setActiveGroup] = useState<{
+    title: string;
+    items: InventoryAlert[];
+  } | null>(null);
+
   if (blockedReason) {
     return (
       <FeedbackAlert
@@ -65,28 +71,130 @@ export function DashboardAlerts({
     );
   }
 
+  const criticalAlerts = alerts.filter((alt) => alt.severity === "error");
+  const warningAlerts = alerts.filter((alt) => alt.severity !== "error");
+
+  const summaryGroups = [
+    ...(criticalAlerts.length > 0
+      ? [
+          {
+            key: "error" as const,
+            semantic: "error" as const,
+            groupTitle: "Alertas críticas de stock",
+            items: criticalAlerts,
+          },
+        ]
+      : []),
+    ...(warningAlerts.length > 0
+      ? [
+          {
+            key: "warning" as const,
+            semantic: "warning" as const,
+            groupTitle: "Alertas de stock bajo y seguimiento",
+            items: warningAlerts,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <Stack gap="sm">
-      {alerts.map((alt) => (
-        <FeedbackAlert
-          key={alt.id}
-          semantic={alt.severity}
-          title={alt.title}
-          actions={
-            <Button
-              component={Link}
-              to={alt.targetRoute}
-              size="sm"
-              variant="subtle"
-              rightSection={<IconArrowRight size={14} />}
-            >
-              {alt.actionLabel}
-            </Button>
+    <>
+      <Stack gap="sm">
+        {summaryGroups.map((group) => {
+          const single = group.items.length === 1 ? group.items[0]! : null;
+          if (single) {
+            return (
+              <FeedbackAlert
+                key={single.id}
+                semantic={single.severity}
+                title={single.title}
+                actions={
+                  <Button
+                    component={Link}
+                    to={single.targetRoute}
+                    size="sm"
+                    variant="subtle"
+                    rightSection={<IconArrowRight size={14} />}
+                  >
+                    {single.actionLabel}
+                  </Button>
+                }
+              >
+                {single.message}
+              </FeedbackAlert>
+            );
           }
-        >
-          {alt.message}
-        </FeedbackAlert>
-      ))}
-    </Stack>
+
+          const first = group.items[0]!;
+          return (
+            <FeedbackAlert
+              key={group.key}
+              semantic={group.semantic}
+              title={`${group.items.length} ${group.semantic === "error" ? "alertas críticas activas" : "alertas operativas activas"}`}
+              actions={
+                <Group gap="xs">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setActiveGroup({
+                        title: group.groupTitle,
+                        items: group.items,
+                      })
+                    }
+                  >
+                    Ver más ({group.items.length})
+                  </Button>
+                  <Button
+                    component={Link}
+                    to={first.targetRoute}
+                    size="sm"
+                    variant="subtle"
+                    rightSection={<IconArrowRight size={14} />}
+                  >
+                    {first.actionLabel}
+                  </Button>
+                </Group>
+              }
+            >
+              <Text size="sm">
+                Incluye «{first.title}» y {group.items.length - 1} alerta(s) adicional(es).
+              </Text>
+            </FeedbackAlert>
+          );
+        })}
+      </Stack>
+
+      <Modal
+        opened={Boolean(activeGroup)}
+        onClose={() => setActiveGroup(null)}
+        title={activeGroup?.title ?? "Alertas operativas"}
+        size="lg"
+      >
+        <Stack gap="sm">
+          {activeGroup?.items.map((alt) => (
+            <FeedbackAlert
+              key={alt.id}
+              semantic={alt.severity}
+              title={alt.title}
+              actions={
+                <Button
+                  component={Link}
+                  to={alt.targetRoute}
+                  size="sm"
+                  variant="subtle"
+                  rightSection={<IconArrowRight size={14} />}
+                  onClick={() => setActiveGroup(null)}
+                >
+                  {alt.actionLabel}
+                </Button>
+              }
+            >
+              {alt.message}
+            </FeedbackAlert>
+          ))}
+        </Stack>
+      </Modal>
+    </>
   );
 }

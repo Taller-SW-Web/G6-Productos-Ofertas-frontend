@@ -162,10 +162,10 @@ export class MockCombosRepository implements CombosRepository {
       this.versionConflictScenariosTriggered.add(id);
       current = concurrent;
       this.persist();
-      throw new ComboError("version_conflict", "Este combo cambió desde que comenzaste a editarlo.", clone(current));
+      throw new ComboError("version_conflict", "Este combo cambió desde que comenzaste a editarlo.", await this.withCurrentAvailability(current));
     }
     if (payload.version !== undefined && payload.version !== current.version) {
-      throw new ComboError("version_conflict", "Este combo cambió desde que comenzaste a editarlo.", clone(current));
+      throw new ComboError("version_conflict", "Este combo cambió desde que comenzaste a editarlo.", await this.withCurrentAvailability(current));
     }
     if (scenario === "server-price-rejected") {
       throw new ComboError("price_invalid", "El precio del combo no cumple la regla económica.");
@@ -193,6 +193,41 @@ export class MockCombosRepository implements CombosRepository {
     return clone(updated);
   }
 
+  async reactivate(id: string, version?: number): Promise<Combo> {
+    const current = this.combos.find((item) => item.id === id);
+    if (!current) throw new ComboError("not_found", "No se encontró el combo.");
+    if (version !== undefined && current.version !== version) {
+      throw new ComboError("version_conflict", "La versión del combo cambió. Recarga la ficha e inténtalo nuevamente.", await this.withCurrentAvailability(current));
+    }
+    if (current.status === "ACTIVO") {
+      return this.withCurrentAvailability(current);
+    }
+    const skus = current.components.map((component) => component.sku);
+    const resolved = await this.deps.catalog.resolveSkus(skus);
+    const bySku = new Map(resolved.map((entry) => [entry.sku, entry]));
+    const inactive = skus.some((sku) => {
+      const entry = bySku.get(sku);
+      return !entry || !entry.sellable || !entry.productActive || !entry.variantActive;
+    });
+    if (inactive) {
+      throw new ComboError(
+        "sku_invalid",
+        "No se puede reactivar el combo porque al menos un SKU componente está inactivo o no elegible en Catálogo.",
+      );
+    }
+    const updatedBase: Combo = {
+      ...current,
+      status: "ACTIVO",
+      version: current.version + 1,
+    };
+    const updated = await this.withCurrentAvailability(updatedBase);
+    this.combos = this.combos.map((item) => (item.id === id ? updated : item));
+    if (!this.persist() && this.persistEnabled) {
+      throw new ComboError("unknown", "No se pudo guardar el cambio. Vuelve a intentarlo.");
+    }
+    return clone(updated);
+  }
+
   private validationContext() {
     return {
       catalog: this.deps.catalog,
@@ -208,8 +243,11 @@ export class MockCombosRepository implements CombosRepository {
       this.deps.catalog.resolveSkus(combo.components.map(component => component.sku), signal),
     ]);
     const names = new Map(resolved.map(component => [component.sku, component.productName]));
+    const productIds = new Map(resolved.map(component => [component.sku, component.productId]));
     return { ...clone(combo), availability, components: combo.components.map(component => ({
-      ...component, productName: names.get(component.sku) ?? component.productName,
+      ...component,
+      productId: productIds.get(component.sku) ?? component.productId,
+      productName: names.get(component.sku) ?? component.productName,
     })) };
   }
 
@@ -247,11 +285,13 @@ export class MockCombosRepository implements CombosRepository {
       this.computeAvailability(status, payload.components),
     ]);
     const nameBySku = new Map(resolved.map((entry) => [entry.sku, entry.productName]));
+    const productIds = new Map(resolved.map((entry) => [entry.sku, entry.productId]));
     const components = payload.components.map((item) => {
       const matches = currentGlobalPricesForSku(item.sku, prices, this.now());
       const price = matches.length === 1 ? matches[0] : undefined;
       return {
         sku: item.sku,
+        productId: productIds.get(item.sku),
         productName: nameBySku.get(item.sku) ?? item.sku,
         quantity: item.quantity,
         regularUnitMinor: price?.regularMinor ?? null,

@@ -1,14 +1,27 @@
 import { useState } from "react";
-import { Button, Group, Radio, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Radio, Stack, Text } from "@mantine/core";
 import { IconDownload, IconFileSpreadsheet, IconRefresh } from "@tabler/icons-react";
 import { FeedbackAlert, SectionCard, StatusBadge } from "../../../components/shared";
-import type { BulkExportFormat, BulkExportJob } from "../types/bulk";
+import type {
+  BulkExportFilters,
+  BulkExportFormat,
+  BulkExportJob,
+  BulkExportOptions,
+  BulkExportScope,
+} from "../types/bulk";
 import type { DataMode } from "../../../app/config/dataMode";
 
 export interface ExportJobPanelProps {
   job: BulkExportJob | null;
-  onRequestExport: (format: BulkExportFormat, retryUnconfirmed?: boolean) => Promise<void>;
-  onReconcileExport?: (format: BulkExportFormat) => Promise<boolean>;
+  onRequestExport: (
+    format: BulkExportFormat,
+    retryUnconfirmed?: boolean,
+    options?: BulkExportOptions,
+  ) => Promise<void>;
+  onReconcileExport?: (
+    format: BulkExportFormat,
+    options?: BulkExportOptions,
+  ) => Promise<boolean>;
   onRefreshJob: () => Promise<void>;
   onDownloadExport: () => Promise<void>;
   submitting?: boolean;
@@ -18,6 +31,8 @@ export interface ExportJobPanelProps {
   // query. A stale snapshot never authorizes a download.
   stale?: boolean;
   dataMode: DataMode;
+  initialScope?: BulkExportScope;
+  initialFilters?: BulkExportFilters;
 }
 
 export function ExportJobPanel({
@@ -31,9 +46,22 @@ export function ExportJobPanel({
   downloading = false,
   stale = false,
   dataMode,
+  initialScope = "CATALOGO_COMPLETO_AUTORIZADO",
+  initialFilters,
 }: ExportJobPanelProps) {
   const [selectedFormat, setSelectedFormat] = useState<BulkExportFormat>("CSV");
+  const [selectedScope, setSelectedScope] = useState<BulkExportScope>(initialScope);
   const [unconfirmedFormat, setUnconfirmedFormat] = useState<BulkExportFormat>();
+
+  const scopeOptions: BulkExportOptions =
+    selectedScope === "RESULTADOS_FILTRADOS"
+      ? {
+          alcance: "RESULTADOS_FILTRADOS",
+          ...(initialFilters && Object.keys(initialFilters).length > 0
+            ? { filtros: initialFilters }
+            : {}),
+        }
+      : { alcance: "CATALOGO_COMPLETO_AUTORIZADO" };
 
   const isCompleted = job?.status === "COMPLETED";
   const isProcessing = job?.status === "PROCESSING";
@@ -56,7 +84,61 @@ export function ExportJobPanel({
           y saldos observados durante el procesamiento. Cada fuente se consulta por separado.
         </Text>
 
-        {/* Format selector & Request action */}
+        {/* Scope & Format selector & Request action */}
+        <Radio.Group
+          label="Alcance de exportación"
+          description="Elige entre exportar los resultados filtrados (incluyendo borradores e inactivos según filtros) o el catálogo comercial completo."
+          value={selectedScope}
+          onChange={(val) => setSelectedScope(val as BulkExportScope)}
+        >
+          <Group mt="xs" gap="lg">
+            <Radio
+              value="CATALOGO_COMPLETO_AUTORIZADO"
+              label="Catálogo completo autorizado"
+            />
+            <Radio
+              value="RESULTADOS_FILTRADOS"
+              label="Resultados filtrados de Catálogo"
+            />
+          </Group>
+        </Radio.Group>
+
+        {selectedScope === "RESULTADOS_FILTRADOS" && (
+          <Group gap="xs" wrap="wrap">
+            <Text size="xs" c="dimmed">
+              Filtros aplicados:
+            </Text>
+            {!initialFilters || Object.keys(initialFilters).length === 0 ? (
+              <Badge size="xs" variant="light" color="gray">
+                Todos los registros administrativos de Catálogo
+              </Badge>
+            ) : (
+              <>
+                {initialFilters.q && (
+                  <Badge size="xs" variant="light">
+                    Búsqueda: {initialFilters.q}
+                  </Badge>
+                )}
+                {initialFilters.estado && (
+                  <Badge size="xs" variant="light">
+                    Estado: {initialFilters.estado}
+                  </Badge>
+                )}
+                {initialFilters.categoriaId && (
+                  <Badge size="xs" variant="light">
+                    Categoría: {initialFilters.categoriaId}
+                  </Badge>
+                )}
+                {initialFilters.tipoProductoIdsIncluidos?.length && (
+                  <Badge size="xs" variant="light">
+                    Tipo: {initialFilters.tipoProductoIdsIncluidos.join(", ")}
+                  </Badge>
+                )}
+              </>
+            )}
+          </Group>
+        )}
+
         <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
           <Radio.Group
             label="Formato de exportación"
@@ -72,7 +154,7 @@ export function ExportJobPanel({
 
           <Button
             leftSection={<IconFileSpreadsheet size={18} stroke={2} aria-hidden="true" />}
-            onClick={() => onRequestExport(selectedFormat)}
+            onClick={() => onRequestExport(selectedFormat, false, scopeOptions)}
             loading={submitting}
             disabled={submitting}
           >
@@ -80,7 +162,7 @@ export function ExportJobPanel({
           </Button>
           {onReconcileExport && (
             <Button variant="outline" disabled={submitting} onClick={async () => {
-              const missing = await onReconcileExport(selectedFormat);
+              const missing = await onReconcileExport(selectedFormat, scopeOptions);
               setUnconfirmedFormat(missing ? selectedFormat : undefined);
             }}>
               Recuperar solicitud pendiente
@@ -91,7 +173,7 @@ export function ExportJobPanel({
           <FeedbackAlert semantic="warning" title="Admisión sin confirmar"
             actions={<Button size="xs" variant="outline" disabled={submitting} onClick={async () => {
               setUnconfirmedFormat(undefined);
-              await onRequestExport(selectedFormat, true);
+              await onRequestExport(selectedFormat, true, scopeOptions);
             }}>Reintentar la misma solicitud</Button>}>
             La consulta todavía no encuentra la exportación. Puedes consultar de nuevo o reintentar con la misma referencia.
           </FeedbackAlert>
@@ -101,7 +183,7 @@ export function ExportJobPanel({
         {job && (
           <SectionCard
             title={`Trabajo de exportación: ${job.export_id}`}
-            description={`Formato solicitado: ${job.format} · Actualizado: ${new Date(job.updated_at).toLocaleTimeString("es-PE")}`}
+            description={`Formato solicitado: ${job.format} · Alcance: ${job.alcance === "RESULTADOS_FILTRADOS" ? "Resultados filtrados" : "Catálogo completo autorizado"} · Actualizado: ${new Date(job.updated_at).toLocaleTimeString("es-PE")}`}
             actions={
               <Group gap="xs">
                 {isCompleted && <StatusBadge semantic="success">Exportación terminada</StatusBadge>}

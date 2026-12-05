@@ -6,13 +6,17 @@ import { BulkRepositoryError } from "../services/bulkErrors";
 import type {
   BulkAdmissionReconciliation,
   BulkDomainStep,
+  BulkExportFilters,
   BulkExportFormat,
   BulkExportJob,
+  BulkExportOptions,
+  BulkExportScope,
   BulkImportBatch,
   BulkImportRow,
   BulkResumeAccepted,
   BulkResumeBlockReason,
   BulkResumeStep,
+  BulkTemplateKind,
 } from "../types/bulk";
 
 const root = "/api/v1/carga-masiva/productos";
@@ -183,6 +187,15 @@ function mapExport(value: unknown): BulkExportJob {
     export_id: text(item.export_id),
     status: oneOf(item.status, exportStatuses),
     format: oneOf(item.formato, ["CSV", "XLSX"] as const),
+    ...(item.alcance === "RESULTADOS_FILTRADOS" ||
+    item.alcance === "CATALOGO_COMPLETO_AUTORIZADO"
+      ? { alcance: item.alcance }
+      : {}),
+    ...(item.filtros &&
+    typeof item.filtros === "object" &&
+    !Array.isArray(item.filtros)
+      ? { filtros: item.filtros as BulkExportFilters }
+      : {}),
     created_at: text(item.created_at),
     updated_at: typeof item.completed_at === "string" ? item.completed_at : text(item.created_at),
     ...(typeof item.download_url === "string" ? { download_url: item.download_url } : {}),
@@ -217,9 +230,21 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
   const reconciliationEnabled = options.reconciliationEnabled === true && hasBulkCapabilityEvidence(manifest, "reconciliation");
   const replaySupported = options.replayEnabled === true && reconciliationEnabled && hasBulkCapabilityEvidence(manifest, "replay");
   const resumeSupported = options.resumeEnabled === true && hasBulkCapabilityEvidence(manifest, "catalogRetry");
-  const exportIntentKey = async (format: BulkExportFormat, userId: string) => {
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}\u0000${format}`)));
-    return `g6:bulk:export-uncertain:${[...digest].map(byte => byte.toString(16).padStart(2, "0")).join("")}`;
+  const exportIntentKey = async (
+    format: BulkExportFormat,
+    userId: string,
+    scopeOptions?: BulkExportOptions,
+  ) => {
+    const scopeSuffix = scopeOptions?.alcance
+      ? `\u0000${scopeOptions.alcance}\u0000${JSON.stringify(scopeOptions.filtros ?? null)}`
+      : "";
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(`${userId}\u0000${format}${scopeSuffix}`),
+      ),
+    );
+    return `g6:bulk:export-uncertain:${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
   };
   async function send(path: string, method: HttpInit["method"], signal?: AbortSignal, body?: BodyInit, json = false, correlationId: string = crypto.randomUUID(), expectedOwner?: string): Promise<Response> {
     const bounded = signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000);
@@ -335,7 +360,20 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
     resumeSupported,
     reconciliationEnabled,
     replaySupported,
-    async getTemplate(format, signal) { return download(`${root}/plantilla?formato=${format}`, `plantilla-productos.${format.toLowerCase()}`, signal, format === "XLSX" ? xlsxMime : "text/csv"); },
+    async getTemplate(format, signal, tipo?: BulkTemplateKind) {
+      const params = new URLSearchParams({ formato: format });
+      if (tipo) params.set("tipo", tipo);
+      const fallback =
+        tipo === "ejemplo"
+          ? `plantilla-productos-ejemplo.${format.toLowerCase()}`
+          : `plantilla-productos.${format.toLowerCase()}`;
+      return download(
+        `${root}/plantilla?${params.toString()}`,
+        fallback,
+        signal,
+        format === "XLSX" ? xlsxMime : "text/csv",
+      );
+    },
     async createImport(file, summary, signal) { return submitImport(file, summary, signal, false); },
     async replayImport(file, intent, confirmedByUser, signal) {
       if (!replaySupported) throw new BulkRepositoryError("El backend aún no acredita replay idempotente concurrente; no se reenvió el POST.", "configuration");
@@ -382,10 +420,15 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
         throw error;
       }
     },
-    async createExport(format: BulkExportFormat, signal, retryUnconfirmed = false) {
+    async createExport(
+      format: BulkExportFormat,
+      signal,
+      retryUnconfirmed = false,
+      scopeOptions?: BulkExportOptions,
+    ) {
       const owner = session.snapshot?.().user?.id;
       if (!owner) throw new BulkRepositoryError("Inicia sesión para solicitar una exportación.", "configuration");
-      const key = await exportIntentKey(format, owner);
+      const key = await exportIntentKey(format, owner, scopeOptions);
       let correlationId: string;
       try {
         const pending = sessionStorage.getItem(key);
@@ -402,7 +445,34 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
         throw new BulkRepositoryError("No se pudo persistir el bloqueo de exportación; no se envió la solicitud.", "unknown");
       }
       try {
-        const result = mapExport(await json(await send(`${root}/exportaciones`, "POST", signal, JSON.stringify({ formato: format }), true, correlationId, owner), 202, signal));
+        const payloadBody: {
+          formato: BulkExportFormat;
+          alcance?: BulkExportScope;
+          filtros?: BulkExportFilters;
+        } = { formato: format };
+        if (scopeOptions?.alcance) payloadBody.alcance = scopeOptions.alcance;
+        if (
+          scopeOptions?.alcance === "RESULTADOS_FILTRADOS" &&
+          scopeOptions.filtros &&
+          Object.keys(scopeOptions.filtros).length > 0
+        ) {
+          payloadBody.filtros = scopeOptions.filtros;
+        }
+        const result = mapExport(
+          await json(
+            await send(
+              `${root}/exportaciones`,
+              "POST",
+              signal,
+              JSON.stringify(payloadBody),
+              true,
+              correlationId,
+              owner,
+            ),
+            202,
+            signal,
+          ),
+        );
         if (session.snapshot?.().user?.id !== owner) throw new BulkRepositoryError("La sesión cambió antes de confirmar la exportación.", "unknown");
         if (result.format !== format) invalid("La respuesta no corresponde al formato solicitado.");
         sessionStorage.removeItem(key);
@@ -414,10 +484,10 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
         throw error;
       }
     },
-    async reconcileExport(format, signal) {
+    async reconcileExport(format, signal, scopeOptions?: BulkExportOptions) {
       const owner = session.snapshot?.().user?.id;
       if (!owner) throw new BulkRepositoryError("Inicia sesión para consultar la exportación.", "configuration");
-      const key = await exportIntentKey(format, owner);
+      const key = await exportIntentKey(format, owner, scopeOptions);
       const correlationId = sessionStorage.getItem(key);
       if (!correlationId) throw new BulkRepositoryError("No hay una solicitud pendiente para el formato seleccionado.", "rejected");
       if (!uuidPattern.test(correlationId)) {

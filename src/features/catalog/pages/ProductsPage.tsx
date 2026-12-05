@@ -2,7 +2,7 @@ import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ActionIcon, Avatar, Button, Group, Stack, Text } from "@mantine/core";
-import { IconEye, IconPlus } from "@tabler/icons-react";
+import { IconEye, IconFileSpreadsheet, IconPlus } from "@tabler/icons-react";
 import {
   EntityTable,
   FeedbackAlert,
@@ -275,6 +275,17 @@ export function ProductsPage() {
     );
   }
 
+  const filteredExportParams = new URLSearchParams({
+    alcance: "RESULTADOS_FILTRADOS",
+  });
+  if (query.q) filteredExportParams.set("q", query.q);
+  if (query.status && query.status !== "all")
+    filteredExportParams.set("estado", query.status);
+  if (query.categoryId && query.categoryId !== "all")
+    filteredExportParams.set("categoriaId", query.categoryId);
+  if (query.typeId && query.typeId !== "all")
+    filteredExportParams.set("tipoId", query.typeId);
+
   return (
     <Stack gap="xl">
       <PageHeader
@@ -286,13 +297,30 @@ export function ProductsPage() {
           { label: "Productos" },
         ]}
         actions={
-          <Button
-            component={Link}
-            to="/productos/nuevo"
-            leftSection={<IconPlus size={16} />}
-          >
-            Crear producto
-          </Button>
+          <Group gap="xs" wrap="wrap">
+            <Button
+              component={Link}
+              to={`/carga-masiva/descargas?${filteredExportParams.toString()}`}
+              variant="outline"
+              leftSection={<IconFileSpreadsheet size={16} />}
+            >
+              Exportar resultados filtrados
+            </Button>
+            <Button
+              component={Link}
+              to="/carga-masiva/descargas?alcance=CATALOGO_COMPLETO_AUTORIZADO"
+              variant="subtle"
+            >
+              Exportar catálogo completo
+            </Button>
+            <Button
+              component={Link}
+              to="/productos/nuevo"
+              leftSection={<IconPlus size={16} />}
+            >
+              Crear producto
+            </Button>
+          </Group>
         }
       />
 

@@ -45,12 +45,14 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
   const [availabilityState, setAvailabilityState] = useState<AvailabilityState>({ key: "", status: "loading" });
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
   const [confirm, setConfirm] = useState(false);
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const identity = useRef(new RequestIdentity());
   const editButton = useRef<HTMLAnchorElement>(null);
   const deactivateButton = useRef<HTMLButtonElement>(null);
-  const focusAfterClose = useRef<"edit" | "deactivate" | null>(null);
+  const reactivateButton = useRef<HTMLButtonElement>(null);
+  const focusAfterClose = useRef<"edit" | "deactivate" | "reactivate" | null>(null);
   const combosRevision = useMockStateRevision(["combos", "catalog", "pricing"]);
   const requestKey = JSON.stringify([comboId, retry, scenario, combosRevision]);
 
@@ -83,7 +85,12 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
   const restoreFocus = useCallback(() => {
     const target = focusAfterClose.current;
     if (!target) return;
-    const destination = target === "edit" ? editButton.current : deactivateButton.current;
+    const destination =
+      target === "edit"
+        ? editButton.current
+        : target === "reactivate"
+          ? reactivateButton.current
+          : deactivateButton.current;
     if (!destination?.isConnected) return;
     focusAfterClose.current = null;
     destination.focus();
@@ -167,6 +174,30 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
     }
   }
 
+  async function reactivate() {
+    const current = state.status === "success" ? state.combo : null;
+    if (!current || submitting) return;
+    setSubmitting(true);
+    setMutationError(null);
+    try {
+      const updated = await combos.reactivate(current.id, current.version);
+      setState((previous) => previous.key === requestKey && previous.status === "success" ? { ...previous, combo: updated } : previous);
+      focusAfterClose.current = "edit";
+      setConfirmReactivate(false);
+    } catch (reason) {
+      const raw = reason instanceof Error ? reason.message : "No se pudo reactivar el combo.";
+      if (raw.includes("SKU_INACTIVO")) {
+        setMutationError("No se puede reactivar el combo porque al menos un SKU componente está inactivo o no elegible en Catálogo.");
+      } else if (raw.includes("VERSION_CONFLICT")) {
+        setMutationError("La versión del combo cambió desde la última lectura. Recarga la ficha e inténtalo nuevamente.");
+      } else {
+        setMutationError(raw);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const breadcrumbs = [{ label: "Combos", to: "/combos" }, { label: combo?.name ?? "Detalle" }];
 
   if (isLoading) return <><PageHeader title="Detalle del combo" breadcrumbs={breadcrumbs} /><Text role="status">Cargando detalle…</Text></>;
@@ -189,8 +220,8 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
   const storedPublicTotal = sumStored(combo, "publicUnitMinor");
 
   return <>
-    <PageHeader title={unavailable ? "Combo no disponible" : combo.name} description={combo.description ?? undefined} breadcrumbs={breadcrumbs} actions={<Group><Button ref={editButton} component={Link} to={`/combos/${combo.id}/editar`} variant="outline">Editar</Button>{combo.status === "ACTIVO" && !unavailable && <Button ref={deactivateButton} color="danger" onClick={() => { focusAfterClose.current = "deactivate"; setConfirm(true); }}>Desactivar combo</Button>}</Group>} />
-    {mutationError && <FeedbackAlert semantic="error" title="No se pudo desactivar el combo">{mutationError}</FeedbackAlert>}
+    <PageHeader title={unavailable ? "Combo no disponible" : combo.name} description={combo.description ?? undefined} breadcrumbs={breadcrumbs} actions={<Group><Button ref={editButton} component={Link} to={`/combos/${combo.id}/editar`} variant="outline">Editar</Button>{combo.status === "ACTIVO" && !unavailable && <Button ref={deactivateButton} color="danger" onClick={() => { setMutationError(null); focusAfterClose.current = "deactivate"; setConfirm(true); }}>Desactivar combo</Button>}{combo.status === "INACTIVO" && !unavailable && <Button ref={reactivateButton} color="teal" onClick={() => { setMutationError(null); focusAfterClose.current = "reactivate"; setConfirmReactivate(true); }}>Reactivar combo</Button>}</Group>} />
+    {mutationError && <FeedbackAlert semantic="error" title="No se pudo completar la operación sobre el combo">{mutationError}</FeedbackAlert>}
     {isUnavailable && <FeedbackAlert semantic={availabilityInfo.state === "DISPONIBLE" ? "info" : "warning"} title={availabilityMessageText(comboView)}>{availabilityInfo.reason ?? "El estado administrativo se conserva; la disponibilidad es informativa y no garantiza stock."}</FeedbackAlert>}
 
     <Stack mt="lg" gap="lg">
@@ -224,7 +255,17 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
           const currentRegular = current?.regularMinor ?? null;
           const currentPublic = current ? (current.offerMinor ?? current.regularMinor) : null;
           return <Table.Tr key={item.sku}>
-            <Table.Td>{item.productName}</Table.Td>
+            <Table.Td>
+              <Link
+                to={
+                  item.productId
+                    ? `/productos/${encodeURIComponent(item.productId)}`
+                    : `/productos?q=${encodeURIComponent(item.sku)}`
+                }
+              >
+                {item.productName}
+              </Link>
+            </Table.Td>
             <Table.Td>{item.sku}</Table.Td>
             <Table.Td>{item.quantity}</Table.Td>
             <Table.Td>{current ? formatMoney(currentRegular) : priceResult.status === "loading" ? "Consultando…" : "No disponible"}</Table.Td>
@@ -241,6 +282,9 @@ function ComboDetailForId({ comboId, unavailable }: { comboId: string; unavailab
 
     <ConfirmDialog opened={confirm} title="Desactivar combo" confirmLabel="Desactivar combo" destructive submitting={submitting} returnFocus={false} onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "deactivate"; setConfirm(false); }} onConfirm={() => void deactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
       <Text>El combo <strong>{combo.name}</strong> dejará de ofrecerse para nuevas ventas. Su definición histórica y sus componentes permanecerán conservados.</Text>
+    </ConfirmDialog>
+    <ConfirmDialog opened={confirmReactivate} title="Reactivar combo" confirmLabel="Confirmar reactivación" submitting={submitting} returnFocus={false} onExitTransitionEnd={restoreFocus} onCancel={() => { focusAfterClose.current = "reactivate"; setConfirmReactivate(false); }} onConfirm={() => void reactivate()} error={mutationError ? <Text c="red" role="alert">{mutationError}</Text> : undefined}>
+      <Text>El combo <strong>{combo.name}</strong> volverá a estado <strong>ACTIVO</strong> si todos sus SKU componentes permanecen activos en Catálogo.</Text>
     </ConfirmDialog>
   </>;
 }

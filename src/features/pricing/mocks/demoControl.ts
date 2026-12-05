@@ -37,7 +37,7 @@ export class DemoControl implements RepositoryUpdates {
   scenario(operation: keyof PricingRepository) {
     return (
       this.values.get(operation) ??
-      (operation === "prevalidate" ? "blocked" : "default")
+      "default"
     );
   }
   set(operation: keyof PricingRepository, scenario: DemoScenario) {
@@ -48,6 +48,6 @@ export class DemoControl implements RepositoryUpdates {
   }
   reset() {
     for (const operation of this.values.keys())
-      this.set(operation, operation === "prevalidate" ? "blocked" : "default");
+      this.set(operation, "default");
   }
 }

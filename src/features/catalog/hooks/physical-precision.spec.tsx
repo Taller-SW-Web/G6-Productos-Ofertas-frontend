@@ -44,7 +44,7 @@ it("conserva 0.185 kg y dimensiones decimales al editar otro campo", async () =>
   const weight = await screen.findByLabelText("Peso (kg)");
   expect((weight as HTMLInputElement).value).toBe("0.185");
   expect((screen.getByLabelText("Largo (cm)") as HTMLInputElement).value).toBe("12.345");
-  fireEvent.change(screen.getByLabelText(/URL de Imagen de la Variante/), { target: { value: "https://example.test/new-image.png" } });
+  fireEvent.change(screen.getByLabelText(/SKU de la Variante/i), { target: { value: "SKU-MOD" } });
   expect(screen.getByTestId("weight").textContent).toBe("0.185");
   expect((weight as HTMLInputElement).value).toBe("0.185");
 });

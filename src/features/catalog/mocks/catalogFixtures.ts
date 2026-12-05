@@ -17,13 +17,13 @@ export const initialProducts: ProductDetailView[] = [
     status: "ACTIVO",
     preparationSummary: "COMPLETED",
     imageUrl:
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     catalogVersion: 1,
     priceInitial: 129.9,
     publishedCommercially: true,
     images: [
       {
-        url: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+        url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
         principal: true,
       },
     ],
@@ -122,13 +122,13 @@ export const initialProducts: ProductDetailView[] = [
     status: "BORRADOR",
     preparationSummary: "COMPLETED",
     imageUrl:
-      "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23ecfeff'/><rect x='64' y='56' width='112' height='128' rx='16' fill='%230891b2' opacity='0.25'/><circle cx='120' cy='120' r='28' fill='%230891b2'/></svg>",
     catalogVersion: 1,
     priceInitial: 89.9,
     publishedCommercially: false,
     images: [
       {
-        url: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&auto=format&fit=crop&q=60",
+        url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23ecfeff'/><rect x='64' y='56' width='112' height='128' rx='16' fill='%230891b2' opacity='0.25'/><circle cx='120' cy='120' r='28' fill='%230891b2'/></svg>",
         principal: true,
       },
     ],
@@ -185,13 +185,13 @@ export const initialProducts: ProductDetailView[] = [
     status: "INACTIVO",
     preparationSummary: "COMPLETED",
     imageUrl:
-      "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fef2f2'/><path d='M52 152h136l-18-52H70z' fill='%23dc2626' opacity='0.8'/><rect x='56' y='158' width='128' height='18' rx='9' fill='%23991b1b'/></svg>",
     catalogVersion: 2,
     priceInitial: 249.0,
     publishedCommercially: true,
     images: [
       {
-        url: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&auto=format&fit=crop&q=60",
+        url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fef2f2'/><path d='M52 152h136l-18-52H70z' fill='%23dc2626' opacity='0.8'/><rect x='56' y='158' width='128' height='18' rx='9' fill='%23991b1b'/></svg>",
         principal: true,
       },
     ],
@@ -264,13 +264,13 @@ export const initialProducts: ProductDetailView[] = [
     status: "ACTIVO",
     preparationSummary: "COMPLETED",
     imageUrl:
-      "https://images.unsplash.com/photo-1548883354-7622d03aca27?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23ecfdf5'/><rect x='76' y='48' width='88' height='144' rx='18' fill='%23059669' opacity='0.8'/></svg>",
     catalogVersion: 1,
     priceInitial: 179.0,
     publishedCommercially: true,
     images: [
       {
-        url: "https://images.unsplash.com/photo-1548883354-7622d03aca27?w=400&auto=format&fit=crop&q=60",
+        url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23ecfdf5'/><rect x='76' y='48' width='88' height='144' rx='18' fill='%23059669' opacity='0.8'/></svg>",
         principal: true,
       },
     ],
@@ -523,10 +523,10 @@ export const initialVariants: VariantDetailView[] = [
       },
     ],
     images: [
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     ],
     imageUrl:
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     physicalProfile: {
       pesoKg: 0.28,
       largoCm: 35,
@@ -572,10 +572,10 @@ export const initialVariants: VariantDetailView[] = [
       },
     ],
     images: [
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     ],
     imageUrl:
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     physicalProfile: {
       pesoKg: 0.32,
       largoCm: 36,
@@ -614,10 +614,10 @@ export const initialVariants: VariantDetailView[] = [
     ],
     nonIdentifyingAttributes: [],
     images: [
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     ],
     imageUrl:
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23eef2ff'/><circle cx='120' cy='96' r='36' fill='%234f46e5'/><rect x='56' y='148' width='128' height='36' rx='10' fill='%234f46e5' opacity='0.2'/></svg>",
     physicalProfile: {
       pesoKg: 0.25,
       largoCm: 34,
@@ -663,10 +663,10 @@ export const initialVariants: VariantDetailView[] = [
       },
     ],
     images: [
-      "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fef2f2'/><path d='M52 152h136l-18-52H70z' fill='%23dc2626' opacity='0.8'/><rect x='56' y='158' width='128' height='18' rx='9' fill='%23991b1b'/></svg>",
     ],
     imageUrl:
-      "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fef2f2'/><path d='M52 152h136l-18-52H70z' fill='%23dc2626' opacity='0.8'/><rect x='56' y='158' width='128' height='18' rx='9' fill='%23991b1b'/></svg>",
     physicalProfile: {
       pesoKg: 0.82,
       largoCm: 31,
@@ -712,10 +712,10 @@ export const initialVariants: VariantDetailView[] = [
       },
     ],
     images: [
-      "https://images.unsplash.com/photo-1544441893-675973e31985?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fffbeb'/><circle cx='120' cy='120' r='52' fill='%23d97706' opacity='0.8'/></svg>",
     ],
     imageUrl:
-      "https://images.unsplash.com/photo-1544441893-675973e31985?w=400&auto=format&fit=crop&q=60",
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' rx='24' fill='%23fffbeb'/><circle cx='120' cy='120' r='52' fill='%23d97706' opacity='0.8'/></svg>",
     physicalProfile: {
       pesoKg: 0.42,
       largoCm: 30,

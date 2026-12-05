@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Group, Select, Stack, TextInput } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { IconPlus, IconX } from "@tabler/icons-react";
 import {
   FeedbackAlert,
   PageHeader,
@@ -37,14 +38,53 @@ export function CharacteristicCreatePage() {
   const [tipo, setTipo] = useState<CharacteristicType>("TEXTO");
   const [unidad, setUnidad] = useState("");
   const [estado, setEstado] = useState<CharacteristicStatus>("Activo");
+  const [valores, setValores] = useState<string[]>([]);
+  const [nuevoValor, setNuevoValor] = useState("");
+  const [valorError, setValorError] = useState<string | null>(null);
   const [nombreError, setNombreError] = useState<string | null>(null);
   const [unidadError, setUnidadError] = useState<string | null>(null);
+
+  const normalizarValor = (texto: string) =>
+    texto
+      .trim()
+      .toLocaleLowerCase("es")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const agregarValorInicial = () => {
+    const limpio = nuevoValor.trim();
+    if (!limpio) {
+      setValorError("Ingresa un valor antes de agregarlo.");
+      return;
+    }
+    const maxLista = characteristicConfigDefaults.maxValoresLista ?? 50;
+    if (valores.length >= maxLista) {
+      setValorError(`No puedes registrar más de ${maxLista} valores iniciales.`);
+      return;
+    }
+    const clave = normalizarValor(limpio);
+    if (valores.some((item) => normalizarValor(item) === clave)) {
+      setValorError("Ese valor ya está en la lista inicial.");
+      return;
+    }
+    setValores((prev) => [...prev, limpio]);
+    setNuevoValor("");
+    setValorError(null);
+  };
+
+  const eliminarValorInicial = (index: number) => {
+    setValores((prev) => prev.filter((_, idx) => idx !== index));
+    setValorError(null);
+  };
 
   const reiniciarFormulario = () => {
     setNombre("");
     setTipo("TEXTO");
     setUnidad("");
     setEstado("Activo");
+    setValores([]);
+    setNuevoValor("");
+    setValorError(null);
     setNombreError(null);
     setUnidadError(null);
     reiniciar();
@@ -71,6 +111,7 @@ export function CharacteristicCreatePage() {
       tipo,
       estado,
       unidad: tipo === "NUMERO" ? unidadLimpia : undefined,
+      ...(tipo === "LISTA" && valores.length > 0 ? { valores } : {}),
     });
   };
 
@@ -136,6 +177,11 @@ export function CharacteristicCreatePage() {
                       setTipo(opcion.value);
                       setUnidad("");
                       setUnidadError(null);
+                      if (opcion.value !== "LISTA") {
+                        setValores([]);
+                        setNuevoValor("");
+                        setValorError(null);
+                      }
                     }}
                   />
                   {tipo === "NUMERO" && (
@@ -150,6 +196,68 @@ export function CharacteristicCreatePage() {
                         setUnidad(event.currentTarget.value)
                       }
                     />
+                  )}
+                  {tipo === "LISTA" && (
+                    <Stack gap="xs">
+                      <Group align="flex-end" gap="sm" wrap="nowrap">
+                        <TextInput
+                          style={{ flex: 1 }}
+                          label="Valores permitidos iniciales (opcional)"
+                          description={`Agrega valores en el mismo formulario (máximo ${characteristicConfigDefaults.maxValoresLista ?? 50}).`}
+                          value={nuevoValor}
+                          error={valorError}
+                          placeholder="Ej. Rojo, Verde, Azul"
+                          disabled={guardando}
+                          onChange={(event) => {
+                            setNuevoValor(event.currentTarget.value);
+                            setValorError(null);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              agregarValorInicial();
+                            }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          leftSection={<IconPlus size={16} />}
+                          disabled={guardando}
+                          onClick={agregarValorInicial}
+                        >
+                          Agregar valor
+                        </Button>
+                      </Group>
+                      {valores.length > 0 ? (
+                        <Group gap="xs">
+                          {valores.map((val, idx) => (
+                            <Badge
+                              key={val}
+                              variant="light"
+                              size="lg"
+                              rightSection={
+                                <ActionIcon
+                                  size="xs"
+                                  variant="transparent"
+                                  aria-label={`Quitar ${val}`}
+                                  disabled={guardando}
+                                  onClick={() => eliminarValorInicial(idx)}
+                                >
+                                  <IconX size={12} />
+                                </ActionIcon>
+                              }
+                            >
+                              {val}
+                            </Badge>
+                          ))}
+                        </Group>
+                      ) : (
+                        <Text size="xs" c="dimmed">
+                          Aún no agregas valores iniciales; también podrás añadirlos después desde la gestión de valores.
+                        </Text>
+                      )}
+                    </Stack>
                   )}
                   <Select
                     label="Estado inicial"

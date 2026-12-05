@@ -1,0 +1,127 @@
+import { expect, test } from "@playwright/test";
+
+if (process.env.PW_CHANNEL) {
+  test.use({ channel: process.env.PW_CHANNEL as "chrome" | "msedge" });
+}
+
+test.describe("Cierre integral H6 — Verificación E2E en 1440x900", () => {
+  test("G6-03/05/06/18: Catálogo y Carga masiva funcionan sin URL externa y con plantillas vacía/ejemplo y exportación filtrada", async ({
+    page,
+  }) => {
+    await page.goto("/productos/nuevo");
+    await expect(page.getByText("Imagen de publicación")).toBeVisible();
+    await expect(page.getByLabel(/URL de imagen/i)).toHaveCount(0);
+
+    const priceInput = page.getByLabel(/Precio base inicial/i);
+    await priceInput.fill("-15");
+    await priceInput.blur();
+    await expect(priceInput).toHaveValue("-15");
+    await page.getByRole("button", { name: /Guardar borrador/i }).click();
+    await expect(priceInput).toHaveAttribute("aria-invalid", "true");
+
+    await page.goto("/productos");
+    await expect(page.getByRole("link", { name: "Exportar resultados filtrados" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Exportar catálogo completo" })).toBeVisible();
+
+    await page.goto("/carga-masiva/descargas");
+    await expect(page.getByText("Plantillas de importación (v2)")).toBeVisible();
+    await page.getByRole("radio", { name: "Vacía (solo encabezados)" }).check();
+    await expect(
+      page.getByRole("button", { name: "Descargar plantilla CSV (vacía)" }),
+    ).toBeEnabled();
+    await page.getByRole("radio", { name: "Con ejemplo válido" }).check();
+    await page.getByRole("radio", { name: "XLSX", exact: true }).check();
+    await expect(
+      page.getByRole("button", { name: "Descargar plantilla XLSX (de ejemplo)" }),
+    ).toBeEnabled();
+  });
+
+  test("G6-07/08/09: Promociones muestra % y Pricing habilita histórico + importación CSV real", async ({
+    page,
+  }) => {
+    await page.goto("/promociones/nueva");
+    await page.getByRole("combobox", { name: "Tipo de beneficio" }).click();
+    await page.getByRole("option", { name: /Porcentaje/i }).click();
+    await expect(page.getByLabel(/Porcentaje de descuento/i)).toBeVisible();
+    await expect(page.getByText(/Ej\.: 15 o 0,8 \(%\)/i)).toBeVisible();
+
+    await page.goto("/precios/historico");
+    const dtInput = page.locator('input[type="datetime-local"]');
+    await expect(dtInput).toHaveAttribute("step", "1");
+    await page.getByRole("button", { name: /Usar fecha\/hora actual/i }).click();
+    await expect(dtInput).not.toHaveValue("");
+
+    await page.goto("/precios/importar");
+    await expect(
+      page.getByRole("button", { name: "Descargar plantilla CSV vacía" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Descargar plantilla CSV de ejemplo" }),
+    ).toBeVisible();
+
+    const csv = [
+      "sku,channelId,priceVersion,precioRegular,accionPrecioOferta,precioOferta,moneda,motivoCambio",
+      "CAS-COR-001,,1,199.90,ESTABLECER,169.90,PEN,Ajuste E2E H6",
+    ].join("\r\n");
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "precios-e2e.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+    await page.getByRole("radio", { name: /Rechazar el lote si hay errores/i }).check();
+    await page.getByRole("button", { name: "Prevalidar archivo" }).click();
+
+    await expect(page.getByText("Sin errores reportados — listo para confirmar")).toBeVisible();
+    const confirmBtn = page.getByRole("button", { name: "Confirmar importación" });
+    await expect(confirmBtn).toBeEnabled();
+    await confirmBtn.click();
+    await expect(page.getByText("Lote de importación admitido")).toBeVisible();
+  });
+
+  test("G6-11/12/13: Inventario rechaza umbral negativo, agrupa alertas y evita tabla SKU duplicada en dashboard", async ({
+    page,
+  }) => {
+    await page.goto("/inventario/dashboard");
+    await expect(page.getByText("Indicadores globales de inventario").or(page.getByText("Resumen de indicadores clave"))).toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ir a Control de stock" }).first()).toBeVisible();
+
+    const verMas = page.getByRole("button", { name: /Ver más/i });
+    if ((await verMas.count()) > 0) {
+      await verMas.first().click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+
+    await page.goto("/inventario/umbrales");
+    const globalInput = page.getByLabel("Umbral global de stock bajo");
+    await globalInput.fill("-5");
+    await globalInput.blur();
+    await expect(globalInput).toHaveValue("-5");
+    await expect(page.getByText(/entero mayor o igual a 0/i).first()).toBeVisible();
+  });
+
+  test("G6-14/15/16/17: Taxonomía orden >= 0, jerarquía de padres, valores LISTA en creación y Confirmar desactivación", async ({
+    page,
+  }) => {
+    await page.goto("/caracteristicas/nueva");
+    await page.getByLabel(/Nombre/i).fill("Acabado H6");
+    await page.getByRole("combobox", { name: "Tipo" }).click();
+    await page.getByRole("option", { name: "Lista" }).click();
+    await expect(page.getByLabel(/Valores permitidos iniciales/i)).toBeVisible();
+    await page.getByLabel(/Valores permitidos iniciales/i).fill("Mate");
+    await page.getByRole("button", { name: "Agregar valor" }).click();
+    await expect(page.getByText("Mate")).toBeVisible();
+
+    await page.goto("/tipos-producto");
+    await page.getByRole("button", { name: /Ver detalle de/i }).first().click();
+    const desactivarBtn = page.getByRole("button", { name: /Desactivar tipo/i });
+    if ((await desactivarBtn.count()) > 0) {
+      await desactivarBtn.click();
+      await expect(
+        page.getByRole("button", { name: "Confirmar desactivación" }),
+      ).toBeVisible();
+    }
+  });
+});

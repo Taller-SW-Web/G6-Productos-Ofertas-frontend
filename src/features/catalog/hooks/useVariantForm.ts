@@ -22,7 +22,9 @@ export interface VariantFormData {
   sku: string;
   identifyingAttributes: FormAttributeEntry[];
   nonIdentifyingAttributes: FormAttributeEntry[];
+  imageId?: string;
   imageUrl: string;
+  imageVerified?: boolean;
   pesoKg?: number;
   largoCm?: number;
   anchoCm?: number;
@@ -54,7 +56,9 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
     sku: initialVariant?.sku ?? "",
     identifyingAttributes: initialVariant?.identifyingAttributes.map(fromAttribute) ?? [],
     nonIdentifyingAttributes: initialVariant?.nonIdentifyingAttributes.map(fromAttribute) ?? [],
+    imageId: initialVariant?.imageId,
     imageUrl: initialVariant?.imageUrl ?? "",
+    imageVerified: initialVariant?.imageVerified,
     pesoKg: initialVariant?.physicalProfile?.pesoKg,
     largoCm: initialVariant?.physicalProfile?.largoCm,
     anchoCm: initialVariant?.physicalProfile?.anchoCm,
@@ -194,10 +198,16 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
       Object.assign(next, validateVariantAttributes(identity,
         formData.nonIdentifyingAttributes.map(toAttribute), schemas));
     }
-    if (!isEdit && !formData.imageUrl.trim()) next.imageUrl = "La URL de imagen es obligatoria para la variante (VarianteCreateRequest).";
+    if (!isEdit && !formData.imageId && !formData.imageUrl.trim()) {
+      next.imageUrl = "Sube una imagen válida (PNG, JPEG o WebP) para la variante.";
+    }
     if (formData.imageUrl.trim()) {
-      try { if (!["http:", "https:"].includes(new URL(formData.imageUrl.trim()).protocol)) throw new Error(); }
-      catch { next.imageUrl = "Ingrese una URL válida (http:// o https://)."; }
+      try {
+        const parsed = new URL(formData.imageUrl.trim());
+        if (!["http:", "https:", "data:"].includes(parsed.protocol)) throw new Error();
+      } catch {
+        next.imageUrl = "La imagen de la variante no es válida.";
+      }
     }
     for (const [field, label] of [["pesoKg", "peso"], ["largoCm", "largo"], ["anchoCm", "ancho"], ["altoCm", "alto"]] as const) {
       const value = formData[field];
@@ -218,12 +228,15 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
       if (initialVariant) {
         if (initialVariant.catalogVersion === null) throw new CatalogError("blocked_contract", "Catálogo no devolvió catalog_version; la edición no puede enviarse de forma segura.");
         const payload: VariantUpdatePayload = { nonIdentifyingAttributes,
+          ...(formData.imageId ? { imageId: formData.imageId } : {}),
           imageUrl: formData.imageUrl.trim() || undefined, physicalProfile, catalogVersion: initialVariant.catalogVersion };
         result = await catalog.updateVariant(parentProduct.id, initialVariant.variantId, payload, scenario);
       } else {
         const payload: VariantCreatePayload = { sku: formData.sku.trim(),
           identifyingAttributes: formData.identifyingAttributes.filter(a => a.valor.trim()).map(toAttribute),
-          nonIdentifyingAttributes, imageUrl: formData.imageUrl.trim() || undefined, physicalProfile };
+          nonIdentifyingAttributes,
+          ...(formData.imageId ? { imageId: formData.imageId } : {}),
+          imageUrl: formData.imageUrl.trim() || undefined, physicalProfile };
         result = mode === "api"
           ? await runCatalogCreateIntent(promotionSession?.snapshot().user?.id, `variant:${parentProduct.id}:${payload.sku.trim()}`, () => catalog.createVariant(parentProduct.id, payload, scenario))
           : await catalog.createVariant(parentProduct.id, payload, scenario);

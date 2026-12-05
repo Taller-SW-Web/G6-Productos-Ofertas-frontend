@@ -5,7 +5,14 @@ import {
   partialBatch,
   scheduleFixtures,
 } from "../mocks/workflows";
-import { PricingFailure, type ScheduleView } from "../services/pricingModels";
+import {
+  PRICE_IMPORT_CSV_HEADERS,
+  PRICE_IMPORT_MAX_BYTES,
+  PricingFailure,
+  type BatchView,
+  type ImportRow,
+  type ScheduleView,
+} from "../services/pricingModels";
 import type {
   PricingRepository,
   PriceView,
@@ -122,6 +129,7 @@ export function createMockPricingRepository(
   const records = restored ? restored.records : structuredClone(priceRecords);
   const targets = structuredClone(priceTargets);
   const names = { ...targetNames };
+  const importedBatches = new Map<string, { batch: BatchView; reportCsv: string }>();
   const pendingAudit: PendingAuditRecord[] = restored?.pendingAudit
     ? structuredClone(restored.pendingAudit)
     : [];
@@ -527,17 +535,86 @@ export function createMockPricingRepository(
       signal.throwIfAborted();
       if (!input.file || typeof input.allowPartial !== "boolean")
         throw new PricingFailure("error", "Selecciona archivo y política.");
-      throw new PricingFailure(
-        "blocked_contract",
-        "No se pudo validar el archivo. La importación no fue iniciada.",
-      );
+      if (input.file.size > PRICE_IMPORT_MAX_BYTES) {
+        throw new PricingFailure(
+          "error",
+          "El archivo supera el límite máximo permitido de 1 MiB.",
+        );
+      }
+      const parsed = await parseMockPriceCsv(input.file, targets, records);
+      return {
+        valid: parsed.errors.length === 0,
+        total: parsed.total,
+        errors: parsed.errors,
+      };
+    },
+    async importPrices(input, signal) {
+      signal.throwIfAborted();
+      if (!input.file || typeof input.allowPartial !== "boolean" || !input.idempotencyKey.trim())
+        throw new PricingFailure("error", "Selecciona archivo, política y clave de idempotencia.");
+      if (input.file.size > PRICE_IMPORT_MAX_BYTES) {
+        throw new PricingFailure(
+          "error",
+          "El archivo supera el límite máximo permitido de 1 MiB.",
+        );
+      }
+      const parsed = await parseMockPriceCsv(input.file, targets, records);
+      if (parsed.errors.length > 0 && !input.allowPartial) {
+        throw new PricingFailure(
+          "error",
+          "La política seleccionada rechaza el lote porque existen filas con errores.",
+        );
+      }
+      const batchId = `batch-${++sequence}-${input.idempotencyKey.slice(0, 6)}`;
+      const failed = parsed.errors.length;
+      const completed = parsed.total - failed;
+      const status =
+        failed === 0
+          ? "COMPLETED"
+          : completed > 0
+            ? "PARTIAL"
+            : "FAILED";
+      const batch: BatchView = {
+        id: batchId,
+        status,
+        allowPartial: input.allowPartial,
+        total: parsed.total,
+        completed,
+        failed,
+        rows: parsed.rows,
+      };
+      const reportCsv = [
+        "row_id,sku,status,code,detail",
+        ...parsed.rows.map(
+          (row) =>
+            `${row.id},${row.sku ?? ""},${row.status},${row.code ?? ""},${row.detail ?? ""}`,
+        ),
+      ].join("\n");
+      importedBatches.set(batchId, { batch, reportCsv });
+      return {
+        id: batchId,
+        status: "QUEUED",
+        allowPartial: input.allowPartial,
+        correlationId: `mock-corr-${sequence}`,
+      };
     },
     async readBatch(id, signal) {
       signal.throwIfAborted();
+      const created = importedBatches.get(id);
+      if (created) return structuredClone(created.batch);
       return id === partialBatch.id ? structuredClone(partialBatch) : null;
     },
     async report(id, signal) {
       signal.throwIfAborted();
+      const created = importedBatches.get(id);
+      if (created) {
+        return {
+          data: new Blob([created.reportCsv], {
+            type: "text/csv;charset=utf-8",
+          }),
+          filename: `reporte_precios_${id}.csv`,
+        };
+      }
       if (id !== partialBatch.id)
         throw new PricingFailure(
           "error",
@@ -554,4 +631,93 @@ export function createMockPricingRepository(
       flushPendingAudit();
     },
   };
+}
+
+async function parseMockPriceCsv(
+  file: File,
+  targets: PriceTarget[],
+  records: PriceView[],
+): Promise<{ total: number; rows: ImportRow[]; errors: ImportRow[] }> {
+  const text =
+    typeof file.text === "function"
+      ? await file.text()
+      : await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+          reader.onerror = () => reject(reader.error ?? new Error("No se pudo leer el archivo."));
+          reader.readAsText(file, "utf-8");
+        });
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) {
+    throw new PricingFailure("error", "El archivo CSV está vacío.");
+  }
+  const headerCells = lines[0]!.split(",").map((cell) => cell.trim());
+  const expectedHeaders = [...PRICE_IMPORT_CSV_HEADERS];
+  if (
+    headerCells.length !== expectedHeaders.length ||
+    expectedHeaders.some((expected, idx) => headerCells[idx] !== expected)
+  ) {
+    throw new PricingFailure(
+      "error",
+      `La cabecera del CSV debe ser exactamente: ${expectedHeaders.join(",")}`,
+    );
+  }
+  const dataLines = lines.slice(1);
+  if (dataLines.length === 0) {
+    throw new PricingFailure("error", "El archivo CSV no contiene filas de datos.");
+  }
+  const knownSkus = new Set<string>([
+    ...targets.flatMap((t) => {
+      const sku = t.kind === "variant" ? t.sku : t.referenceSku;
+      return typeof sku === "string" && sku.length > 0 ? [sku] : [];
+    }),
+    ...records.flatMap((r) => (typeof r.sku === "string" && r.sku.length > 0 ? [r.sku] : [])),
+  ]);
+  const rows: ImportRow[] = [];
+  const errors: ImportRow[] = [];
+  dataLines.forEach((line, index) => {
+    const rowId = String(index + 1);
+    const cells = line.split(",").map((cell) => cell.trim());
+    const [sku = "", , priceVersion = "", precioRegular = "", accionOferta = "", precioOferta = "", moneda = ""] = cells;
+    let code: string | null = null;
+    let detail: string | null = null;
+    if (cells.length !== expectedHeaders.length) {
+      code = "ARCHIVO_INVALIDO";
+      detail = "La fila no tiene exactamente 8 columnas.";
+    } else if (!sku || !knownSkus.has(sku)) {
+      code = "PRECIO_NO_ENCONTRADO";
+      detail = `El SKU "${sku || "(vacío)"}" no existe en el catálogo de precios.`;
+    } else if (!/^[1-9]\d*$/.test(priceVersion)) {
+      code = "VALIDACION";
+      detail = "priceVersion debe ser un entero positivo.";
+    } else if (!/^\d+(?:\.\d{1,2})?$/.test(precioRegular) || Number(precioRegular) <= 0) {
+      code = "PRECIO_INVALIDO";
+      detail = "precioRegular debe ser mayor que cero.";
+    } else if (!["CONSERVAR", "ESTABLECER", "ELIMINAR"].includes(accionOferta)) {
+      code = "VALIDACION";
+      detail = "accionPrecioOferta debe ser CONSERVAR, ESTABLECER o ELIMINAR.";
+    } else if (
+      accionOferta === "ESTABLECER" &&
+      (!/^\d+(?:\.\d{1,2})?$/.test(precioOferta) || Number(precioOferta) <= 0 || Number(precioOferta) >= Number(precioRegular))
+    ) {
+      code = "OFERTA_INVALIDA";
+      detail = "precioOferta debe ser positivo y menor que precioRegular.";
+    } else if (!/^[A-Z]{3}$/.test(moneda)) {
+      code = "MONEDA_NO_COMPATIBLE";
+      detail = "moneda debe ser un código ISO-4217 de 3 letras.";
+    }
+    const row: ImportRow = {
+      id: rowId,
+      sku: sku || null,
+      status: code ? "FAILED" : "COMPLETED",
+      code,
+      detail,
+    };
+    rows.push(row);
+    if (code) errors.push(row);
+  });
+  return { total: rows.length, rows, errors };
 }

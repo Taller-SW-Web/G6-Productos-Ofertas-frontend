@@ -8,7 +8,7 @@ export interface CatalogHttpTransport {
       method: "GET" | "POST" | "POST_READ" | "PATCH";
       signal: AbortSignal;
       headers: Record<string, string>;
-      body?: string;
+      body?: BodyInit;
     },
   ): Promise<Response>;
 }
@@ -76,6 +76,9 @@ const kinds: Record<string, CatalogError["kind"]> = {
   SKU_INVALIDO: "validation",
   VALIDACION: "validation",
   ATRIBUTO_IDENTIFICADOR_INVALIDO: "invalid_attribute",
+  ARCHIVO_INVALIDO: "validation",
+  ARCHIVO_EXCEDE_LIMITE: "invalid_image",
+  TIPO_ARCHIVO_NO_SOPORTADO: "invalid_image",
   IMAGEN_INVALIDA: "invalid_image",
   PERFIL_FISICO_INVALIDO: "invalid_physical",
   TIPO_PRODUCTO_INVALIDO: "invalid_master",

@@ -664,7 +664,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
         <ConfirmDialog
           opened={confirmDesactivar}
           title="Desactivar tipo de producto"
-          confirmLabel="Continuar"
+          confirmLabel="Confirmar desactivación"
           destructive
           onCancel={() => setConfirmDesactivar(false)}
           onConfirm={confirmarDesactivar}

@@ -168,6 +168,7 @@ export interface CharacteristicCreateInput {
   tipo: CharacteristicType;
   estado: CharacteristicStatus;
   unidad?: string;
+  valores?: string[];
 }
 
 export interface CharacteristicCreateResult {

@@ -52,7 +52,8 @@ export function VariantActivationDialog({
       variant.physicalProfile?.altoCm,
   );
   const inventoryCompleted = variant.inventoryStatus === "COMPLETED";
-  const hasImage = Boolean(variant.imageUrl && variant.imageUrl.trim());
+  const hasRawImage = Boolean(variant.imageUrl && variant.imageUrl.trim());
+  const hasImage = hasRawImage && variant.imageVerified !== false;
   const allConditionsMet = hasCompletePhysical && inventoryCompleted && hasImage;
 
   return (
@@ -113,7 +114,11 @@ export function VariantActivationDialog({
               Imagen asignada:{" "}
               {hasImage ? (
                 <Text span c="teal" fw={600}>
-                  Configurada
+                  Verificada
+                </Text>
+              ) : hasRawImage ? (
+                <Text span c="red" fw={600}>
+                  Sin verificar — reemplaza con imagen subida
                 </Text>
               ) : (
                 <Text span c="red" fw={600}>

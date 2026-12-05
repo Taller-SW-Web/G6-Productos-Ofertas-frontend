@@ -284,6 +284,15 @@ export function createHttpCatalogRepository(
   };
   const productBody = (p: ProductCreatePayload | ProductUpdatePayload) => ({
     ...p,
+    ...(p.imagenes !== undefined
+      ? {
+          imagenes: p.imagenes.map((img) => ({
+            ...(img.imageId ? { imageId: img.imageId } : {}),
+            ...(img.url ? { url: img.url } : {}),
+            principal: img.principal ?? true,
+          })),
+        }
+      : {}),
     atributos: requestAttributes(p.atributos),
     perfilFisico: requestPhysical(p.perfilFisico),
   });
@@ -646,9 +655,15 @@ export function createHttpCatalogRepository(
           ? array(dto.imagenes).map((value) => {
               const image = object(value);
               return {
+                ...(typeof image.imageId === "string"
+                  ? { imageId: image.imageId }
+                  : {}),
                 url: string(image.url),
                 principal: boolean(image.principal),
                 posicion: integer(image.posicion),
+                ...(typeof image.verified === "boolean"
+                  ? { verified: image.verified }
+                  : {}),
               };
             })
           : dto.images === undefined
@@ -707,6 +722,94 @@ export function createHttpCatalogRepository(
         200,
         value => validateProductWrite(value, id),
       ),
+    uploadProductImage: async (file, idempotencyKey, sig) => {
+      const form = new FormData();
+      form.append("archivo", file);
+      const correlation = crypto.randomUUID();
+      const combined = sig
+        ? AbortSignal.any([sig, AbortSignal.timeout(15000)])
+        : AbortSignal.timeout(15000);
+      let response: Response;
+      try {
+        response = await transport.request("/api/v1/productos/imagenes", {
+          method: "POST",
+          signal: combined,
+          headers: {
+            Accept: "application/json",
+            "X-Correlation-Id": correlation,
+            ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+          },
+          body: form,
+        });
+      } catch (error) {
+        if (sig?.aborted) throw error;
+        throw new CatalogError(
+          "server",
+          "No se pudo conectar con Catálogo para subir la imagen. Intenta nuevamente.",
+        );
+      }
+      if (!response.ok) {
+        const problem = (await response.json().catch(() => null)) as {
+          code?: unknown;
+        } | null;
+        const code =
+          typeof problem?.code === "string" ? problem.code : "ERROR_HTTP";
+        if (response.status === 413 || code === "ARCHIVO_EXCEDE_LIMITE") {
+          throw new CatalogError(
+            "invalid_image",
+            "La imagen supera el tamaño máximo permitido (5 MiB).",
+            { code },
+          );
+        }
+        if (response.status === 415 || code === "TIPO_ARCHIVO_NO_SOPORTADO") {
+          throw new CatalogError(
+            "invalid_image",
+            "Formato no soportado. Sube una imagen PNG, JPEG o WebP.",
+            { code },
+          );
+        }
+        if (response.status === 422 || code === "IMAGEN_INVALIDA") {
+          throw new CatalogError(
+            "invalid_image",
+            "El archivo no corresponde a una imagen válida (PNG, JPEG o WebP).",
+            { code },
+          );
+        }
+        if (response.status === 401) {
+          throw new CatalogError(
+            "session",
+            "Tu sesión expiró. Vuelve a iniciar sesión para subir imágenes.",
+            { code },
+          );
+        }
+        if (response.status === 403) {
+          throw new CatalogError(
+            "forbidden",
+            "Tu rol no permite subir imágenes de catálogo.",
+            { code },
+          );
+        }
+        throw new CatalogError(
+          response.status >= 500 ? "server" : "validation",
+          "No se pudo completar la carga de la imagen. Intenta nuevamente.",
+          { code },
+        );
+      }
+      const dto = object(await response.json());
+      return {
+        imageId: string(dto.imageId),
+        objectPath: string(dto.objectPath),
+        url: string(dto.url),
+        mimeType: choice(dto.mimeType, [
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+        ] as const),
+        sizeBytes: integer(dto.sizeBytes, 1),
+        status: choice(dto.status, ["PENDIENTE", "ASOCIADA"] as const),
+        verified: boolean(dto.verified),
+      };
+    },
     activate: (id, p, _sc, sig) =>
       write(`${productPath(id)}/activar`, "POST", p ?? {}, sig, (value) =>
         productResult(value, sig, id),
@@ -807,6 +910,7 @@ export function createHttpCatalogRepository(
           atributosNoIdentificadores: requestAttributes(
             p.nonIdentifyingAttributes ?? p.atributosNoIdentificadores,
           ),
+          ...(p.imageId ? { imageId: p.imageId } : {}),
           imagenUrl: p.imageUrl ?? p.imagenUrl,
           perfilFisico: requestPhysical(
             p.physicalProfile !== undefined
@@ -828,6 +932,7 @@ export function createHttpCatalogRepository(
           atributosNoIdentificadores: requestAttributes(
             p.nonIdentifyingAttributes ?? p.atributosNoIdentificadores,
           ),
+          ...(p.imageId ? { imageId: p.imageId } : {}),
           imagenUrl: p.imageUrl ?? p.imagenUrl,
           perfilFisico: requestPhysical(
             p.physicalProfile !== undefined

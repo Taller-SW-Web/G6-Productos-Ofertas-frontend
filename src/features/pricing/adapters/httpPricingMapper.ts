@@ -1,7 +1,9 @@
 import {
   PricingFailure,
   type BatchView,
+  type ImportAdmissionView,
   type ImportRow,
+  type PrevalidationView,
   type ScheduleView,
 } from "../services/pricingModels";
 import type {
@@ -425,5 +427,54 @@ export function mapBatchDto(value: unknown): BatchView {
             };
           }),
         }),
+  };
+}
+
+export function mapPrevalidationDto(value: unknown): PrevalidationView {
+  const dto = record(value);
+  if (typeof dto.valid !== "boolean") return invalidResponse();
+  const total = dto.total_rows;
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0)
+    return invalidResponse();
+  if (!Array.isArray(dto.errors)) return invalidResponse();
+  const errors = dto.errors.map((entry): ImportRow => {
+    const row = record(entry);
+    if (row.status !== "FAILED") return invalidResponse();
+    const sku = row.sku;
+    const code = row.code;
+    const detail = row.detail;
+    if (
+      (sku !== undefined && sku !== null && typeof sku !== "string") ||
+      (code !== undefined && code !== null && typeof code !== "string") ||
+      (detail !== undefined && detail !== null && typeof detail !== "string")
+    )
+      return invalidResponse();
+    return {
+      id: requiredString(row, "row_id"),
+      sku: sku ?? null,
+      status: "FAILED",
+      code: code ?? null,
+      detail: detail ?? null,
+    };
+  });
+  return { valid: dto.valid, total, errors };
+}
+
+export function mapImportAdmissionDto(value: unknown): ImportAdmissionView {
+  const dto = record(value);
+  if (dto.status !== "QUEUED") return invalidResponse();
+  if (typeof dto.allow_partial !== "boolean") return invalidResponse();
+  const correlationId = dto.correlation_id;
+  if (
+    correlationId !== undefined &&
+    correlationId !== null &&
+    typeof correlationId !== "string"
+  )
+    return invalidResponse();
+  return {
+    id: requiredString(dto, "batch_id"),
+    status: "QUEUED",
+    allowPartial: dto.allow_partial,
+    correlationId: correlationId ?? null,
   };
 }

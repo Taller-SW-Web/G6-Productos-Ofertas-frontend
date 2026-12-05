@@ -27,6 +27,18 @@ interface ThresholdConfigFormProps {
   onUpdateStart?: () => void;
 }
 
+const THRESHOLD_ERROR_MESSAGE = "Ingresa un número entero mayor o igual a 0.";
+
+function parseNonNegativeThreshold(raw: number | string): number | null {
+  if (typeof raw === "number") {
+    return Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export function ThresholdConfigForm({
   thresholds,
   stockItems,
@@ -49,10 +61,23 @@ export function ThresholdConfigForm({
   const [globalDirty, setGlobalDirty] = useState(false);
   const [skuDirty, setSkuDirty] = useState(false);
 
+  const effectiveGlobalVal = globalDirty ? globalVal : thresholds.globalThreshold;
+  const parsedGlobalVal = parseNonNegativeThreshold(effectiveGlobalVal);
+  const globalError = globalDirty && parsedGlobalVal === null ? THRESHOLD_ERROR_MESSAGE : undefined;
+
+  const effectiveSkuVal = skuDirty
+    ? skuVal
+    : selectedSku
+      ? thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold
+      : skuVal;
+  const parsedSkuVal = parseNonNegativeThreshold(effectiveSkuVal);
+  const skuError = skuDirty && parsedSkuVal === null ? THRESHOLD_ERROR_MESSAGE : undefined;
+
   const handleGlobalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const val = Number(globalVal);
-    if (globalVal !== "" && Number.isSafeInteger(val) && val >= 0) {
+    setGlobalDirty(true);
+    const val = parseNonNegativeThreshold(effectiveGlobalVal);
+    if (val !== null) {
       onUpdateStart?.();
       const updated = await onUpdateGlobal(val);
       if (updated) setGlobalDirty(false);
@@ -61,9 +86,10 @@ export function ThresholdConfigForm({
 
   const handleSkuSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSkuDirty(true);
     if (!selectedSku) return;
-    const val = Number(skuVal);
-    if (skuVal !== "" && Number.isSafeInteger(val) && val >= 0) {
+    const val = parseNonNegativeThreshold(effectiveSkuVal);
+    if (val !== null) {
       onUpdateStart?.();
       const updated = await onUpdateSku(selectedSku, val);
       if (updated) setSkuDirty(false);
@@ -97,7 +123,9 @@ export function ThresholdConfigForm({
                   min={0}
                   step={1}
                   decimalScale={0}
-                  value={globalDirty ? globalVal : thresholds.globalThreshold}
+                  clampBehavior="none"
+                  value={effectiveGlobalVal}
+                  error={globalError}
                   onChange={(value) => { setGlobalVal(value); setGlobalDirty(true); }}
                   disabled={saving}
                   aria-label="Umbral global de stock bajo"
@@ -106,6 +134,7 @@ export function ThresholdConfigForm({
                   <Button
                     type="submit"
                     loading={saving}
+                    disabled={saving || parsedGlobalVal === null}
                     leftSection={<IconDeviceFloppy size={16} />}
                   >
                     Guardar umbral global
@@ -143,7 +172,9 @@ export function ThresholdConfigForm({
                   min={0}
                   step={1}
                   decimalScale={0}
-                  value={skuDirty ? skuVal : selectedSku ? thresholds.skuOverrides[selectedSku] ?? thresholds.globalThreshold : skuVal}
+                  clampBehavior="none"
+                  value={effectiveSkuVal}
+                  error={skuError}
                   onChange={(value) => { setSkuVal(value); setSkuDirty(true); }}
                   disabled={saving}
                   aria-label="Umbral específico por SKU"
@@ -153,7 +184,7 @@ export function ThresholdConfigForm({
                     type="submit"
                     variant="filled"
                     loading={saving}
-                    disabled={!selectedSku}
+                    disabled={!selectedSku || saving || parsedSkuVal === null}
                     leftSection={<IconCheck size={16} />}
                   >
                     Aplicar a SKU

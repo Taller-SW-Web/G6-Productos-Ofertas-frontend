@@ -1,6 +1,8 @@
 import type {
   BulkExportFormat,
   BulkExportJob,
+  BulkExportOptions,
+  BulkTemplateKind,
   BulkAdmissionReconciliation,
   BulkImportIntent,
   BulkImportBatch,
@@ -23,6 +25,7 @@ export interface BulkRepository {
   getTemplate(
     format: BulkExportFormat,
     signal?: AbortSignal,
+    tipo?: BulkTemplateKind,
   ): Promise<DownloadResource | null>;
 
   createImport(
@@ -68,9 +71,14 @@ export interface BulkRepository {
     format: BulkExportFormat,
     signal?: AbortSignal,
     retryUnconfirmed?: boolean,
+    options?: BulkExportOptions,
   ): Promise<BulkExportJob>;
 
-  reconcileExport?(format: BulkExportFormat, signal?: AbortSignal): Promise<BulkExportJob | null>;
+  reconcileExport?(
+    format: BulkExportFormat,
+    signal?: AbortSignal,
+    options?: BulkExportOptions,
+  ): Promise<BulkExportJob | null>;
 
   getExport(
     exportId: string,
