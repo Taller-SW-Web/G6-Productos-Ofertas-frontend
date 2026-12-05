@@ -172,7 +172,10 @@ test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () 
       page.getByRole("heading", { name: "Dashboard analítico y alertas de stock" }),
     ).toBeVisible();
 
-    // Verificar tabla analitica con datos alternativos
+    // Verificar distribución agregada y tabla analítica con datos alternativos.
+    const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
+    await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
+    await expect(distribution.getByRole("cell", { name: /Tienda Cusco Imperial/ })).toBeVisible();
     await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
 
@@ -235,6 +238,8 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
 
     await expect(await findInventoryAlert(page, "Quiebre de stock: ALT-GOR-U-BLK", "críticas")).toBeVisible();
     if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+    const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
+    await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
     await expect(
       page.getByRole("cell", { name: "ALT-RUN-41-BLU" }),
     ).toBeVisible();
