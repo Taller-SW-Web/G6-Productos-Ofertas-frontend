@@ -362,7 +362,7 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
     replaySupported,
     async getTemplate(format, signal, tipo?: BulkTemplateKind) {
       const params = new URLSearchParams({ formato: format });
-      if (tipo) params.set("tipo", tipo);
+      if (tipo === "vacia") params.set("tipo", tipo);
       const fallback =
         tipo === "ejemplo"
           ? `plantilla-productos-ejemplo.${format.toLowerCase()}`
