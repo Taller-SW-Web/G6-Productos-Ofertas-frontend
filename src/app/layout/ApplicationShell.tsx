@@ -16,10 +16,11 @@ import type { RouteLoadingHandle } from "../routes/routeLoading";
 
 export function ApplicationShell() {
   const { session, view } = useAuthSession();
-  const loadingFamily = useMatches()
-    .map(({ handle }) => (handle as RouteLoadingHandle | undefined)?.loadingFamily)
-    .reverse()
-    .find(Boolean);
+  const loadingRoutes = useMatches().flatMap(({ id, handle }) => {
+    const family = (handle as RouteLoadingHandle | undefined)?.loadingFamily;
+    return family ? [{ id, family }] : [];
+  });
+  const loadingFamily = loadingRoutes.at(-1)?.family;
   const fallback = loadingFamily === "product-list" ? <ProductsListLoading /> : loadingFamily ? (
     <div data-route-loading={loadingFamily}>
       <PageSkeleton variant={loadingFamily} label="Cargando página…" />
@@ -60,7 +61,7 @@ export function ApplicationShell() {
         </Stack>
       </AppShell.Navbar>
       <AppShell.Main id="contenido" style={{ minWidth: 0 }}>
-        <Suspense fallback={fallback}>
+        <Suspense key={loadingRoutes[0]?.id} fallback={fallback}>
           <CommercialModeGate>
             <TaxonomyModeGate>
               <Outlet />

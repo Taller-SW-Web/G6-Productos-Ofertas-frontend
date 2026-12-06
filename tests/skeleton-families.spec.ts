@@ -582,12 +582,8 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
       return { x: rect!.x, y: rect!.y, width: rect!.width };
     }));
   }
-  const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
   async function capturePhase(phase: string) {
-    if (!directory) return;
-    const folder = join(directory, "inventario-ruta-fria");
-    await mkdir(folder, { recursive: true });
-    await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
+    await captureRoutePhase(page, "inventario-ruta-fria", phase, stock);
   }
 
   await expect(moduleLoading).toBeVisible({ timeout: 25_000 });
@@ -667,12 +663,8 @@ test("UX-P0-02 · Umbrales mantiene las tarjetas y la sección de excepciones du
     page.getByRole("region", { name: "Configurar excepción por SKU" }),
     page.getByRole("region", { name: "Excepciones activas por SKU" }),
   ] as const;
-  const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
   async function capturePhase(phase: string) {
-    if (!directory) return;
-    const folder = join(directory, "inventario-umbrales");
-    await mkdir(folder, { recursive: true });
-    await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
+    await captureRoutePhase(page, "inventario-umbrales", phase);
   }
   async function positions() {
     await page.evaluate(() => document.fonts.ready);
@@ -721,12 +713,25 @@ async function holdRouteModule(page: Page, module: string) {
   return release;
 }
 
-async function captureRoutePhase(page: Page, family: string, phase: string) {
+async function captureRoutePhase(page: Page, family: string, phase: string, focusedRegion?: Locator) {
   const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
   if (!directory) return;
-  const folder = join(directory, family);
+  const folder = join(directory, family, phase);
   await mkdir(folder, { recursive: true });
-  await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
+  const bounds = await focusedRegion?.boundingBox();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  const focus = bounds && { ...bounds, y: bounds.y + scrollY };
+  const duration = phase === "1-modulo" ? 1250 : phase === "2-consulta" ? 4000 : 0;
+  const frames: { file: string; time: number }[] = [];
+  const started = performance.now();
+  do {
+    const time = performance.now() - started;
+    const file = `frame-${String(frames.length).padStart(3, "0")}.jpg`;
+    await page.screenshot({ path: join(folder, file), type: "jpeg", quality: 88, fullPage: true });
+    frames.push({ file, time });
+    if (duration) await pause(Math.max(0, 90 - (performance.now() - started - time)));
+  } while (performance.now() - started < duration);
+  await writeFile(join(folder, "frames.json"), JSON.stringify({ frames, focus }));
 }
 
 async function releaseRouteRead(page: Page) {
@@ -791,6 +796,7 @@ for (const variant of [
     await releaseRouteRead(page);
     await expect(page.getByRole("heading", { name: variant.title })).toBeVisible();
     await expect(loading).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Guardar (Variante|Cambios)/ }).first()).toBeEnabled();
     for (const [index, title] of titles.entries()) {
       const section = page.getByRole("region", { name: title });
       await expect(section).toBeVisible();
