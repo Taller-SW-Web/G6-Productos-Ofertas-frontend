@@ -6,13 +6,13 @@ PR [#119](https://github.com/Taller-SW-Web/G6-Productos-Ofertas-frontend/pull/11
 
 **Inventario, navegación fría del Dashboard y Umbrales, y paginación de Stock** `aaeeaa406ee16f9fde288c41bae9a9ffdad9c81f`.
 
-**Rutas lazy, Variantes y paginación de Catálogo** `ead1eabe4b69d5eb7f669e8324920663e61b729f`.
+**Rutas lazy, Variantes y paginación de Catálogo, y nueva captura de Inventario** `5a403e942d8394e65a23cd64ce8dad5fe1475b78`.
 
 **Catálogo, edición y detalle simple y con variantes, código comprobado y capturas actualizadas** `deb893444764548a2822fc356218d88ca7255836`.
 
 Las grabaciones de Preparación de producto, Pricing y Bulk corresponden a `dfe9d848122b7615f9654a2d7049a1dba978b619`. Los clips de Combos, Marca, Categoría, Promoción, Recomendación y Cupón se conservan de `006cf917e10445494a086a2bcb21e74efdfc82c0`.
 
-Las pruebas esperan una lectura controlada de un fixture mock en Chromium a 1440 × 900. La aplicación conserva sus tiempos normales. La evidencia de Stock incluye el paginador y la del Dashboard incluye un GIF centrado en la región de filtros y tabla SKU.
+Las pruebas esperan una lectura controlada de un fixture mock en Chromium a 1440 × 900. La aplicación conserva sus tiempos normales. Los GIF de navegación fría se graban desde Chromium con el shimmer en movimiento durante la consulta y terminan en el contenido cargado. Únicamente se muestran elementos de la aplicación. La evidencia de Stock incluye el paginador y la del Dashboard incluye un GIF centrado en la región de filtros y tabla SKU.
 
 | Área | Estructura comprobada | Evidencia |
 | --- | --- | --- |
