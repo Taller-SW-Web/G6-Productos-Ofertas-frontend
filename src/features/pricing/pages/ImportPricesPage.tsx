@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Group,
@@ -8,76 +8,123 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
+import { IconDownload } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import {
   FeedbackAlert,
   FileSelection,
   SectionCard,
 } from "../../../components/shared";
+import {
+  buildEmptyPriceImportCsv,
+  buildExamplePriceImportCsv,
+  PRICE_IMPORT_CSV_HEADERS,
+} from "../services/pricingModels";
 import { usePricingContext } from "../hooks/usePricingContext";
 import { usePriceImport } from "../hooks/usePriceImport";
 import { PricingPageFrame } from "../components/PricingPageFrame";
 import { ImportRowsTable } from "../components/ImportRowsTable";
 import { UnsavedPriceGuard } from "../components/UnsavedPriceGuard";
 import { useUnsavedPriceNavigation } from "../hooks/useUnsavedPriceNavigation";
-import { DataModeContext } from "../../../app/config/DataModeContext";
+
+function triggerCsvDownload(content: string, filename: string) {
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 export function ImportPricesPage() {
-  const mode = useContext(DataModeContext);
-  if (mode === "api") {
-    return (
-      <PricingPageFrame
-        title="Cargas de precios"
-        description="Consulta lotes existentes de Pricing y accede a la carga masiva de productos."
-        requiresTarget={false}
-      >
-        <SectionCard title="Carga masiva de productos">
-          <Text size="sm">
-            Pricing no admite archivos de actualización de precios. En Carga masiva puedes
-            informar el precio inicial de los productos nuevos. Para actualizar precios
-            vigentes, abre el producto o SKU en la pantalla de precios.
-          </Text>
-          <Button component={Link} to="/carga-masiva" variant="outline">
-            Abrir Carga masiva
-          </Button>
-        </SectionCard>
-        <PriceBatchLookup />
-      </PricingPageFrame>
-    );
-  }
   return <ImportPricesPreview />;
 }
 
 function ImportPricesPreview() {
   const context = usePricingContext(false, false);
   const form = usePriceImport();
-  const blocker = useUnsavedPriceNavigation(!!form.file, form.preview.busy);
+  const blocker = useUnsavedPriceNavigation(
+    !!form.file && !form.admit.result,
+    form.busy,
+  );
+  const previewResult = form.preview.result;
+  const isCsvSelected =
+    !!form.file &&
+    (form.file.name.toLowerCase().endsWith(".csv") ||
+      form.file.type === "text/csv");
+  const canConfirm =
+    form.canImport &&
+    isCsvSelected &&
+    !!previewResult &&
+    (previewResult.valid ||
+      (form.policy === "partial" &&
+        previewResult.total > previewResult.errors.length));
+
   return (
     <PricingPageFrame
       title="Importar precios"
-      description="Selecciona un archivo y una política antes de solicitar su prevalidación."
+      description="Descarga la plantilla oficial CSV, prevalida el archivo (máximo 1 MiB y 1000 filas) y confirma el lote."
       requiresTarget={false}
     >
-      <UnsavedPriceGuard blocker={blocker} busy={form.preview.busy} />
-      <Stepper active={form.step}>
+      <UnsavedPriceGuard blocker={blocker} busy={form.busy} />
+      <Stepper active={form.admit.result ? 2 : form.step}>
         <Stepper.Step
           label="Archivo y validación"
-          description="Selección y política"
+          description="Plantilla, CSV y política"
         />
         <Stepper.Step
           label="Revisión y confirmación"
           description="Respuesta de prevalidación"
         />
+        <Stepper.Step
+          label="Lote admitido"
+          description="Seguimiento asíncrono"
+        />
       </Stepper>
+
+      <SectionCard
+        title="Plantilla oficial CSV"
+        description={`Columnas requeridas en orden exacto: ${PRICE_IMPORT_CSV_HEADERS.join(", ")}. Tamaño máximo: 1 MiB. El archivo de ejemplo contiene valores ilustrativos: sustituye sku, channelId y priceVersion por la versión vigente en el entorno conectado.`}
+      >
+        <Group gap="sm">
+          <Button
+            variant="outline"
+            leftSection={<IconDownload size={16} />}
+            onClick={() =>
+              triggerCsvDownload(
+                buildEmptyPriceImportCsv(),
+                "plantilla-importacion-precios-vacia.csv",
+              )
+            }
+          >
+            Descargar plantilla CSV vacía
+          </Button>
+          <Button
+            variant="subtle"
+            leftSection={<IconDownload size={16} />}
+            onClick={() =>
+              triggerCsvDownload(
+                buildExamplePriceImportCsv(),
+                "plantilla-importacion-precios-ejemplo.csv",
+              )
+            }
+          >
+            Descargar plantilla CSV de ejemplo
+          </Button>
+        </Group>
+      </SectionCard>
+
       <SectionCard
         title="Archivo de precios"
-        description="Selecciona el archivo y la política de importación."
+        description="Selecciona un archivo CSV UTF-8 y la política de importación."
       >
         <FileSelection
           label="Seleccionar archivo de precios"
+          accept=".csv,text/csv"
           value={form.file}
           onChange={form.changeFile}
-          disabled={form.preview.busy}
+          disabled={form.busy}
           description="Seleccionar otro archivo invalida la revisión anterior."
         />
         <Radio.Group
@@ -89,23 +136,22 @@ function ImportPricesPreview() {
             <Radio
               value="all"
               label="Rechazar el lote si hay errores"
-              disabled={form.preview.busy}
+              disabled={form.busy}
             />
             <Radio
               value="partial"
               label="Permitir resultados parciales"
-              disabled={form.preview.busy}
+              disabled={form.busy}
             />
           </Stack>
         </Radio.Group>
         <Text size="sm">
-          Cambiar de política exige una nueva revisión. Su elección no habilita
-          admisión con errores.
+          Cambiar de política exige una nueva revisión antes de confirmar la importación.
         </Text>
         <Button
           style={{ alignSelf: "flex-start" }}
           variant="outline"
-          disabled={!form.file || !form.policy || form.preview.busy}
+          disabled={!form.file || !form.policy || form.busy}
           loading={form.preview.busy}
           onClick={() => void form.prevalidate()}
         >
@@ -113,8 +159,7 @@ function ImportPricesPreview() {
         </Button>
         {(!form.file || !form.policy) && (
           <Text size="sm">
-            Selecciona un archivo y una política para solicitar la
-            prevalidación.
+            Selecciona un archivo CSV y una política para solicitar la prevalidación.
           </Text>
         )}
         {form.preview.error && (
@@ -124,40 +169,76 @@ function ImportPricesPreview() {
                 ? "warning"
                 : "error"
             }
-            title="Prevalidación no disponible"
+            title="Prevalidación rechazada"
           >
             {form.preview.error.message}
           </FeedbackAlert>
         )}
       </SectionCard>
-      {form.step === 1 && form.preview.result && (
+
+      {form.step === 1 && previewResult && (
         <SectionCard title="Revisión de prevalidación">
           <Text size="sm">
             Archivo: {form.file?.name}. Política:{" "}
             {form.policy === "partial"
               ? "Permitir resultados parciales"
               : "Rechazar el lote si hay errores"}
-            . Total publicado: {form.preview.result.total} filas.
+            . Total publicado: {previewResult.total} filas. Errores detectados:{" "}
+            {previewResult.errors.length}.
           </Text>
           <FeedbackAlert
-            semantic={form.preview.result.valid ? "info" : "warning"}
+            semantic={previewResult.valid ? "info" : "warning"}
             title={
-              form.preview.result.valid
-                ? "Sin errores reportados"
-                : "Errores por fila"
+              previewResult.valid
+                ? "Sin errores reportados — listo para confirmar"
+                : "Errores detectados por fila"
             }
           >
-            Revisa los resultados antes de continuar.
+            {previewResult.valid
+              ? "Todas las filas superaron la prevalidación."
+              : form.policy === "partial"
+                ? "Puedes confirmar la importación para procesar las filas válidas o corregir el CSV y volver a prevalidar."
+                : "La política todo-o-nada impide confirmar mientras existan errores. Corrige el CSV o cambia la política."}
           </FeedbackAlert>
-          <ImportRowsTable
-            caption="Errores de prevalidación"
-            rows={form.preview.result.errors}
-          />
+          {previewResult.errors.length > 0 && (
+            <ImportRowsTable
+              caption="Errores de prevalidación"
+              rows={previewResult.errors}
+            />
+          )}
+          {form.admit.error && (
+            <FeedbackAlert semantic="error" title="No se pudo confirmar el lote">
+              {form.admit.error.message}
+            </FeedbackAlert>
+          )}
+          {form.admit.result && (
+            <FeedbackAlert
+              semantic="success"
+              title="Lote de importación admitido"
+              actions={
+                <Button
+                  component={Link}
+                  to={`/precios/importaciones/${encodeURIComponent(form.admit.result.id)}${context.suffix}`}
+                >
+                  Consultar estado del lote
+                </Button>
+              }
+            >
+              Referencia del lote: {form.admit.result.id} · Estado inicial:{" "}
+              {form.admit.result.status}.
+            </FeedbackAlert>
+          )}
           <Group justify="space-between">
-            <Button variant="outline" onClick={form.back}>
+            <Button variant="outline" disabled={form.busy} onClick={form.back}>
               Volver al archivo
             </Button>
-            <Button disabled>Confirmar importación</Button>
+            <Button
+              disabled={!canConfirm || form.busy || !!form.admit.result}
+              loading={form.admit.busy}
+              onClick={() => void form.confirmImport()}
+            >
+              Confirmar importación
+            </Button>
           </Group>
         </SectionCard>
       )}

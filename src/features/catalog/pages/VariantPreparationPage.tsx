@@ -21,7 +21,7 @@ import {
   IconRefresh,
   IconX,
 } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader, SectionCard, StatusBadge } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton, SectionCard, StatusBadge } from "../../../components/shared";
 import { useVariantPreparation } from "../hooks/useVariantPreparation";
 import { formatIdentifyingAttributes, isPhysicalProfileComplete } from "../services/catalogPresentation";
 
@@ -43,11 +43,10 @@ export function VariantPreparationPage() {
 
   if (loading && (!product || !variant)) {
     return (
-      <Box p="lg">
-        <Text size="sm" c="dimmed">
-          Cargando estado de preparación del SKU...
-        </Text>
-      </Box>
+      <PageSkeleton
+        variant="preparation"
+        label="Cargando estado de preparación del SKU..."
+      />
     );
   }
 

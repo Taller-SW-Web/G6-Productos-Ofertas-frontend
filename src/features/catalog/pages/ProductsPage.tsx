@@ -2,7 +2,7 @@ import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ActionIcon, Avatar, Button, Group, Stack, Text } from "@mantine/core";
-import { IconEye, IconPlus } from "@tabler/icons-react";
+import { IconEye, IconFileSpreadsheet, IconPlus } from "@tabler/icons-react";
 import {
   EntityTable,
   FeedbackAlert,
@@ -12,6 +12,7 @@ import {
 } from "../../../components/shared";
 import { useProductList } from "../hooks/useProductList";
 import { ProductFilters } from "../components/ProductFilters";
+import { catalogPageSize, catalogProductRowHeight } from "../services/catalogListLayout";
 import {
   productStatusLabel,
   readCatalogScenario,
@@ -57,7 +58,7 @@ export function ProductsPage() {
     saleModel: (params.get("modelo") as CatalogQuery["saleModel"]) || "all",
     status: (params.get("estado") as CatalogQuery["status"]) || "all",
     page: readPositiveInteger(params.get("pagina"), 1),
-    pageSize: readPositiveInteger(params.get("tamanio"), 10, 100),
+    pageSize: readPositiveInteger(params.get("tamanio"), catalogPageSize, 100),
   };
 
   const scenario = readCatalogScenario(params);
@@ -275,8 +276,24 @@ export function ProductsPage() {
     );
   }
 
+  const filteredExportParams = new URLSearchParams({
+    alcance: "RESULTADOS_FILTRADOS",
+  });
+  if (query.q) filteredExportParams.set("q", query.q);
+  if (query.status && query.status !== "all")
+    filteredExportParams.set("estado", query.status);
+  if (query.categoryId && query.categoryId !== "all")
+    filteredExportParams.set("categoriaId", query.categoryId);
+  if (query.typeId && query.typeId !== "all")
+    filteredExportParams.set("tipoId", query.typeId);
+  if (query.saleModel === "variants" || query.saleModel === "simple")
+    filteredExportParams.set(
+      "tieneVariantes",
+      query.saleModel === "variants" ? "true" : "false",
+    );
+
   return (
-    <Stack gap="xl">
+    <Stack gap="xl" data-skeleton-variant={state.status === "loading" ? "product-list" : undefined}>
       <PageHeader
         title="Gestión de productos"
         description="Administra productos simples y productos con variantes. Consulta el estado de catálogo y las preparaciones antes de publicar."
@@ -286,13 +303,30 @@ export function ProductsPage() {
           { label: "Productos" },
         ]}
         actions={
-          <Button
-            component={Link}
-            to="/productos/nuevo"
-            leftSection={<IconPlus size={16} />}
-          >
-            Crear producto
-          </Button>
+          <Group gap="xs" wrap="wrap">
+            <Button
+              component={Link}
+              to={`/carga-masiva/descargas?${filteredExportParams.toString()}`}
+              variant="outline"
+              leftSection={<IconFileSpreadsheet size={16} />}
+            >
+              Exportar resultados filtrados
+            </Button>
+            <Button
+              component={Link}
+              to="/carga-masiva/descargas?alcance=CATALOGO_COMPLETO_AUTORIZADO"
+              variant="subtle"
+            >
+              Exportar catálogo completo
+            </Button>
+            <Button
+              component={Link}
+              to="/productos/nuevo"
+              leftSection={<IconPlus size={16} />}
+            >
+              Crear producto
+            </Button>
+          </Group>
         }
       />
 
@@ -342,7 +376,12 @@ export function ProductsPage() {
           columns={columns}
           rows={state.data?.items || []}
           rowKey={(row) => row.id}
-          state={{ status: state.status === "loading" ? "loading" : "success" }}
+          state={state.status === "loading" ? {
+            status: "loading",
+            rows: Math.min(query.pageSize, catalogPageSize),
+            rowHeight: catalogProductRowHeight,
+            showPagination: true,
+          } : { status: "success" }}
           empty={{
             title: hasSearchOrFilters
               ? "No hay productos con estos filtros"

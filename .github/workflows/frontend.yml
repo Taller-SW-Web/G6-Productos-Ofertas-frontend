@@ -622,6 +622,7 @@ jobs:
         run: |
           set -euo pipefail
           backend_ref=refs/heads/master
+          docs_ref=''
           if [[ "$FRONTEND_PR" == 111 || "$GITHUB_REF" == refs/heads/trabajo/castilla/correcciones-auditoria-funcional ]]; then
             backend_ref=refs/pull/323/head
             backend_h6_ref=refs/pull/343/head
@@ -630,11 +631,22 @@ jobs:
             backend_h6_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_h6_ref" | cut -f1)"
             [[ "$backend_h6_sha" =~ ^[0-9a-f]{40}$ ]]
             echo "EXPECTED_BACKEND_H6_SHA=$backend_h6_sha" >> "$GITHUB_ENV"
+          elif [[ "$FRONTEND_PR" == 120 || "$GITHUB_REF" == refs/heads/trabajo/poma/cierre-integral-incidencias-h6 ]]; then
+            backend_ref=refs/pull/362/head
+            docs_ref=refs/pull/171/head
+            echo "CANDIDATE_BACKEND_REF=$backend_ref" >> "$GITHUB_ENV"
+            echo "CANDIDATE_DOCS_REF=$docs_ref" >> "$GITHUB_ENV"
           fi
           backend_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_ref" | cut -f1)"
           [[ "$backend_sha" =~ ^[0-9a-f]{40}$ ]]
           echo "EXPECTED_BACKEND_SHA=$backend_sha" >> "$GITHUB_ENV"
-          echo 'EXPECTED_DOCS_SHA=9885c84e62283f79259e333cfbf41b697e5277f7' >> "$GITHUB_ENV"
+          if [[ -n "$docs_ref" ]]; then
+            docs_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs.git "$docs_ref" | cut -f1)"
+            [[ "$docs_sha" =~ ^[0-9a-f]{40}$ ]]
+            echo "EXPECTED_DOCS_SHA=$docs_sha" >> "$GITHUB_ENV"
+          else
+            echo 'EXPECTED_DOCS_SHA=9885c84e62283f79259e333cfbf41b697e5277f7' >> "$GITHUB_ENV"
+          fi
       - name: Obtener backend candidato H5
         uses: actions/checkout@v7.0.1
         with:
@@ -747,6 +759,10 @@ jobs:
           if [[ -n "${CANDIDATE_BACKEND_H6_REF:-}" ]]; then
             actual_h6="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$CANDIDATE_BACKEND_H6_REF" | cut -f1)"
             test "$actual_h6" = "$EXPECTED_BACKEND_H6_SHA"
+          fi
+          if [[ -n "${CANDIDATE_DOCS_REF:-}" ]]; then
+            actual_docs="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-docs.git "$CANDIDATE_DOCS_REF" | cut -f1)"
+            test "$actual_docs" = "$EXPECTED_DOCS_SHA"
           fi
       - name: Conservar evidencia real y revisiones
         if: always()

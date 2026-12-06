@@ -29,6 +29,7 @@ test("@smoke Bulk: selección, revisión local, admisión y seguimiento", async 
   await expect(page).toHaveURL(/\/carga-masiva\/importaciones\/lote-imp-/);
   await expect(page).toHaveURL(/\/carga-masiva\/importaciones\/lote-imp-1001-/);
   await expect(page.getByText("En cola de procesamiento")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver resultado final" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
   await page.locator(".mantine-Breadcrumbs-root").getByRole("link", { name: "Carga masiva" }).click();
@@ -114,6 +115,22 @@ test("Bulk smoke: resultado parcial y acciones compatibles con el lote", async (
   await page.goto("/carga-masiva/importaciones/batch-status-unavailable");
   await expect(page.getByText("Error al consultar el seguimiento")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reintentar consulta" })).toBeEnabled();
+});
+
+test("UX-P0-03 y UX-P0-08: un lote en curso separa seguimiento y resultado terminal", async ({ page }) => {
+  await page.goto("/carga-masiva/importaciones/batch-processing");
+  await expect(page.getByText("Procesando lote", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver resultado final" })).toHaveCount(0);
+  await page.goto("/carga-masiva/importaciones/batch-processing/resultado");
+  await expect(page.getByText("Lote en procesamiento", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+
+  await page.goto("/carga-masiva/importaciones/batch-completed");
+  await expect(page.getByText("Completado", { exact: true }).first()).toBeVisible();
+  await page.locator("section").getByRole("link", { name: "Ver resultado final" }).click();
+  await expect(page.getByRole("heading", { name: "Resultado de importación: batch-completed" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Detalle de filas del lote batch-completed" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reanudar operaciones pendientes" })).toHaveCount(0);
 });
 
 test("Bulk smoke: exportación completa CSV con estados asíncronos", async ({ page }) => {

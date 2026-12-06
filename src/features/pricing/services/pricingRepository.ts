@@ -1,5 +1,6 @@
 import type {
   BatchView,
+  ImportAdmissionView,
   PrevalidationView,
   PriceChange,
   ScheduleDraft,
@@ -86,6 +87,10 @@ export interface PricingRepository {
     input: ImportInput,
     signal: AbortSignal,
   ): Promise<PrevalidationView>;
+  importPrices?(
+    input: ImportInput & { idempotencyKey: string },
+    signal: AbortSignal,
+  ): Promise<ImportAdmissionView>;
   readBatch(id: string, signal: AbortSignal): Promise<BatchView | null>;
   report(id: string, signal: AbortSignal): Promise<ReportFile>;
   reconcileAudit?(): void;

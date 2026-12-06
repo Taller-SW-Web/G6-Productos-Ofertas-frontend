@@ -375,14 +375,35 @@ export const mockCharacteristicAdapter: CharacteristicRepository = {
     if (input.tipo === "NUMERO" && !input.unidad?.trim())
       throw new Error("Ingresa la unidad para una característica NUMERO.");
     const unidad = input.tipo === "NUMERO" ? input.unidad : undefined;
+    const rawValores = input.tipo === "LISTA" ? input.valores ?? [] : [];
+    const seen = new Set<string>();
+    const valoresIniciales: RegistroValor[] = [];
+    for (const entry of rawValores) {
+      const cleaned = entry.trim();
+      if (!cleaned) {
+        throw new Error("Los valores iniciales de la lista no pueden estar vacíos.");
+      }
+      const key = normalizarEtiqueta(cleaned);
+      if (seen.has(key)) {
+        throw new Error(`El valor inicial «${cleaned}» está duplicado.`);
+      }
+      seen.add(key);
+      valoresIniciales.push({
+        valorId: `val-${valoresIniciales.length + 1}`,
+        nombre: cleaned,
+        estado: "Activo",
+        version: 1,
+      });
+    }
     const registro: RegistroCaracteristica = {
       id: generarId(input.nombre),
       nombre: input.nombre,
       tipo: input.tipo,
       estado: input.estado,
       unidad,
-      valoresActivos: 0,
-      valores: input.tipo === "LISTA" ? [] : undefined,
+      valoresActivos:
+        input.tipo === "LISTA" ? contarActivos(valoresIniciales) : 0,
+      valores: input.tipo === "LISTA" ? valoresIniciales : undefined,
     };
     store.push(registro);
     const ok = persist();

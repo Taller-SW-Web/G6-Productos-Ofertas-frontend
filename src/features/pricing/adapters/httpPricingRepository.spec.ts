@@ -227,7 +227,7 @@ describe("createHttpPricingRepository", () => {
     const saved = await repository.update(change(), new AbortController().signal);
     const patchCall = calls.at(-1);
     if (!patchCall) throw new Error("No se envió PATCH.");
-    const sent = JSON.parse(patchCall.request.body ?? "{}");
+    const sent = JSON.parse(String(patchCall.request.body ?? "{}"));
 
     expect(patchCall.request.method).toBe("PATCH");
     expect(patchCall.path).toBe("/api/v1/precios/skus/SKU%2FA");
@@ -293,7 +293,7 @@ describe("createHttpPricingRepository", () => {
     ).resolves.toMatchObject({ channel: "retail", version: 5 });
     expect(calls.map(({ request }) => request.method)).toEqual(["GET", "PATCH"]);
     expect(firstCall(calls).path).toBe("/api/v1/precios/administracion/skus/SKU%2FA?channelId=RETAIL");
-    expect(JSON.parse(firstCall(calls.slice(1)).request.body ?? "{}")).toMatchObject({
+    expect(JSON.parse(String(firstCall(calls.slice(1)).request.body ?? "{}"))).toMatchObject({
       channelId: "RETAIL",
       priceVersion: 4,
     });
@@ -316,7 +316,7 @@ describe("createHttpPricingRepository", () => {
       "/api/v1/precios/administracion/productos/product-a?channelId=RETAIL",
       "/api/v1/precios/productos/product-a",
     ]);
-    expect(JSON.parse(calls[2]!.request.body!)).toMatchObject({ channelId: "RETAIL", priceVersion: 7 });
+    expect(JSON.parse(String(calls[2]!.request.body ?? "{}"))).toMatchObject({ channelId: "RETAIL", priceVersion: 7 });
   });
 
   it.each([null, "MARKETPLACE"])(
@@ -471,7 +471,7 @@ describe("createHttpPricingRepository", () => {
       new AbortController().signal,
     );
     expect(calls.map(({ request }) => request.method)).toEqual(["GET", "POST"]);
-    const body = JSON.parse(calls[1]?.request.body ?? "{}");
+    const body = JSON.parse(String(calls[1]?.request.body ?? "{}"));
     expect(body).toEqual({
       tipoPrecio: "OFERTA",
       importe: 10,
@@ -484,14 +484,83 @@ describe("createHttpPricingRepository", () => {
     expect(body).not.toHaveProperty("priceVersion");
   });
 
-  it("no envía archivos a la prevalidación bloqueada", async () => {
+  it("envía FormData en prevalidación (200) y admisión de lote (202 con Idempotency-Key)", async () => {
+    const prevalidateSetup = setup(async () =>
+      jsonResponse({
+        valid: false,
+        total_rows: 2,
+        errors: [
+          {
+            row_id: "2",
+            sku: "SKU-A",
+            status: "FAILED",
+            code: "OFERTA_INVALIDA",
+          },
+        ],
+      }, 200),
+    );
+    const file = new File(["sku,channelId\n"], "precios.csv", { type: "text/csv" });
+    const preview = await prevalidateSetup.repository.prevalidate(
+      { file, allowPartial: true },
+      new AbortController().signal,
+    );
+    expect(firstCall(prevalidateSetup.calls).path).toBe(
+      "/api/v1/precios/importaciones/prevalidar",
+    );
+    expect(firstCall(prevalidateSetup.calls).request.method).toBe("POST");
+    expect(firstCall(prevalidateSetup.calls).request.body).toBeInstanceOf(FormData);
+    expect(preview).toEqual({
+      valid: false,
+      total: 2,
+      errors: [
+        {
+          id: "2",
+          sku: "SKU-A",
+          status: "FAILED",
+          code: "OFERTA_INVALIDA",
+          detail: null,
+        },
+      ],
+    });
+
+    const admitSetup = setup(async () =>
+      jsonResponse(
+        {
+          batch_id: "batch-202",
+          status: "QUEUED",
+          allow_partial: false,
+          correlation_id: "corr-1",
+        },
+        202,
+      ),
+    );
+    const admitted = await admitSetup.repository.importPrices!(
+      { file, allowPartial: false, idempotencyKey: "idem-pricing-1" },
+      new AbortController().signal,
+    );
+    expect(firstCall(admitSetup.calls).path).toBe("/api/v1/precios/importaciones");
+    expect(firstCall(admitSetup.calls).request.headers).toMatchObject({
+      "Idempotency-Key": "idem-pricing-1",
+    });
+    expect(admitted).toEqual({
+      id: "batch-202",
+      status: "QUEUED",
+      allowPartial: false,
+      correlationId: "corr-1",
+    });
+  });
+
+  it("rechaza en cliente CSV de importación de precios que supere 1 MiB", async () => {
     const { repository, request } = setup();
+    const oversized = new File([new Uint8Array(1_048_577)], "grande.csv", {
+      type: "text/csv",
+    });
     await expect(
       repository.prevalidate(
-        { file: new File(["sample"], "sample.csv"), allowPartial: false },
+        { file: oversized, allowPartial: false },
         new AbortController().signal,
       ),
-    ).rejects.toMatchObject({ kind: "blocked_contract" });
+    ).rejects.toMatchObject({ kind: "error" });
     expect(request).not.toHaveBeenCalled();
   });
 

@@ -59,10 +59,16 @@ test("LISTA preserves stable IDs, NUMERO accepts negatives when permitted, TEXTO
 test("complete variant starts BORRADOR/PENDING, waits for confirmation and only retries when authorized", async () => {
   const catalog = new MockCatalogRepository();
   const attributes = [{ caracteristicaId: "CAR-COLOR", nombre: "Color principal", tipo: "LISTA" as const, valor: "Rojo Carmesí", valorId: "COL-ROJ" }];
+  const uploaded = await catalog.uploadProductImage(
+    new File([new Uint8Array([137, 80, 78, 71])], "variante.png", {
+      type: "image/png",
+    }),
+  );
   const variant = await catalog.createVariant("PROD-RUN-001", {
     sku: "TEST-COMPLETE", identifyingAttributes: attributes,
     nonIdentifyingAttributes: [{ caracteristicaId: "CAR-MAT", nombre: "Material principal", tipo: "TEXTO", valor: "Algodón" }],
-    imageUrl: "https://example.com/image.jpg", physicalProfile: { pesoKg: 1, largoCm: 2, anchoCm: 3, altoCm: 4 },
+    imageId: uploaded.imageId,
+    imageUrl: uploaded.url, physicalProfile: { pesoKg: 1, largoCm: 2, anchoCm: 3, altoCm: 4 },
   });
   expect(variant.status).toBe("BORRADOR");
   expect(variant.inventoryPreparationStatus).toBe("PENDING");

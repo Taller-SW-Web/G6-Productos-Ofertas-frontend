@@ -66,6 +66,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0002_taxonomy_reply_transport.sql" },
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0003_bulk_retry_receipts.sql" },
       { root: "backend", path: "apps/catalog-svc/migrations-candidate/h5/0004_bulk_retry_fk_indexes.sql" },
+      { root: "backend", path: "apps/catalog-svc/migrations/0006_catalog_managed_images.sql", optional: true },
     ],
   },
   pricing: {
@@ -131,6 +132,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/bulk-svc/migrations/0010_import_admission_invariant.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0011_export_admission_correlation.sql" },
       { root: "backend", path: "apps/bulk-svc/migrations/0012_bulk_search_path_and_fk_index.sql" },
+      { root: "backend", path: "apps/bulk-svc/migrations/0013_export_scope_filters.sql", optional: true },
     ],
   },
 };
@@ -348,6 +350,7 @@ async function startDisposablePostgresWithTls(backendRoot, docsRoot) {
         const base = entry.root === "docs" ? docsRoot : backendRoot;
         const fullPath = resolve(base, entry.path);
         if (!existsSync(fullPath)) {
+          if (entry.optional) continue;
           throw new Error(`SQL_MISSING (${service}): ${fullPath}`);
         }
         const fileSql = readFileSync(fullPath, "utf8");
@@ -1584,6 +1587,7 @@ async function main() {
     g7 = await startSingleLocalG7Server();
     isolatedBus = await startLocalIsolatedServiceBusBroker();
     const taxonomyLogoDir = mkdtempSync(join(tmpdir(), "g6-e2e-taxonomy-logos-"));
+    const catalogImageDir = mkdtempSync(join(tmpdir(), "g6-e2e-catalog-images-"));
     g5Evidence = await startLocalG5EvidenceServer({
       g7PublicKey: g7.publicKey,
       controlPricingProcess: async (action) => {
@@ -1898,6 +1902,8 @@ async function main() {
         G6_EXPECTED_ROLE: "catalog_app",
         G6_CONNECTION_MODE: "direct",
         CATALOG_TAXONOMY_URL: serviceUrls["taxonomy-svc"],
+        CATALOG_IMAGE_LOCAL_DIR: catalogImageDir,
+        CATALOG_IMAGE_PUBLIC_BASE_URL: "https://catalog-assets.isolated.test/",
         CATALOG_BULK_CONTENTS_URL: serviceUrls["bulk-svc"],
         CATALOG_BULK_CONTENT_TOKEN_URL: g7.tokenUrl,
         CATALOG_BULK_CONTENT_CLIENT_SECRET: "e2e-catalog-secret",

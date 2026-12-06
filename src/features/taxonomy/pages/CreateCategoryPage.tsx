@@ -18,6 +18,7 @@ import {
 import { SufijoResaltado } from "../components/SufijoResaltado";
 import { useCategoryTree } from "../hooks/useCategoryTree";
 import { useCreateCategory } from "../hooks/useCreateCategory";
+import { buildCategoryParentOptions } from "../services/categoryParentOptions";
 
 // MK-008-S02: crear categoría en `/categorias/nueva`.
 // MK-008-S02-C: confirmación de slug SEO (mismo flujo; ruta `/categorias/confirmar-slug`).
@@ -36,10 +37,7 @@ export function CreateCategoryPage() {
   const padres = useMemo(
     () =>
       treeState.status === "success"
-        ? treeState.nodos.map((nodo) => ({
-            value: nodo.id,
-            label: nodo.nombre,
-          }))
+        ? buildCategoryParentOptions(treeState.nodos)
         : [],
     [treeState],
   );
@@ -131,6 +129,7 @@ export function CreateCategoryPage() {
                   <Select
                     label="Categoría padre (opcional)"
                     placeholder="Categoría raíz"
+                    description="Indica el nivel de jerarquía (Nivel 0 raíz y Nivel 1 disponibles; Nivel 2 alcanza la profundidad máxima. En Taxonomía actual se admite hasta Nivel 1 hijo sobre Nivel 0)."
                     data={padres}
                     value={padreId}
                     clearable

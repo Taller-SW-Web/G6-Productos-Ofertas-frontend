@@ -205,7 +205,7 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
       page: Page;
     }) => {
       await page.goto(
-        "/tests/harness/inventory-adapter.html?path=/inventario/dashboard&fail-categories=1&fail-brands=1",
+        "/tests/harness/inventory-adapter.html?path=/inventario&fail-categories=1&fail-brands=1",
       );
 
       // Aviso parcial explícito
@@ -233,7 +233,7 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
       page: Page;
     }) => {
       await page.goto(
-        "/tests/harness/inventory-adapter.html?path=/inventario/dashboard&fail-categories=1&fail-brands=1",
+        "/tests/harness/inventory-adapter.html?path=/inventario&fail-categories=1&fail-brands=1",
       );
 
       const notice = page.getByText(
@@ -256,14 +256,14 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
       });
       await page.getByRole("button", { name: "Reintentar filtros" }).click();
 
-      // Se recuperan categorías y marcas; el aviso desaparece.
+      // Se recuperan las opciones; el aviso desaparece.
       await expect(notice).toHaveCount(0);
-      const categoryFilter = page.getByRole("combobox", {
-        name: "Filtrar por categoría",
+      const locationFilter = page.getByRole("combobox", {
+        name: "Filtrar por ubicación",
       });
-      await categoryFilter.click();
+      await locationFilter.click();
       await expect(
-        page.getByRole("option", { name: "Calzado", exact: true }),
+        page.getByRole("option", { name: "Tienda Cusco Imperial", exact: true }),
       ).toBeVisible();
       await page.keyboard.press("Escape");
     });
@@ -297,7 +297,7 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
       page: Page;
     }) => {
       await page.goto(
-        "/tests/harness/inventory-adapter.html?path=/inventario/dashboard&fail-locations=1",
+        "/tests/harness/inventory-adapter.html?path=/inventario&fail-locations=1",
       );
 
       const notice = page.getByText(

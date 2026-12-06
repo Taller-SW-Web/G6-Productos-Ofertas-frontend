@@ -13,6 +13,7 @@ import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
 } from "../../../components/shared";
@@ -105,7 +106,7 @@ export function CampaignDetailPage({
             : <FeedbackAlert semantic="success" title="Estado actualizado">El cambio fue confirmado. Los pedidos históricos no se modifican.</FeedbackAlert>
         )}
         {state.status === "loading" && !record && (
-          <Text role="status">Consultando promoción…</Text>
+          <PageSkeleton variant="campaign" withHeader={false} label="Cargando promoción…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert

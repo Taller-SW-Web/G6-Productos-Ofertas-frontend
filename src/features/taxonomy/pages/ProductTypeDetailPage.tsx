@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Group, Loader, Stack, Switch, Text } from "@mantine/core";
+import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 import { IconPlus, IconPower, IconRefresh } from "@tabler/icons-react";
 import {
   ConfirmDialog,
   EntityTable,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
   type TableColumn,
@@ -532,10 +533,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
         )}
 
         {state.status === "loading" && (
-          <Group gap="sm" role="status">
-            <Loader size="sm" />
-            <Text size="sm">Cargando tipo de producto…</Text>
-          </Group>
+          <PageSkeleton variant="category" withHeader={false} label="Cargando tipo de producto…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert
@@ -664,7 +662,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
         <ConfirmDialog
           opened={confirmDesactivar}
           title="Desactivar tipo de producto"
-          confirmLabel="Continuar"
+          confirmLabel="Confirmar desactivación"
           destructive
           onCancel={() => setConfirmDesactivar(false)}
           onConfirm={confirmarDesactivar}

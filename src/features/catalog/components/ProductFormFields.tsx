@@ -1,8 +1,6 @@
 import {
   Alert,
-  Box,
   Group,
-  Image,
   NumberInput,
   Radio,
   Select,
@@ -12,8 +10,9 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
-import { IconInfoCircle, IconPhoto } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 import { SectionCard } from "../../../components/shared";
+import { CatalogImageUploadField } from "./CatalogImageUploadField";
 import { calculateVolumeCm3 } from "../services/catalogPresentation";
 import type { ProductFormData } from "../hooks/useProductForm";
 import type {
@@ -35,6 +34,7 @@ interface ProductFormFieldsProps {
   brands: TaxonomyBrand[];
   productTypes: TaxonomyProductType[];
   attributeSchema: AttributeSchema[];
+  schemaLoading?: boolean;
   schemaConfirmed: boolean;
   isEdit?: boolean;
   canCorrectType?: boolean;
@@ -56,6 +56,7 @@ export function ProductFormFields({
   brands,
   productTypes,
   attributeSchema,
+  schemaLoading = false,
   schemaConfirmed,
   isEdit = false,
   canCorrectType = false,
@@ -91,6 +92,8 @@ export function ProductFormFields({
       >
         <Stack gap="md">
           <TextInput
+            data-field="nombre"
+            name="nombre"
             label="Nombre del producto"
             required
             placeholder="Ej. Camiseta Running Endurance"
@@ -100,6 +103,8 @@ export function ProductFormFields({
           />
 
           <Textarea
+            data-field="descripcion"
+            name="descripcion"
             label="Descripción comercial"
             required
             rows={3}
@@ -111,6 +116,8 @@ export function ProductFormFields({
 
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <Select
+              data-field="categoriaId"
+              name="categoriaId"
               label="Categoría"
               required
               data={categoryOptions}
@@ -120,6 +127,8 @@ export function ProductFormFields({
             />
 
             <Select
+              data-field="marcaId"
+              name="marcaId"
               label="Marca"
               required
               data={brandOptions}
@@ -130,6 +139,8 @@ export function ProductFormFields({
 
             <div>
               <Select
+                data-field="tipoProductoId"
+                name="tipoProductoId"
                 label="Tipo de producto"
                 required
                 data={typeOptions}
@@ -187,6 +198,8 @@ export function ProductFormFields({
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <div>
               <TextInput
+                data-field="skuBase"
+                name="skuBase"
                 label="SKU Base"
                 required={!isEdit}
                 placeholder="Ej. CAM-RUN-001"
@@ -206,15 +219,18 @@ export function ProductFormFields({
 
             <div>
               <NumberInput
+                data-field="precioBaseInicial"
+                name="precioBaseInicial"
                 label="Precio base inicial (S/.)"
                 required={!isEdit}
                 min={0.01}
+                clampBehavior="none"
                 step={0.5}
                 decimalScale={2}
                 placeholder="0.00"
-                value={formData.precioBaseInicial || ""}
+                value={formData.precioBaseInicial ?? ""}
                 onChange={(val) =>
-                  updateField("precioBaseInicial", parseNumericValue(val) ?? 0)
+                  updateField("precioBaseInicial", parseNumericValue(val))
                 }
                 error={errors.precioBaseInicial}
                 disabled={isEdit}
@@ -250,8 +266,11 @@ export function ProductFormFields({
           <Stack gap="md">
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md">
               <NumberInput
+                data-field="pesoKg"
+                name="pesoKg"
                 label="Peso (kg)"
                 min={0.01}
+                clampBehavior="none"
                 step={0.1}
                 placeholder="0.00"
                 value={formData.pesoKg ?? ""}
@@ -261,8 +280,11 @@ export function ProductFormFields({
                 error={errors.pesoKg}
               />
               <NumberInput
+                data-field="largoCm"
+                name="largoCm"
                 label="Largo (cm)"
                 min={0.1}
+                clampBehavior="none"
                 step={1}
                 placeholder="0.0"
                 value={formData.largoCm ?? ""}
@@ -272,8 +294,11 @@ export function ProductFormFields({
                 error={errors.largoCm}
               />
               <NumberInput
+                data-field="anchoCm"
+                name="anchoCm"
                 label="Ancho (cm)"
                 min={0.1}
+                clampBehavior="none"
                 step={1}
                 placeholder="0.0"
                 value={formData.anchoCm ?? ""}
@@ -283,8 +308,11 @@ export function ProductFormFields({
                 error={errors.anchoCm}
               />
               <NumberInput
+                data-field="altoCm"
+                name="altoCm"
                 label="Alto (cm)"
                 min={0.1}
+                clampBehavior="none"
                 step={1}
                 placeholder="0.0"
                 value={formData.altoCm ?? ""}
@@ -314,37 +342,30 @@ export function ProductFormFields({
         description="Agrega la referencia visual y los atributos según el tipo de producto seleccionado."
       >
         <Stack gap="lg">
-          <div>
-            <TextInput
-              label="URL de imagen de publicación"
-              placeholder="https://..."
-              value={formData.imageUrl}
-              onChange={(e) => updateField("imageUrl", e.currentTarget.value)}
-              rightSection={<IconPhoto size={16} />}
-            />
-            {formData.imageUrl.trim() && (
-              <Box mt="xs" p="xs" style={{ border: "1px solid var(--po-border)", borderRadius: 8 }} w="fit-content">
-                <Image
-                  src={formData.imageUrl}
-                  alt="Vista previa de imagen"
-                  h={100}
-                  w={100}
-                  fit="contain"
-                  radius="sm"
-                />
-              </Box>
-            )}
-            <Text size="xs" c="dimmed" mt={4}>
-              En borrador no es obligatoria; se requerirá para activar el producto.
-            </Text>
-          </div>
+          <CatalogImageUploadField
+            label="Imagen de publicación"
+            description="Sube un archivo PNG, JPEG o WebP (máx. 5 MiB). En borrador es opcional; se exigirá una imagen verificada para activar el producto."
+            imageId={formData.imageId}
+            imageUrl={formData.imageUrl}
+            verified={formData.imageVerified}
+            error={errors.imageUrl}
+            onChange={(next) => {
+              updateField("imageId", next.imageId);
+              updateField("imageUrl", next.imageUrl);
+              updateField("imageVerified", next.verified);
+            }}
+          />
 
           <div>
             <Text size="sm" fw={600} mb="xs">
               Características técnicas del tipo {schemaConfirmed ? `(${attributeSchema.length})` : "(sin confirmar)"}
             </Text>
 
-            {!schemaConfirmed ? (
+            {schemaLoading ? (
+              <Text size="sm" c="dimmed" role="status">
+                Confirmando las características de Taxonomía…
+              </Text>
+            ) : !schemaConfirmed ? (
               <Text size="sm" c="dimmed">Las características no están disponibles hasta confirmar el esquema.</Text>
             ) : attributeSchema.length === 0 ? (
               <Text size="sm" c="dimmed">
@@ -355,11 +376,14 @@ export function ProductFormFields({
                 {attributeSchema.map((schema) => {
                   const currentValue = formData.atributos[schema.caracteristicaId];
                   const label = `${schema.nombre}${schema.obligatorio ? " *" : ""}`;
+                  const field = `attr_${schema.caracteristicaId}`;
+                  const inputProps = { "data-field": field, name: field, error: errors[field] };
 
                   if (schema.tipo === "TEXTO") {
                     return (
                       <TextInput
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={label}
                         placeholder={`Ingresa ${schema.nombre.toLowerCase()}...`}
                         value={currentValue !== undefined ? String(currentValue) : ""}
@@ -377,6 +401,7 @@ export function ProductFormFields({
                     return (
                       <NumberInput
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={`${label} ${schema.unidad ? `(${schema.unidad})` : ""}`}
                         placeholder="0"
                         value={typeof currentValue === "number" ? currentValue : ""}
@@ -400,10 +425,10 @@ export function ProductFormFields({
                     return (
                       <Select
                         key={schema.caracteristicaId}
+                        {...inputProps}
                         label={label}
                         placeholder="Selecciona una opción"
                         data={opts}
-                        error={errors[`attr_${schema.caracteristicaId}`]}
                         value={currentValue ? String(currentValue) : null}
                         onChange={(val) =>
                           updateAttribute(schema.caracteristicaId, val || "")

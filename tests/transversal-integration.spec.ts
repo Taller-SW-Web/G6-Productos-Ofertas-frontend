@@ -85,8 +85,13 @@ test.describe("P0 — Integración transversal completa de módulos con persiste
     await page.getByRole("option", { name: "Regular Fit", exact: true }).click();
 
     await page
-      .getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg")
-      .fill("https://ejemplo.com/imagenes/camiseta-azul-xl.jpg");
+      .locator('[data-field="imageUrl"] input[type="file"]')
+      .setInputFiles({
+        name: "camiseta-azul-xl.png",
+        mimeType: "image/png",
+        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      });
+    await expect(page.getByText("Imagen verificada")).toBeVisible();
 
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.28");
     await page.getByRole("textbox", { name: "Largo (cm)" }).fill("32");

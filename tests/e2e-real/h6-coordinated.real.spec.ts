@@ -1,0 +1,961 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  assertRealStackPreflight,
+  issueTokenFromTrustedG7,
+  loginViaReactUi,
+  verifyGatewayAndServicesReady,
+} from "./realStackPreflight.ts";
+
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+async function uploadManagedImage(
+  request: import("@playwright/test").APIRequestContext,
+  gatewayUrl: string,
+  token: string,
+  prefix: string,
+) {
+  const res = await request.post(`${gatewayUrl}/api/v1/productos/imagenes`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+      "Idempotency-Key": `${prefix}-${randomUUID()}`,
+    },
+    multipart: {
+      archivo: {
+        name: `${prefix}.png`,
+        mimeType: "image/png",
+        buffer: PNG_1X1,
+      },
+    },
+  });
+  expect(res.status()).toBe(201);
+  const dto = (await res.json()) as {
+    imageId: string;
+    url: string;
+    verified: boolean;
+  };
+  expect(dto.imageId).toBeTruthy();
+  expect(dto.url).toBeTruthy();
+  expect(dto.verified).toBe(true);
+  return dto;
+}
+
+test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 + Docs #171)", () => {
+  test("certifica Catálogo (subida gestionada, rechazo externo e histórico activo), Bulk (ALTA COMPLETED y persistencia), Pricing (vigencia histórica G6-08) y Combos (disponibilidad G6-01 y reactivación G6-02)", async ({
+    request,
+  }) => {
+    const env = assertRealStackPreflight();
+    await verifyGatewayAndServicesReady(env.gatewayUrl);
+
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+    const jsonHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+      "Content-Type": "application/json",
+    });
+
+    // 1. Maestros reales en Taxonomy-svc
+    const slug = `cat-h6-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: {
+        nombre: `Cat H6 ${slug}`,
+        slugConfirmado: slug,
+        categoriaPadreId: null,
+      },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "X-Correlation-Id": randomUUID(),
+      },
+      multipart: {
+        nombre: `Marca H6 ${randomUUID().slice(0, 6)}`,
+        logo: {
+          name: "logo.png",
+          mimeType: "image/png",
+          buffer: readFileSync(logoPath),
+        },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(
+      `${env.gatewayUrl}/api/v1/tipos-producto`,
+      {
+        headers: jsonHeaders(),
+        data: { nombre: `Tipo H6 ${randomUUID().slice(0, 6)}` },
+      },
+    );
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as {
+      tipoProductoId: string;
+    };
+
+    // 2. Catálogo P0 / G6-18 / G6-04: rechazo URL externa arbitraria + alta con imageId gestionado
+    const externalProdRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          nombre: `Prod Externo ${randomUUID().slice(0, 6)}`,
+          descripcion: "Debe rechazar URL externa sin recibo",
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+          skuBase: `EXT-${randomUUID().slice(0, 6).toUpperCase()}`,
+          tieneVariantes: false,
+          precioBaseInicial: 29.9,
+          imagenes: [
+            { url: "https://external.invalid/evil.png", principal: true },
+          ],
+        },
+      },
+    );
+    expect(externalProdRes.status()).toBe(422);
+    const externalErr = (await externalProdRes.json()) as { code?: string };
+    expect(externalErr.code).toBe("IMAGEN_INVALIDA");
+
+    const img1 = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "h6-cat",
+    );
+    const managedSku = `MGD-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const createProdRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          nombre: `Producto Gestionado ${managedSku}`,
+          descripcion: "Alta real con imagen administrada H6",
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+          skuBase: managedSku,
+          tieneVariantes: false,
+          precioBaseInicial: 49.9,
+          imagenes: [{ imageId: img1.imageId, principal: true }],
+          perfilFisico: {
+            pesoKg: 1,
+            dimensionesCm: { largo: 10, ancho: 10, alto: 10 },
+          },
+        },
+      },
+    );
+    expect(createProdRes.status()).toBe(201);
+    const createdProd = (await createProdRes.json()) as {
+      product_id: string;
+      images_metadata?: Array<{ image_id?: string; verified?: boolean }>;
+    };
+    expect(createdProd.images_metadata?.[0]?.verified).toBe(true);
+    expect(createdProd.images_metadata?.[0]?.image_id).toBe(img1.imageId);
+
+    // 3. Regresión histórica ACTIVO con migración 0006 aplicada:
+    // editar producto ACTIVO histórico conservando su imagen sin recibo + idempotencia activar
+    const histId = randomUUID();
+    const histSku = `HIST-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const seedHistRes = await request.post(
+      `${env.g5SeedOrigin}/__test/catalog-active-product`,
+      {
+        data: {
+          productId: histId,
+          skuBase: histSku,
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    );
+    expect(seedHistRes.status()).toBe(201);
+
+    const histDetailBefore = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/administracion/${histId}`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(histDetailBefore.status()).toBe(200);
+    const histBeforeDto = (await histDetailBefore.json()) as {
+      catalog_version: number;
+    };
+    const histPublicBefore = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/${histId}`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(histPublicBefore.status()).toBe(200);
+    const histPublicDto = (await histPublicBefore.json()) as {
+      images: string[];
+    };
+    expect(histPublicDto.images.length).toBeGreaterThan(0);
+
+    const editHistRes = await request.patch(
+      `${env.gatewayUrl}/api/v1/productos/${histId}`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          catalogVersion: histBeforeDto.catalog_version,
+          nombre: `Producto Histórico Editado ${histSku}`,
+        },
+      },
+    );
+    expect(editHistRes.status()).toBe(200);
+    const editHistDto = (await editHistRes.json()) as {
+      catalog_version: number;
+      status: string;
+      images: string[];
+    };
+    expect(editHistDto.status).toBe("ACTIVO");
+    expect(editHistDto.images).toEqual(histPublicDto.images);
+
+    const idemActivateRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos/${histId}/activar`,
+      {
+        headers: jsonHeaders(),
+        data: { catalogVersion: editHistDto.catalog_version },
+      },
+    );
+    expect(idemActivateRes.status()).toBe(200);
+
+    // 4. Bulk P0-2 / G6-06: plantilla ilustrativa rechaza UUIDs sintéticos en entorno real y funciona tras sustituir maestros reales de Taxonomía + imagen gestionada
+    const exampleCsvRes = await request.get(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=CSV&tipo=ejemplo`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(exampleCsvRes.status()).toBe(200);
+    const exampleCsvText = await exampleCsvRes.text();
+    expect(exampleCsvText).toContain("EJEMPLO-ILUSTRATIVO-001");
+    expect(exampleCsvText).toContain("Plantilla ilustrativa");
+
+    const exampleXlsxRes = await request.get(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=XLSX&tipo=ejemplo`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(exampleXlsxRes.status()).toBe(200);
+
+    const unmodifiedRes = await request.post(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+        multipart: {
+          template_version: "2",
+          archivo: {
+            name: "plantilla-ilustrativa-sin-editar.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(exampleCsvText, "utf8"),
+          },
+        },
+      },
+    );
+    expect([200, 202]).toContain(unmodifiedRes.status());
+    const { batch_id: unmodifiedBatchId } = (await unmodifiedRes.json()) as {
+      batch_id: string;
+    };
+    let unmodifiedTerminal:
+      | {
+          status: string;
+          completed_rows: number;
+          failed_rows: number;
+          rows?: Array<{ status: string }>;
+        }
+      | undefined;
+    await expect
+      .poll(
+        async () => {
+          const pollRes = await request.get(
+            `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(unmodifiedBatchId)}`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "X-Correlation-Id": randomUUID(),
+              },
+            },
+          );
+          expect(pollRes.status()).toBe(200);
+          unmodifiedTerminal = (await pollRes.json()) as typeof unmodifiedTerminal;
+          return unmodifiedTerminal?.status;
+        },
+        { timeout: 30_000, intervals: [500, 1000, 1500] },
+      )
+      .toMatch(/^(COMPLETED|FAILED|COMPLETED_WITH_ERRORS)$/);
+    expect(unmodifiedTerminal?.completed_rows).toBe(0);
+    expect(unmodifiedTerminal?.failed_rows).toBe(1);
+    expect(unmodifiedTerminal?.rows?.[0]?.status).toBe("FAILED");
+
+    const imgBulk = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "h6-bulk",
+    );
+    const bulkSku = `BLK-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const csvPayload = exampleCsvText
+      .replace("EJEMPLO-ILUSTRATIVO-001", bulkSku)
+      .replace("00000000-0000-4000-8000-000000000001", categoriaId)
+      .replace("00000000-0000-4000-8000-000000000002", marcaId)
+      .replace("00000000-0000-4000-8000-000000000003", tipoProductoId)
+      .replace(/,\[\],,,(\d+)\r?\n?$/, `,[],,${imgBulk.url},$1\r\n`);
+
+    const bulkImportRes = await request.post(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+        multipart: {
+          template_version: "2",
+          archivo: {
+            name: "bulk-h6.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(csvPayload, "utf8"),
+          },
+        },
+      },
+    );
+    expect([200, 202]).toContain(bulkImportRes.status());
+    const { batch_id: batchId } = (await bulkImportRes.json()) as {
+      batch_id: string;
+    };
+    expect(batchId).toBeTruthy();
+
+    let terminalBatch:
+      | {
+          status: string;
+          completed_rows: number;
+          failed_rows: number;
+          rows?: Array<{ status: string; product_id?: string }>;
+        }
+      | undefined;
+    await expect
+      .poll(
+        async () => {
+          const pollRes = await request.get(
+            `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(batchId)}`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "X-Correlation-Id": randomUUID(),
+              },
+            },
+          );
+          expect(pollRes.status()).toBe(200);
+          terminalBatch = (await pollRes.json()) as typeof terminalBatch;
+          return terminalBatch?.status;
+        },
+        { timeout: 30_000, intervals: [500, 1000, 1500] },
+      )
+      .toBe("COMPLETED");
+
+    expect(terminalBatch?.completed_rows).toBe(1);
+    expect(terminalBatch?.failed_rows).toBe(0);
+    expect(terminalBatch?.rows?.[0]?.status).toBe("COMPLETED");
+
+    const bulkProdSearch = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/administracion?q=${encodeURIComponent(bulkSku)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(bulkProdSearch.status()).toBe(200);
+    const bulkSearchDto = (await bulkProdSearch.json()) as {
+      items: Array<{
+        productId: string;
+        skuBase: string;
+      }>;
+    };
+    const persistedBulkProd = bulkSearchDto.items.find(
+      (p) => p.skuBase === bulkSku,
+    );
+    expect(persistedBulkProd).toBeDefined();
+
+    const bulkProdDetailRes = await request.get(
+      `${env.gatewayUrl}/api/v1/productos/administracion/${encodeURIComponent(persistedBulkProd!.productId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+        },
+      },
+    );
+    expect(bulkProdDetailRes.status()).toBe(200);
+    const bulkProdDetail = (await bulkProdDetailRes.json()) as {
+      imagenes?: Array<{
+        url: string;
+        imageId: string | null;
+        verified: boolean;
+      }>;
+    };
+    expect(bulkProdDetail.imagenes?.[0]?.verified).toBe(true);
+    expect(bulkProdDetail.imagenes?.[0]?.imageId).toBe(imgBulk.imageId);
+
+    // 5. Pricing G6-08: precio inicial -> actualización -> consulta histórica antes y después
+    const prcProdId = randomUUID();
+    const prcSku = `PRC-H6-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const seedPrcProd = await request.post(
+      `${env.g5SeedOrigin}/__test/catalog-active-product`,
+      {
+        data: {
+          productId: prcProdId,
+          skuBase: prcSku,
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    );
+    expect(seedPrcProd.status()).toBe(201);
+
+    const patch1Res = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prcProdId)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 80,
+          moneda: "PEN",
+          motivoCambio: "SEED_H6_PRICING",
+        },
+      },
+    );
+    expect(patch1Res.status()).toBe(200);
+    const p1 = (await patch1Res.json()) as {
+      price_version: number;
+      precio_regular: number;
+      channel_id: string | null;
+    };
+    expect(p1.precio_regular).toBe(80);
+
+    await new Promise((r) => setTimeout(r, 1100));
+    const beforeUpdateIso = new Date().toISOString();
+    await new Promise((r) => setTimeout(r, 200));
+
+    const patch2Res = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prcProdId)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: p1.price_version,
+          precioRegular: 115.5,
+          moneda: "PEN",
+          motivoCambio: "UPDATE_H6_HISTORICAL",
+        },
+      },
+    );
+    expect(patch2Res.status()).toBe(200);
+    const p2 = (await patch2Res.json()) as {
+      price_version: number;
+      precio_regular: number;
+      channel_id: string | null;
+    };
+    expect(p2.precio_regular).toBe(115.5);
+    expect(p2.price_version).toBeGreaterThan(p1.price_version);
+
+    await new Promise((r) => setTimeout(r, 200));
+    const afterUpdateIso = new Date().toISOString();
+
+    const histBeforeRes = await request.get(
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(prcSku)}?at=${encodeURIComponent(beforeUpdateIso)}`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(histBeforeRes.status()).toBe(200);
+    const priceHistBeforeDto = (await histBeforeRes.json()) as {
+      sku: string;
+      precio_regular: number;
+      channel_id: string | null;
+      price_version: number;
+    };
+    expect(priceHistBeforeDto.sku).toBe(prcSku);
+    expect(priceHistBeforeDto.precio_regular).toBe(80);
+    expect(priceHistBeforeDto.channel_id).toBeNull();
+    expect(priceHistBeforeDto.price_version).toBe(p1.price_version);
+
+    const histAfterRes = await request.get(
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(prcSku)}?at=${encodeURIComponent(afterUpdateIso)}`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(histAfterRes.status()).toBe(200);
+    const histAfterDto = (await histAfterRes.json()) as {
+      sku: string;
+      precio_regular: number;
+      channel_id: string | null;
+      price_version: number;
+    };
+    expect(histAfterDto.sku).toBe(prcSku);
+    expect(histAfterDto.precio_regular).toBe(115.5);
+    expect(histAfterDto.channel_id).toBeNull();
+    expect(histAfterDto.price_version).toBe(p2.price_version);
+
+    // 6. Combos G6-01 (disponibilidad) y G6-02 (reactivación) sin saltos condicionales
+    const skuC2 = `CMB2-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const prodC2 = randomUUID();
+    const seedC2 = await request.post(
+      `${env.g5SeedOrigin}/__test/catalog-active-product`,
+      {
+        data: {
+          productId: prodC2,
+          skuBase: skuC2,
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    );
+    expect(seedC2.status()).toBe(201);
+    const priceC2 = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodC2)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 100,
+          moneda: "PEN",
+          motivoCambio: "COMBO_COMP_2",
+        },
+      },
+    );
+    expect(priceC2.status()).toBe(200);
+
+    const createComboRes = await request.post(
+      `${env.gatewayUrl}/api/v1/combos/administracion`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          nombre: `Combo H6 ${randomUUID().slice(0, 6)}`,
+          precioCombo: 180,
+          moneda: "PEN",
+          componentes: [
+            { sku: prcSku, cantidad: 1 },
+            { sku: skuC2, cantidad: 1 },
+          ],
+        },
+      },
+    );
+    expect([200, 201]).toContain(createComboRes.status());
+    const createdCombo = (await createComboRes.json()) as {
+      combo_id: string;
+      status: string;
+      version?: number;
+    };
+    expect(createdCombo.combo_id).toBeTruthy();
+
+    const avail1Res = await request.get(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/disponibilidad`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(avail1Res.status()).toBe(200);
+    expect(await avail1Res.json()).toMatchObject({
+      comboId: createdCombo.combo_id,
+      verificable: false,
+      estadoActualizacion: "INCOMPLETA",
+    });
+
+    const deactComboRes = await request.post(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/desactivar`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(deactComboRes.status()).toBe(200);
+    const deactComboDto = (await deactComboRes.json()) as {
+      status: string;
+      version?: number;
+    };
+    expect(deactComboDto.status).toBe("INACTIVO");
+
+    const reactComboRes = await request.post(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/reactivar`,
+      {
+        headers: jsonHeaders(),
+        data:
+          deactComboDto.version !== undefined
+            ? { version: deactComboDto.version }
+            : {},
+      },
+    );
+    expect(reactComboRes.status()).toBe(200);
+    expect(await reactComboRes.json()).toMatchObject({
+      combo_id: createdCombo.combo_id,
+      status: "ACTIVO",
+    });
+
+    const avail2Res = await request.get(
+      `${env.gatewayUrl}/api/v1/combos/${encodeURIComponent(createdCombo.combo_id)}/disponibilidad`,
+      { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() } },
+    );
+    expect(avail2Res.status()).toBe(200);
+    expect(await avail2Res.json()).toMatchObject({
+      comboId: createdCombo.combo_id,
+    });
+  });
+
+  test("P2 integrado UI + API real: primera subida con respuesta perdida, reintento manual con nueva clave, asociación y verificación en PostgreSQL 17", async ({
+    page,
+    request,
+  }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+
+    await page.goto(`${env.viteOrigin}/productos/nuevo`);
+    await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
+      timeout: 20_000,
+    });
+    const fileInput = page.locator('[data-field="imageUrl"] input[type="file"]');
+    await expect(fileInput).toBeAttached({ timeout: 20_000 });
+
+    const sentKeys: string[] = [];
+    let attempt = 0;
+
+    await page.route("**/api/v1/productos/imagenes", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      attempt += 1;
+      const key = route.request().headers()["idempotency-key"] ?? "";
+      sentKeys.push(key);
+      if (attempt === 1) {
+        // Real Backend processes the upload, then client loses HTTP response (timeout).
+        await route.fetch();
+        await route.abort("timedout");
+        return;
+      }
+      await route.continue();
+    });
+
+    const filePayload = {
+      name: "retry-real.png",
+      mimeType: "image/png",
+      buffer: PNG_1X1,
+    };
+
+    // 1. Primer intento: respuesta perdida -> muestra alerta y NO reintenta automáticamente.
+    await fileInput.setInputFiles(filePayload);
+    await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 15_000 });
+    expect(attempt).toBe(1);
+
+    // 2. Segundo intento manual del mismo archivo -> nueva Idempotency-Key -> 201 + Imagen verificada.
+    const [secondUploadRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname.endsWith("/api/v1/productos/imagenes"),
+      ),
+      fileInput.setInputFiles(filePayload),
+    ]);
+    expect(secondUploadRes.status()).toBe(201);
+    const secondReceipt = (await secondUploadRes.json()) as {
+      imageId: string;
+      url: string;
+    };
+    await expect(page.getByText("Imagen verificada", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(attempt).toBe(2);
+    expect(sentKeys).toHaveLength(2);
+    expect(sentKeys[0]).toBeTruthy();
+    expect(sentKeys[1]).toBeTruthy();
+    expect(sentKeys[1]).not.toBe(sentKeys[0]);
+
+    // 3. Asociar la segunda imagen al producto real y confirmar persistencia de ambas filas en PG17.
+    const jsonHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+      "Content-Type": "application/json",
+    });
+    const slug = `cat-p2-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat P2 ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() },
+      multipart: {
+        nombre: `Marca P2 ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo P2 ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+
+    const prodRes = await request.post(`${env.gatewayUrl}/api/v1/productos`, {
+      headers: jsonHeaders(),
+      data: {
+        nombre: `Prod Retry ${randomUUID().slice(0, 6)}`,
+        descripcion: "Validación integrada reintento P2",
+        categoriaId,
+        marcaId,
+        tipoProductoId,
+        skuBase: `RTRY-${randomUUID().slice(0, 6).toUpperCase()}`,
+        tieneVariantes: false,
+        precioBaseInicial: 35.5,
+        imagenes: [{ imageId: secondReceipt.imageId, principal: true }],
+        perfilFisico: {
+          pesoKg: 1,
+          dimensionesCm: { largo: 10, ancho: 10, alto: 10 },
+        },
+      },
+    });
+    expect(prodRes.status()).toBe(201);
+    const createdProd = (await prodRes.json()) as {
+      product_id: string;
+      images_metadata?: Array<{ image_id?: string; verified?: boolean }>;
+    };
+    expect(createdProd.images_metadata?.[0]?.image_id).toBe(secondReceipt.imageId);
+    expect(createdProd.images_metadata?.[0]?.verified).toBe(true);
+
+    const dbCheck = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: {
+        sql: `SELECT idempotency_key, id::text AS id, status, product_id::text AS product_id
+              FROM catalog.catalog_managed_images
+              WHERE idempotency_key = ANY(ARRAY['${sentKeys[0]}', '${sentKeys[1]}'])`,
+      },
+    });
+    expect(dbCheck.ok()).toBe(true);
+    const dbRows = (await dbCheck.json()) as {
+      rows: Array<{
+        idempotency_key: string;
+        id: string;
+        status: string;
+        product_id: string | null;
+      }>;
+    };
+    const byKey = new Map(dbRows.rows.map((r) => [r.idempotency_key, r]));
+    expect(byKey.get(sentKeys[0]!)?.status).toBe("PENDIENTE");
+    expect(byKey.get(sentKeys[0]!)?.product_id).toBeNull();
+    expect(byKey.get(sentKeys[1]!)?.id).toBe(secondReceipt.imageId);
+    expect(byKey.get(sentKeys[1]!)?.status).toBe("ASOCIADA");
+    expect(byKey.get(sentKeys[1]!)?.product_id).toBe(createdProd.product_id);
+  });
+
+  test("G6-09 integrado real: importación masiva de precios CSV con política parcial, idempotencia, lote terminal, persistencia y auditoría causal", async ({
+    request,
+  }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+    const authHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+    });
+    const jsonHeaders = () => ({
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    });
+
+    const slug = `cat-imp-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat Imp ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: authHeaders(),
+      multipart: {
+        nombre: `Marca Imp ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo Imp ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+
+    const sku = `IMP-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const prodId = randomUUID();
+    const seedProd = await request.post(`${env.g5SeedOrigin}/__test/seed/catalog-product`, {
+      data: {
+        product: {
+          productId: prodId,
+          skuBase: sku,
+          nombre: `Producto Import ${sku}`,
+          estado: "ACTIVO",
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    });
+    expect(seedProd.status()).toBe(201);
+
+    const seedPriceRes = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 100,
+          moneda: "PEN",
+          motivoCambio: "SEED_G6_09_IMPORT",
+        },
+      },
+    );
+    expect(seedPriceRes.status()).toBe(200);
+    const initialPrice = (await seedPriceRes.json()) as { price_version: number };
+
+    const csv = [
+      "sku,channelId,priceVersion,precioRegular,accionPrecioOferta,precioOferta,moneda,motivoCambio",
+      `${sku},,${initialPrice.price_version},145.50,ESTABLECER,129.90,PEN,Importación parcial G6-09`,
+      `SKU-NO-EXISTE-${randomUUID().slice(0, 6)},,1,99.00,CONSERVAR,,PEN,Fila inválida esperada`,
+    ].join("\r\n") + "\r\n";
+    const fileMultipart = {
+      name: "import-g6-09.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf8"),
+    };
+
+    const prevalidateRes = await request.post(
+      `${env.gatewayUrl}/api/v1/precios/importaciones/prevalidar`,
+      {
+        headers: authHeaders(),
+        multipart: { archivo: fileMultipart, allow_partial: "true" },
+      },
+    );
+    expect(prevalidateRes.status()).toBe(200);
+    const prevalidated = (await prevalidateRes.json()) as {
+      valid?: boolean;
+      total?: number;
+      errors?: Array<unknown>;
+    };
+    expect(prevalidated.valid).toBe(false);
+    expect(prevalidated.total).toBe(2);
+    expect((prevalidated.errors ?? []).length).toBeGreaterThanOrEqual(1);
+
+    const idempotencyKey = `imp-g6-09-${randomUUID()}`;
+    const admitRes1 = await request.post(`${env.gatewayUrl}/api/v1/precios/importaciones`, {
+      headers: { ...authHeaders(), "Idempotency-Key": idempotencyKey },
+      multipart: { archivo: fileMultipart, allow_partial: "true" },
+    });
+    expect(admitRes1.status()).toBe(202);
+    const batch1 = (await admitRes1.json()) as { id: string; status: string };
+    expect(batch1.id).toBeTruthy();
+
+    // Reintento con la misma Idempotency-Key devuelve el mismo lote sin duplicar.
+    const admitRes2 = await request.post(`${env.gatewayUrl}/api/v1/precios/importaciones`, {
+      headers: { ...authHeaders(), "Idempotency-Key": idempotencyKey },
+      multipart: { archivo: fileMultipart, allow_partial: "true" },
+    });
+    expect([200, 202]).toContain(admitRes2.status());
+    const batch2 = (await admitRes2.json()) as { id: string };
+    expect(batch2.id).toBe(batch1.id);
+
+    let terminalBatch: { status: string; processed?: number; failed?: number } | undefined;
+    await expect
+      .poll(
+        async () => {
+          const pollRes = await request.get(
+            `${env.gatewayUrl}/api/v1/precios/importaciones/${encodeURIComponent(batch1.id)}`,
+            { headers: authHeaders() },
+          );
+          if (!pollRes.ok()) return "POLL_ERROR";
+          terminalBatch = (await pollRes.json()) as {
+            status: string;
+            processed?: number;
+            failed?: number;
+          };
+          return terminalBatch.status;
+        },
+        { timeout: 30_000, intervals: [500, 1000, 1500] },
+      )
+      .toMatch(/PARTIAL|COMPLETED/);
+
+    expect(terminalBatch?.status).toBe("PARTIAL");
+
+    const updatedPriceRes = await request.get(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
+      { headers: authHeaders() },
+    );
+    expect(updatedPriceRes.status()).toBe(200);
+    const updatedPrice = (await updatedPriceRes.json()) as {
+      precio_regular: number;
+      precio_oferta: number | null;
+      price_version: number;
+    };
+    expect(updatedPrice.precio_regular).toBe(145.5);
+    expect(updatedPrice.precio_oferta).toBe(129.9);
+    expect(updatedPrice.price_version).toBeGreaterThan(initialPrice.price_version);
+
+    await expect
+      .poll(
+        async () => {
+          const auditRes = await request.get(
+            `${env.gatewayUrl}/api/v1/auditoria-precios/administracion?sku=${encodeURIComponent(sku)}&pagina=1&tamanio=10`,
+            { headers: authHeaders() },
+          );
+          if (!auditRes.ok()) return false;
+          const body = (await auditRes.json()) as {
+            items?: Array<{ sku?: string; motivo?: string; precio_nuevo?: number }>;
+          };
+          return (body.items ?? []).some(
+            (item) =>
+              item.sku === sku &&
+              item.motivo === "Importación parcial G6-09",
+          );
+        },
+        { timeout: 25_000, intervals: [500, 1000, 1500] },
+      )
+      .toBe(true);
+  });
+});

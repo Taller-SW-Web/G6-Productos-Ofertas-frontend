@@ -13,7 +13,7 @@ async function fillCampaign(page: Page, name: string) {
   await choose(page, "Estado inicial", "Inactivo");
   await page.getByLabel("Prioridad", { exact: true }).fill("2");
   await choose(page, "Tipo de beneficio", "Porcentaje");
-  await page.getByLabel("Valor del beneficio", { exact: true }).fill("15");
+  await page.getByLabel("Porcentaje de descuento (%)", { exact: true }).fill("15");
   await page
     .getByLabel("Fecha y hora de inicio", { exact: true })
     .fill("2026-10-01T00:00");
@@ -96,7 +96,7 @@ test("MK-006 S02/S04: validate discount/channels and preserve draft and typed sc
 }) => {
   await page.goto("/promociones/nueva");
   await fillCampaign(page, "Promoción de prueba");
-  await page.getByLabel("Valor del beneficio", { exact: true }).fill("100.001");
+  await page.getByLabel("Porcentaje de descuento (%)", { exact: true }).fill("100.001");
   await page
     .getByRole("checkbox", { name: "Marketplace", exact: true })
     .uncheck();
@@ -111,7 +111,7 @@ test("MK-006 S02/S04: validate discount/channels and preserve draft and typed sc
   await expect(
     page.getByText("Selecciona al menos un canal habilitado.", { exact: true }),
   ).toBeVisible();
-  await page.getByLabel("Valor del beneficio", { exact: true }).fill("15");
+  await page.getByLabel("Porcentaje de descuento (%)", { exact: true }).fill("15");
   await page
     .getByRole("checkbox", { name: "Marketplace", exact: true })
     .check();

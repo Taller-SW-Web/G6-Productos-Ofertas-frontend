@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { findInventoryAlert } from "./support/inventoryAlerts";
 
 async function setAuditFlag(
   page: Page,
@@ -15,6 +16,56 @@ async function setAuditFlag(
     { flag, value },
   );
 }
+
+test("Umbrales conservan un negativo visible, restauran el valor y solo escriben el cero explícito", async ({ page }) => {
+  const route = "/tests/harness/inventory-adapter.html?path=/inventario/umbrales";
+  await page.goto(route);
+  const global = page.getByLabel("Umbral global de stock bajo", { exact: true });
+  const sku = page.getByLabel("Umbral específico por SKU", { exact: true });
+  const saveGlobal = page.getByRole("button", { name: "Guardar umbral global" });
+  const saveSku = page.getByRole("button", { name: "Aplicar a SKU" });
+  const writes = () => page.evaluate(() =>
+    window.inventoryAudit.calls.filter(({ operation }) => /update(Global|Sku)Threshold/.test(operation)));
+  const selectSku = async () => {
+    const select = page.getByRole("combobox", { name: "Seleccionar SKU para umbral" });
+    if (!(await select.inputValue()).startsWith("ALT-RUN-41-BLU")) {
+      await select.click();
+      await page.getByRole("option", { name: /^ALT-RUN-41-BLU/ }).click();
+    }
+    await expect(sku).toBeEnabled();
+  };
+  await expect(global).toBeVisible();
+  await selectSku();
+  const savedGlobal = await global.inputValue();
+  const savedSku = await sku.inputValue();
+  for (const [input, save] of [[global, saveGlobal], [sku, saveSku]] as const) {
+    await input.fill("-5");
+    await input.blur();
+    await expect(input).toHaveValue("-5");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(save).toBeDisabled();
+  }
+  expect(await writes()).toEqual([]);
+
+  await global.fill(savedGlobal);
+  await sku.fill(savedSku);
+  await page.getByRole("link", { name: "Volver a Control de stock" }).click();
+  await expect(page).toHaveURL(/\/inventario$/);
+  await expect(page.getByRole("dialog", { name: "Cambios sin guardar" })).toHaveCount(0);
+
+  await page.goto(route);
+  await global.fill("0");
+  await saveGlobal.click();
+  await expect(page.getByText("Umbral global actualizado correctamente.")).toBeVisible();
+  await selectSku();
+  await sku.fill("0");
+  await saveSku.click();
+  await expect(page.getByText("Umbral para SKU ALT-RUN-41-BLU actualizado correctamente.")).toBeVisible();
+  expect(await writes()).toEqual([
+    { operation: "updateGlobalThreshold", args: 0 },
+    { operation: "updateSkuThreshold", args: { sku: "ALT-RUN-41-BLU", threshold: 0 } },
+  ]);
+});
 
 test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () => {
   test("Lectura de stock autoritativo desde repositorio alternativo (sin mocks)", async ({
@@ -121,15 +172,22 @@ test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () 
       page.getByRole("heading", { name: "Dashboard analítico y alertas de stock" }),
     ).toBeVisible();
 
-    // Verificar tabla analitica con datos alternativos
-    await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
+    // Verificar distribución agregada y tabla analítica con datos alternativos.
+    const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
+    await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
+    await expect(distribution.getByRole("cell", { name: /Tienda Cusco Imperial/ })).toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
 
     // Verificar alertas generadas dinamicamente
     await expect(
       page.getByRole("heading", { name: "Alertas operativas de inventario" }),
     ).toBeVisible();
-    await expect(page.getByText("Quiebre de stock: ALT-GOR-U-BLK")).toBeVisible();
+    await expect(await findInventoryAlert(page, "Quiebre de stock: ALT-GOR-U-BLK", "críticas")).toBeVisible();
+    if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+
+    await page.getByRole("link", { name: "Ir a Control de stock" }).first().click();
+    await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
   });
 });
 
@@ -182,10 +240,11 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
     await setAuditFlag(page, "failRead", false);
     await page.getByRole("button", { name: "Reintentar" }).first().click();
 
-    await expect(page.getByText("Quiebre de stock: ALT-GOR-U-BLK")).toBeVisible();
-    await expect(
-      page.getByRole("cell", { name: "ALT-RUN-41-BLU" }),
-    ).toBeVisible();
+    await expect(await findInventoryAlert(page, "Quiebre de stock: ALT-GOR-U-BLK", "críticas")).toBeVisible();
+    if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+    const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
+    await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
+    await expect(distribution.getByRole("cell", { name: /Tienda Cusco Imperial/ })).toBeVisible();
   });
 
   test("La identidad de recepcion cambia solo cuando cambia la intencion", async ({
@@ -280,9 +339,7 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
       page.getByRole("heading", { name: "Alertas operativas de inventario" }),
     ).toBeVisible();
 
-    const alert = page
-      .locator('[role="alert"], [role="status"]')
-      .filter({ hasText: "Quiebre de stock: ALT-GOR-U-BLK" });
+    const alert = await findInventoryAlert(page, "Quiebre de stock: ALT-GOR-U-BLK", "críticas");
     const detailLink = alert.getByRole("link", { name: "Ver detalle" });
 
     await expect(detailLink).toHaveAttribute("href", /search=ALT-GOR-U-BLK/);

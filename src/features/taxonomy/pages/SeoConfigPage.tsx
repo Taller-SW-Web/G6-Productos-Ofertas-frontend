@@ -10,7 +10,7 @@ import {
   Textarea,
 } from "@mantine/core";
 import { IconWand } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader, SectionCard } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton, SectionCard } from "../../../components/shared";
 import { CampoDato } from "../components/CampoDato";
 import { useGuardarSeo } from "../hooks/useGuardarSeo";
 import { useHistorialSlug } from "../hooks/useHistorialSlug";
@@ -50,10 +50,7 @@ function SeoConfigLoader({ id }: { id: string }) {
       />
       <Stack gap="lg">
         {state.status === "loading" && (
-          <Group gap="sm" role="status">
-            <Loader size="sm" />
-            <Text size="sm">Cargando metadatos…</Text>
-          </Group>
+          <PageSkeleton variant="seo-form" withHeader={false} label="Cargando metadatos…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert semantic="error" title="No se pudieron cargar los metadatos">

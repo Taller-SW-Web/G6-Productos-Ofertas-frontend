@@ -1,5 +1,6 @@
+import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   Button,
   Select,
@@ -7,14 +8,12 @@ import {
   Text,
 } from "@mantine/core";
 import {
-  IconArrowLeft,
   IconChecklist,
 } from "@tabler/icons-react";
 import {
   EntityTable,
   FeedbackAlert,
   FilterBar,
-  PageHeader,
   StatusBadge,
   type TableColumn,
 } from "../../../components/shared";
@@ -278,25 +277,7 @@ export function TransfersPage() {
 
   return (
     <>
-      <PageHeader
-        title="Traslados y recepciones de inventario"
-        description="Gestión de transferencias entre almacenes y confirmación de recepciones."
-        breadcrumbs={[
-          { label: "Inventario" },
-          { label: "Control de stock", to: "/inventario" },
-          { label: "Traslados" },
-        ]}
-        actions={
-          <Button
-            component={Link}
-            to="/inventario"
-            variant="outline"
-            leftSection={<IconArrowLeft size={16} />}
-          >
-            Volver a Control de stock
-          </Button>
-        }
-      />
+      <InventoryPageHeader view="transfers" />
 
       <Stack gap="lg">
 

@@ -14,6 +14,7 @@ import {
 } from "../../../components/shared";
 import { usePricingContext } from "../hooks/usePricingContext";
 import { useHistoricalPrice } from "../hooks/useHistoricalPrice";
+import { usePricingRuntime } from "../services/PricingContext";
 import {
   displayInstant,
   localInstant,
@@ -23,6 +24,11 @@ import { PricingPageFrame } from "../components/PricingPageFrame";
 import { PriceSummary } from "../components/PriceSummary";
 import { priceChannelLabel } from "../services/pricePresentation";
 import type { PriceQuery } from "../services/pricingRepository";
+
+function toLocalDateTimeSecondsInput(isoInstant: string): string {
+  const date = new Date(Date.parse(isoInstant) - 5 * 60 * 60 * 1000);
+  return date.toISOString().slice(0, 19);
+}
 
 export function HistoricalPricePage() {
   const context = usePricingContext(true);
@@ -39,6 +45,7 @@ export function HistoricalPricePage() {
 }
 function HistoricalContent() {
   const context = usePricingContext(true);
+  const { clock } = usePricingRuntime();
   const [draft, setDraft] = useState(context.query);
   const appliedAt = context.params.get("at");
   const [at, setAt] = useState(appliedAt ?? "");
@@ -60,6 +67,10 @@ function HistoricalContent() {
       return next;
     });
     setRevision((value) => value + 1);
+  }
+  function useCurrentInstant() {
+    setError(undefined);
+    setAt(toLocalDateTimeSecondsInput(clock.now()));
   }
   return (
     <>
@@ -103,11 +114,12 @@ function HistoricalContent() {
             />
             <TextInput
               type="datetime-local"
+              step="1"
               label="Fecha y hora de consulta"
               required
               value={at}
               onChange={(event) => setAt(event.currentTarget.value)}
-              description={priceTimeZone}
+              description={`Hora local America/Lima / ${priceTimeZone}; se convierte a UTC ISO-8601 al consultar.`}
               error={
                 error ??
                 (appliedAt && !instant
@@ -116,7 +128,10 @@ function HistoricalContent() {
               }
             />
           </SimpleGrid>
-          <Group justify="flex-end" mt="md">
+          <Group justify="flex-end" mt="md" gap="sm">
+            <Button type="button" variant="outline" onClick={useCurrentInstant}>
+              Usar fecha/hora actual
+            </Button>
             <Button type="submit">Consultar precio</Button>
           </Group>
         </form>
@@ -130,8 +145,8 @@ function HistoricalContent() {
       {instant && (
         <>
           <Text size="sm" fw={600}>
-            Instante aplicado: {displayInstant(instant)} · {priceTimeZone} ·
-            SKU:{" "}
+            Instante aplicado: {displayInstant(instant)} ({priceTimeZone}) ·
+            Instante UTC consultado: {instant} · SKU:{" "}
             {context.target?.kind === "variant"
               ? context.target.sku
               : context.target?.referenceSku}
@@ -179,7 +194,7 @@ function HistoricalContent() {
             ) : (
               <EmptyState
                 title="Sin precio en ese instante"
-                description="No encontramos un precio para este SKU en la fecha consultada. No equivale a un importe de cero."
+                description="No encontramos una vigencia activa para este SKU en la fecha y hora consultadas (por ejemplo, si el instante es anterior al inicio de vigencia inicial). No equivale a un importe de cero."
               />
             ))}
         </>

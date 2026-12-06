@@ -30,6 +30,7 @@ export interface ComboAvailability {
 
 export interface ComboComponent {
   sku: string;
+  productId?: string;
   productName: string;
   quantity: number;
   regularUnitMinor: number | null;
@@ -155,6 +156,7 @@ export interface CombosRepository {
   create(payload: ComboPayload, scenario?: string): Promise<Combo>;
   update(id: string, payload: ComboPayload, scenario?: string): Promise<Combo>;
   deactivate(id: string): Promise<Combo>;
+  reactivate(id: string, version?: number): Promise<Combo>;
   getPendingCreate(): Promise<PendingComboCreate | null>;
   recoverPendingCreate(): Promise<Combo>;
 }

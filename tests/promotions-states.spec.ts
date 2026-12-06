@@ -84,7 +84,7 @@ test("MK-006: unknown normalized edit and state reconcile without a duplicate wr
   await page
     .getByLabel("Nombre de la promoción", { exact: true })
     .fill("  Confirmación consultada  ");
-  await page.getByLabel("Valor del beneficio", { exact: true }).fill("12,5");
+  await page.getByLabel("Porcentaje de descuento (%)", { exact: true }).fill("12,5");
   await page
     .getByRole("button", { name: "Guardar cambios", exact: true })
     .click();

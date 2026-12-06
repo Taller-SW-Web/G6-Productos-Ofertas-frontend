@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Group, Select, Stack, TextInput } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { IconArrowDown, IconArrowUp, IconPlus, IconX } from "@tabler/icons-react";
 import {
   FeedbackAlert,
   PageHeader,
@@ -37,14 +38,64 @@ export function CharacteristicCreatePage() {
   const [tipo, setTipo] = useState<CharacteristicType>("TEXTO");
   const [unidad, setUnidad] = useState("");
   const [estado, setEstado] = useState<CharacteristicStatus>("Activo");
+  const [valores, setValores] = useState<string[]>([]);
+  const [nuevoValor, setNuevoValor] = useState("");
+  const [valorError, setValorError] = useState<string | null>(null);
   const [nombreError, setNombreError] = useState<string | null>(null);
   const [unidadError, setUnidadError] = useState<string | null>(null);
+
+  const normalizarValor = (texto: string) =>
+    texto
+      .trim()
+      .toLocaleLowerCase("es")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const agregarValorInicial = () => {
+    const limpio = nuevoValor.trim();
+    if (!limpio) {
+      setValorError("Ingresa un valor antes de agregarlo.");
+      return;
+    }
+    const maxLista = characteristicConfigDefaults.maxValoresLista ?? 50;
+    if (valores.length >= maxLista) {
+      setValorError(`No puedes registrar más de ${maxLista} valores iniciales.`);
+      return;
+    }
+    const clave = normalizarValor(limpio);
+    if (valores.some((item) => normalizarValor(item) === clave)) {
+      setValorError("Ese valor ya está en la lista inicial.");
+      return;
+    }
+    setValores((prev) => [...prev, limpio]);
+    setNuevoValor("");
+    setValorError(null);
+  };
+
+  const eliminarValorInicial = (index: number) => {
+    setValores((prev) => prev.filter((_, idx) => idx !== index));
+    setValorError(null);
+  };
+
+  const moverValorInicial = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= valores.length) return;
+    setValores((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved!);
+      return next;
+    });
+  };
 
   const reiniciarFormulario = () => {
     setNombre("");
     setTipo("TEXTO");
     setUnidad("");
     setEstado("Activo");
+    setValores([]);
+    setNuevoValor("");
+    setValorError(null);
     setNombreError(null);
     setUnidadError(null);
     reiniciar();
@@ -56,6 +107,7 @@ export function CharacteristicCreatePage() {
     const unidadLimpia = unidad.trim();
     const nombreValido = nombreLimpio !== "";
     const unidadValida = tipo !== "NUMERO" || unidadLimpia !== "";
+    const listaValida = tipo !== "LISTA" || valores.length > 0;
 
     setNombreError(
       nombreValido ? null : "Ingresa el nombre de la característica.",
@@ -63,14 +115,18 @@ export function CharacteristicCreatePage() {
     setUnidadError(
       unidadValida ? null : "Ingresa la unidad (por ejemplo kg o cm).",
     );
+    if (!listaValida) {
+      setValorError("Agrega al menos un valor inicial para una característica de tipo Lista.");
+    }
 
-    if (!nombreValido || !unidadValida) return;
+    if (!nombreValido || !unidadValida || !listaValida) return;
 
     crear({
       nombre: nombreLimpio,
       tipo,
       estado,
       unidad: tipo === "NUMERO" ? unidadLimpia : undefined,
+      ...(tipo === "LISTA" && valores.length > 0 ? { valores } : {}),
     });
   };
 
@@ -136,6 +192,11 @@ export function CharacteristicCreatePage() {
                       setTipo(opcion.value);
                       setUnidad("");
                       setUnidadError(null);
+                      if (opcion.value !== "LISTA") {
+                        setValores([]);
+                        setNuevoValor("");
+                        setValorError(null);
+                      }
                     }}
                   />
                   {tipo === "NUMERO" && (
@@ -150,6 +211,84 @@ export function CharacteristicCreatePage() {
                         setUnidad(event.currentTarget.value)
                       }
                     />
+                  )}
+                  {tipo === "LISTA" && (
+                    <Stack gap="xs">
+                      <Group align="flex-end" gap="sm" wrap="nowrap">
+                        <TextInput
+                          style={{ flex: 1 }}
+                          label="Valores permitidos iniciales"
+                          withAsterisk
+                          description={`Agrega al menos un valor y ordénalos antes de guardar (máximo ${characteristicConfigDefaults.maxValoresLista ?? 50}).`}
+                          value={nuevoValor}
+                          error={valorError}
+                          placeholder="Ej. Rojo, Verde, Azul"
+                          disabled={guardando}
+                          onChange={(event) => {
+                            setNuevoValor(event.currentTarget.value);
+                            setValorError(null);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              agregarValorInicial();
+                            }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          leftSection={<IconPlus size={16} />}
+                          disabled={guardando}
+                          onClick={agregarValorInicial}
+                        >
+                          Agregar valor
+                        </Button>
+                      </Group>
+                      {valores.length > 0 ? (
+                        <Stack gap="xs">
+                          {valores.map((val, idx) => (
+                            <Group key={val} gap="xs" align="center">
+                              <Badge variant="light" size="lg">
+                                {`${idx + 1}. ${val}`}
+                              </Badge>
+                              <ActionIcon
+                                size="xs"
+                                variant="subtle"
+                                aria-label={`Subir ${val}`}
+                                disabled={guardando || idx === 0}
+                                onClick={() => moverValorInicial(idx, -1)}
+                              >
+                                <IconArrowUp size={12} />
+                              </ActionIcon>
+                              <ActionIcon
+                                size="xs"
+                                variant="subtle"
+                                aria-label={`Bajar ${val}`}
+                                disabled={guardando || idx === valores.length - 1}
+                                onClick={() => moverValorInicial(idx, 1)}
+                              >
+                                <IconArrowDown size={12} />
+                              </ActionIcon>
+                              <ActionIcon
+                                size="xs"
+                                variant="subtle"
+                                color="red"
+                                aria-label={`Quitar ${val}`}
+                                disabled={guardando}
+                                onClick={() => eliminarValorInicial(idx)}
+                              >
+                                <IconX size={12} />
+                              </ActionIcon>
+                            </Group>
+                          ))}
+                        </Stack>
+                      ) : (
+                        <Text size="xs" c="red" role="alert">
+                          Las características de tipo Lista requieren al menos un valor inicial antes de guardar.
+                        </Text>
+                      )}
+                    </Stack>
                   )}
                   <Select
                     label="Estado inicial"
@@ -188,7 +327,11 @@ export function CharacteristicCreatePage() {
                     >
                       Cancelar
                     </Button>
-                    <Button type="submit" loading={guardando}>
+                    <Button
+                      type="submit"
+                      loading={guardando}
+                      disabled={guardando || (tipo === "LISTA" && valores.length === 0)}
+                    >
                       Crear característica
                     </Button>
                   </Group>

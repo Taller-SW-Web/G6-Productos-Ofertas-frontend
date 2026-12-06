@@ -1,4 +1,6 @@
 import {
+  BULK_V2_HEADERS,
+  MOCK_CSV_EMPTY_TEMPLATE,
   MOCK_CSV_SAMPLE_DATA,
   MOCK_EXPORT_CSV_DATA,
   generateFailedRowsCsv,
@@ -8,10 +10,12 @@ import {
 import type {
   BulkExportFormat,
   BulkExportJob,
+  BulkExportOptions,
   BulkImportBatch,
   BulkImportRow,
   BulkResumeAccepted,
   BulkResumeRequest,
+  BulkTemplateKind,
 } from "../types/bulk";
 import type {
   BulkRepository,
@@ -707,15 +711,21 @@ export const mockBulkRepository: BulkRepository & {
   async getTemplate(
     format: BulkExportFormat,
     signal?: AbortSignal,
+    tipo: BulkTemplateKind = "ejemplo",
   ): Promise<DownloadResource | null> {
     signal?.throwIfAborted();
     if (format === "CSV") {
-      const blob = new Blob([MOCK_CSV_SAMPLE_DATA], {
+      const content =
+        tipo === "vacia" ? MOCK_CSV_EMPTY_TEMPLATE : MOCK_CSV_SAMPLE_DATA;
+      const blob = new Blob([content], {
         type: "text/csv;charset=utf-8;",
       });
       return {
         blob,
-        fileName: "ejemplo_carga_productos.csv",
+        fileName:
+          tipo === "vacia"
+            ? "plantilla-productos-v2.csv"
+            : "plantilla-productos-ejemplo.csv",
       };
     }
     // Official XLSX template is pending integration with bulk-svc provider
@@ -814,14 +824,21 @@ export const mockBulkRepository: BulkRepository & {
           ] as const;
 
           const headerCols = headerRow.columns.map((h) => h.trim().toLowerCase());
-          const missingHeaderCols = MANDATORY_COLUMNS.filter((col) => !headerCols.includes(col));
+          const isV2Template =
+            headerCols.length === BULK_V2_HEADERS.length &&
+            BULK_V2_HEADERS.every((col, index) => headerCols[index] === col);
+          const missingHeaderCols = isV2Template
+            ? []
+            : MANDATORY_COLUMNS.filter((col) => !headerCols.includes(col));
 
+          const skuBaseIdx = headerCols.indexOf("sku_base");
+          const skuVarIdx = headerCols.indexOf("sku_variante");
           const skuIdx = headerCols.indexOf("sku");
           const nameIdx = headerCols.indexOf("nombre");
           const descIdx = headerCols.indexOf("descripcion");
-          const catIdx = headerCols.indexOf("categoria");
-          const brandIdx = headerCols.indexOf("marca");
-          const typeIdx = headerCols.indexOf("tipo_producto");
+          const catIdx = headerCols.indexOf(isV2Template ? "categoria_id" : "categoria");
+          const brandIdx = headerCols.indexOf(isV2Template ? "marca_id" : "marca");
+          const typeIdx = headerCols.indexOf(isV2Template ? "tipo_producto_id" : "tipo_producto");
           const priceIdx = headerCols.indexOf("precio_regular");
           const currencyIdx = headerCols.indexOf("moneda");
           const stockIdx = headerCols.indexOf("stock_inicial");
@@ -913,14 +930,22 @@ export const mockBulkRepository: BulkRepository & {
             }
 
             const cols = rowRecord.columns.map((c) => c.trim());
-            const sku = skuIdx !== -1 ? cols[skuIdx] : "";
+            const sku = isV2Template
+              ? (skuVarIdx !== -1 && cols[skuVarIdx] ? cols[skuVarIdx] : skuBaseIdx !== -1 ? cols[skuBaseIdx] : "")
+              : skuIdx !== -1
+                ? cols[skuIdx]
+                : "";
             const nombre = nameIdx !== -1 ? cols[nameIdx] : "";
             const descripcion = descIdx !== -1 ? cols[descIdx] : undefined;
             const categoria = catIdx !== -1 ? cols[catIdx] : undefined;
             const marca = brandIdx !== -1 ? cols[brandIdx] : undefined;
             const tipo_producto = typeIdx !== -1 ? cols[typeIdx] : undefined;
             const priceRaw = priceIdx !== -1 ? cols[priceIdx] : "";
-            const currencyRaw = currencyIdx !== -1 && cols[currencyIdx] ? cols[currencyIdx].toUpperCase() : "";
+            const currencyRaw = isV2Template
+              ? "PEN"
+              : currencyIdx !== -1 && cols[currencyIdx]
+                ? cols[currencyIdx].toUpperCase()
+                : "";
             const stockRaw = stockIdx !== -1 ? cols[stockIdx] : "";
 
             if (!sku || !nombre) {
@@ -1228,8 +1253,11 @@ export const mockBulkRepository: BulkRepository & {
   async createExport(
     format: BulkExportFormat,
     signal?: AbortSignal,
+    retryUnconfirmed?: boolean,
+    options?: BulkExportOptions,
   ): Promise<BulkExportJob> {
     signal?.throwIfAborted();
+    void retryUnconfirmed;
 
     exportSequence++;
     const exportId = `exp-${exportSequence}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1237,6 +1265,8 @@ export const mockBulkRepository: BulkRepository & {
       export_id: exportId,
       status: "QUEUED",
       format,
+      ...(options?.alcance ? { alcance: options.alcance } : {}),
+      ...(options?.filtros ? { filtros: structuredClone(options.filtros) } : {}),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
@@ -1299,7 +1329,50 @@ export const mockBulkRepository: BulkRepository & {
     }
 
     if (job.format === "CSV") {
-      const blob = new Blob([MOCK_EXPORT_CSV_DATA], {
+      let csvContent = MOCK_EXPORT_CSV_DATA;
+      if (job.alcance === "RESULTADOS_FILTRADOS") {
+        const f = job.filtros;
+        const page = await mockCatalogRepository.list(
+          {
+            page: 1,
+            pageSize: 200,
+            ...(f?.q ? { q: f.q } : {}),
+            ...(f?.estado ? { status: f.estado } : { status: "all" }),
+            ...(f?.tieneVariantes !== undefined
+              ? { saleModel: f.tieneVariantes ? "variants" : "simple" }
+              : {}),
+            ...(f?.categoriaId ? { categoryId: f.categoriaId } : {}),
+            ...(f?.tipoProductoIdsIncluidos?.length
+              ? { typeIdsIncluded: f.tipoProductoIdsIncluidos }
+              : {}),
+            ...(f?.tipoProductoIdsExcluidos?.length
+              ? { typeIdsExcluded: f.tipoProductoIdsExcluidos }
+              : {}),
+          },
+          undefined,
+          signal,
+        );
+        const escape = (v: string) =>
+          /[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
+        const rows = page.items.map((item) =>
+          [
+            escape(item.skuBase ?? item.id),
+            escape(item.name),
+            escape(item.categoryName),
+            escape(item.brandName),
+            item.priceInitial !== undefined ? item.priceInitial.toFixed(2) : "",
+            "",
+            "PEN",
+            "",
+            item.status ?? "",
+          ].join(","),
+        );
+        csvContent =
+          "sku,nombre,categoria,marca,precio_regular,precio_oferta,moneda,stock_disponible,estado\r\n" +
+          rows.join("\r\n") +
+          (rows.length ? "\r\n" : "");
+      }
+      const blob = new Blob([csvContent], {
         type: "text/csv;charset=utf-8;",
       });
       return {

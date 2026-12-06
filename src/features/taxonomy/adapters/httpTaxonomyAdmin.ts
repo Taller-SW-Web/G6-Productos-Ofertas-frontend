@@ -147,7 +147,33 @@ export function createHttpCharacteristicRepository(transport: TaxonomyGatewayTra
       return { caracteristicas: items, config: { maxTexto: null, maxValoresLista: null } };
     },
     async obtener(id, signal) { try { return characteristicDetail(await get(`/api/v1/caracteristicas/${encodeURIComponent(id)}`, signal)); } catch (error) { if (httpStatus(error) === 404) return null; throw error; } },
-    async crear(input, signal) { return send(transport, "/api/v1/caracteristicas", "POST", { nombre: input.nombre, tipo: input.tipo, unidadMedida: input.unidad ?? null }, signal, 201, value => { const d = characteristicDetail(value); return { id: d.id, nombre: d.nombre, tipo: d.tipo, estado: d.estado, unidad: d.unidad }; }); },
+    async crear(input, signal) {
+      return send(
+        transport,
+        "/api/v1/caracteristicas",
+        "POST",
+        {
+          nombre: input.nombre,
+          tipo: input.tipo,
+          unidadMedida: input.unidad ?? null,
+          ...(input.tipo === "LISTA" && input.valores?.length
+            ? { valores: input.valores }
+            : {}),
+        },
+        signal,
+        201,
+        (value) => {
+          const d = characteristicDetail(value);
+          return {
+            id: d.id,
+            nombre: d.nombre,
+            tipo: d.tipo,
+            estado: d.estado,
+            unidad: d.unidad,
+          };
+        },
+      );
+    },
     async actualizar(input, signal) { try { const current = await this.obtener(input.id, signal); if (!current) return null; if (current.version === undefined) throw invalid(); const resourcePath = `/api/v1/caracteristicas/${encodeURIComponent(input.id)}`; return send(transport, resourcePath, "PATCH", { nombre: input.nombre, unidadMedida: input.unidad ?? null, version: current.version }, signal, 200, characteristicDetail, false, { resourcePath, entity: "characteristic" }); } catch (error) { if (httpStatus(error) === 404) return null; throw error; } },
     async listarValores(id, signal) { try { const values = await get(`/api/v1/caracteristicas/${encodeURIComponent(id)}/valores`, signal); if (!Array.isArray(values)) throw invalid(); return values.map(characteristicValue); } catch (error) { if (httpStatus(error) === 404) return null; throw error; } },
     async renombrarValor(id, valorId, nombre, signal) { const values = await this.listarValores(id, signal); const current = values?.find(value => value.valorId === valorId); if (!current) throw httpError(404, "VALOR_NO_ENCONTRADO"); const resourcePath = `/api/v1/caracteristicas/${encodeURIComponent(id)}/valores`; return send(transport, `${resourcePath}/${encodeURIComponent(valorId)}`, "PATCH", { nombre, version: current.version }, signal, 200, characteristicValue, false, { resourcePath, entity: "characteristic_value" }); },

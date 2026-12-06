@@ -1,10 +1,11 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ActionIcon, Anchor, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { ActionIcon, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { IconEye, IconPencil, IconPower, IconRefresh } from "@tabler/icons-react";
 import {
   EntityTable,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   SectionCard,
   StatusBadge,
   type TableColumn,
@@ -107,10 +108,7 @@ function CategoryDetailLoader({ id }: { id: string }) {
       />
       <Stack gap="lg">
         {state.status === "loading" && (
-          <Group gap="sm" role="status">
-            <Loader size="sm" />
-            <Text size="sm">Cargando categoría…</Text>
-          </Group>
+          <PageSkeleton variant="category" withHeader={false} label="Cargando categoría…" />
         )}
         {state.status === "error" && (
           <FeedbackAlert semantic="error" title="No se pudo cargar la categoría">

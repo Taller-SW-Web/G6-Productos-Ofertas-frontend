@@ -42,7 +42,7 @@ export interface InventoryRepository {
 
   getDashboardKpis(filters?: DashboardFiltersQuery): Promise<InventoryKpiSummary>;
 
-  getDashboardAlerts(filters?: DashboardFiltersQuery): Promise<InventoryAlert[]>;
+  getDashboardAlerts(filters?: DashboardFiltersQuery, signal?: AbortSignal): Promise<InventoryAlert[]>;
 
   getLocationDistribution(
     filters?: DashboardFiltersQuery,
