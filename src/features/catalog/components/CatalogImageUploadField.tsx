@@ -116,6 +116,10 @@ export function CatalogImageUploadField({
         verified: uploaded.verified,
       });
     } catch (reason) {
+      // Limpia la clave tras un fallo para que un nuevo intento explícito del usuario
+      // genere una intención durable nueva y no choque con 409 IDEMPOTENCY_CONFLICT.
+      lastFileKeyRef.current = null;
+      idempotencyKeyRef.current = undefined;
       setUploadError(
         reason instanceof Error
           ? reason.message
@@ -195,6 +199,8 @@ export function CatalogImageUploadField({
             leftSection={<IconTrash size={15} />}
             disabled={disabled || uploading}
             onClick={() => {
+              lastFileKeyRef.current = null;
+              idempotencyKeyRef.current = undefined;
               setUploadError(null);
               setPreviewBroken(false);
               onChange({ imageId: undefined, imageUrl: "", verified: undefined });
