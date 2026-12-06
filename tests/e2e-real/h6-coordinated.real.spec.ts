@@ -641,7 +641,6 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     await expect(fileInput).toBeAttached({ timeout: 20_000 });
 
     const sentKeys: string[] = [];
-    const uploadedReceipts: Array<{ imageId: string; url: string }> = [];
     let attempt = 0;
 
     await page.route("**/api/v1/productos/imagenes", async (route) => {
@@ -651,18 +650,11 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       sentKeys.push(key);
       if (attempt === 1) {
         // Real Backend processes the upload, then client loses HTTP response (timeout).
-        const res = await route.fetch();
-        expect(res.status()).toBe(201);
-        const dto = (await res.json()) as { imageId: string; url: string };
-        uploadedReceipts.push(dto);
+        await route.fetch();
         await route.abort("timedout");
         return;
       }
-      const res = await route.fetch();
-      expect(res.status()).toBe(201);
-      const dto = (await res.json()) as { imageId: string; url: string };
-      uploadedReceipts.push(dto);
-      await route.fulfill({ response: res });
+      await route.continue();
     });
 
     const filePayload = {
@@ -677,7 +669,19 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(attempt).toBe(1);
 
     // 2. Segundo intento manual del mismo archivo -> nueva Idempotency-Key -> 201 + Imagen verificada.
-    await fileInput.setInputFiles(filePayload);
+    const [secondUploadRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname.endsWith("/api/v1/productos/imagenes"),
+      ),
+      fileInput.setInputFiles(filePayload),
+    ]);
+    expect(secondUploadRes.status()).toBe(201);
+    const secondReceipt = (await secondUploadRes.json()) as {
+      imageId: string;
+      url: string;
+    };
     await expect(page.getByText("Imagen verificada")).toBeVisible({
       timeout: 15_000,
     });
@@ -686,10 +690,6 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(sentKeys[0]).toBeTruthy();
     expect(sentKeys[1]).toBeTruthy();
     expect(sentKeys[1]).not.toBe(sentKeys[0]);
-    expect(uploadedReceipts).toHaveLength(2);
-
-    const firstReceipt = uploadedReceipts[0]!;
-    const secondReceipt = uploadedReceipts[1]!;
 
     // 3. Asociar la segunda imagen al producto real y confirmar persistencia de ambas filas en PG17.
     const jsonHeaders = () => ({
@@ -754,21 +754,25 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
 
     const dbCheck = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
       data: {
-        sql: `SELECT id::text AS id, status, product_id::text AS product_id
+        sql: `SELECT idempotency_key, id::text AS id, status, product_id::text AS product_id
               FROM catalog.catalog_managed_images
-              WHERE id = ANY(ARRAY['${firstReceipt.imageId}'::uuid, '${secondReceipt.imageId}'::uuid])`,
+              WHERE idempotency_key = ANY(ARRAY['${sentKeys[0]}', '${sentKeys[1]}'])`,
       },
     });
     expect(dbCheck.ok()).toBe(true);
     const dbRows = (await dbCheck.json()) as {
-      rows: Array<{ id: string; status: string; product_id: string | null }>;
+      rows: Array<{
+        idempotency_key: string;
+        id: string;
+        status: string;
+        product_id: string | null;
+      }>;
     };
-    const byId = new Map(dbRows.rows.map((r) => [r.id, r]));
-    expect(byId.get(firstReceipt.imageId)?.status).toBe("PENDIENTE");
-    expect(byId.get(firstReceipt.imageId)?.product_id).toBeNull();
-    expect(byId.get(secondReceipt.imageId)?.status).toBe("ASOCIADA");
-    expect(byId.get(secondReceipt.imageId)?.product_id).toBe(
-      createdProd.product_id,
-    );
+    const byKey = new Map(dbRows.rows.map((r) => [r.idempotency_key, r]));
+    expect(byKey.get(sentKeys[0]!)?.status).toBe("PENDIENTE");
+    expect(byKey.get(sentKeys[0]!)?.product_id).toBeNull();
+    expect(byKey.get(sentKeys[1]!)?.id).toBe(secondReceipt.imageId);
+    expect(byKey.get(sentKeys[1]!)?.status).toBe("ASOCIADA");
+    expect(byKey.get(sentKeys[1]!)?.product_id).toBe(createdProd.product_id);
   });
 });
