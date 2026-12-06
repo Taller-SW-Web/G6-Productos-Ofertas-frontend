@@ -3,13 +3,14 @@ import {
   Group,
   Pagination,
   Paper,
-  Skeleton,
   Stack,
   Table,
   Text,
 } from "@mantine/core";
 import { EmptyState } from "./EmptyState";
 import { FeedbackAlert } from "./FeedbackAlert";
+import { TableSkeleton } from "./PageSkeleton";
+import { TablePaginationSkeleton } from "./TablePaginationSkeleton";
 import classes from "./EntityTable.module.css";
 
 export interface TableColumn<T> {
@@ -20,7 +21,7 @@ export interface TableColumn<T> {
   align?: "left" | "right";
 }
 export type TableState =
-  | { status: "loading" }
+  | { status: "loading"; label?: string; rows?: number; rowHeight?: number; showPagination?: boolean }
   | { status: "error"; message: string; action?: ReactNode }
   | { status: "success" };
 export interface EntityTableProps<T> {
@@ -58,15 +59,17 @@ export function EntityTable<T>({
   const content =
     state.status === "loading" ? (
       <Stack
-        p="lg"
-        gap="md"
+        gap="xs"
         role="status"
-        aria-label={`Cargando ${caption.toLocaleLowerCase("es")}`}
+        aria-label={state.label ?? `Cargando ${caption.toLocaleLowerCase("es")}`}
       >
-        <Text size="sm">Cargando…</Text>
-        {[0, 1, 2].map((key) => (
-          <Skeleton key={key} height={24} radius="xs" />
-        ))}
+        <Text px="md" pt="xs" size="sm">{state.label ?? "Cargando…"}</Text>
+        <TableSkeleton
+          columns={columns}
+          minWidth={tableMinWidth}
+          rows={state.rows}
+          rowHeight={state.rowHeight}
+        />
       </Stack>
     ) : state.status === "error" ? (
       <div style={{ padding: 24 }}>
@@ -140,6 +143,7 @@ export function EntityTable<T>({
       aria-busy={state.status === "loading"}
     >
       {content}
+      {state.status === "loading" && state.showPagination && <TablePaginationSkeleton />}
       {state.status === "success" && pagination && pagination.total > 0 && (
         <Group
           justify="space-between"

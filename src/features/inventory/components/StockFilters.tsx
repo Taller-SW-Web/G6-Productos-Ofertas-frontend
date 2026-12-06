@@ -1,3 +1,5 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useDebouncedValue } from "@mantine/hooks";
 import { Button, Group, Select, TextInput } from "@mantine/core";
 import { IconSearch, IconX } from "@tabler/icons-react";
 import { FilterBar } from "../../../components/shared";
@@ -21,6 +23,29 @@ export function StockFilters({
   onChange,
   onReset,
 }: StockFiltersProps) {
+  const externalSearch = filters.search ?? "";
+  const [searchText, setSearchText] = useState(externalSearch);
+  const [debouncedSearch] = useDebouncedValue(searchText, 250);
+  const committedSearch = useRef(externalSearch);
+
+  useEffect(() => {
+    if (externalSearch === committedSearch.current) return;
+    committedSearch.current = externalSearch;
+    setSearchText(externalSearch);
+  }, [externalSearch]);
+
+  const commitSearch = useEffectEvent((value: string) => {
+    onChange({ ...filters, search: value });
+  });
+
+  useEffect(() => {
+    if (debouncedSearch !== searchText || debouncedSearch === committedSearch.current) {
+      return;
+    }
+    committedSearch.current = debouncedSearch;
+    commitSearch(debouncedSearch);
+  }, [debouncedSearch, searchText]);
+
   const locationData = [
     { value: "all", label: "Todas las ubicaciones" },
     ...locations.map((loc) => ({
@@ -32,12 +57,12 @@ export function StockFilters({
   return (
     <FilterBar>
       <TextInput
-        placeholder={exactSku ? "Buscar por SKU exacto..." : "Buscar SKU o producto..."}
-        leftSection={<IconSearch size={16} />}
-        value={filters.search ?? ""}
-        onChange={(e) =>
-          onChange({ ...filters, search: e.currentTarget.value })
+        placeholder={
+          exactSku ? "Buscar por SKU exacto..." : "Buscar SKU o producto..."
         }
+        leftSection={<IconSearch size={16} />}
+        value={searchText}
+        onChange={(e) => setSearchText(e.currentTarget.value)}
         style={{ flex: 1, minWidth: 240 }}
         aria-label={exactSku ? "Buscar por SKU exacto" : "Buscar SKU o producto"}
       />
@@ -72,7 +97,11 @@ export function StockFilters({
           variant="subtle"
           color="gray"
           leftSection={<IconX size={16} />}
-          onClick={onReset}
+          onClick={() => {
+            committedSearch.current = "";
+            setSearchText("");
+            onReset();
+          }}
         >
           Limpiar
         </Button>

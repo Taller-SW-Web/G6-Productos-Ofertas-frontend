@@ -15,12 +15,14 @@ export interface PageHeaderProps {
   description?: string;
   breadcrumbs?: readonly { label: string; to?: string }[];
   actions?: ReactNode;
+  actionsBelow?: boolean;
 }
 export function PageHeader({
   title,
   description,
   breadcrumbs,
   actions,
+  actionsBelow = false,
 }: PageHeaderProps) {
   return (
     <Stack gap="sm" mb="lg">
@@ -54,8 +56,9 @@ export function PageHeader({
             </Text>
           )}
         </Box>
-        {actions && <Group gap="sm">{actions}</Group>}
+        {actions && !actionsBelow && <Group gap="sm">{actions}</Group>}
       </Group>
+      {actions && actionsBelow && <Group gap="sm" mt="md">{actions}</Group>}
     </Stack>
   );
 }

@@ -29,6 +29,7 @@ import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
   StatusBadge,
 } from "../../../components/shared";
 import { useVariantList } from "../hooks/useVariantList";
@@ -95,9 +96,10 @@ export function VariantListPage() {
   if (loading && !product) {
     return (
       <Box p="lg">
-        <Text size="sm" c="dimmed">
-          Cargando catálogo de variantes...
-        </Text>
+        <PageSkeleton
+          variant="variant-list"
+          label="Cargando catálogo de variantes..."
+        />
       </Box>
     );
   }

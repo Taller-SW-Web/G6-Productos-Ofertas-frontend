@@ -219,9 +219,13 @@ test("MK-014: invalid range blocks a request; empty, loading and service failure
     page.getByText("No encontramos cambios con estos filtros", { exact: true }),
   ).toBeVisible();
   await page.goto("/precios/auditoria?modoRevision=1&caso=cargando");
+  const loading = page.getByRole("status", {
+    name: "Cargando historial de auditoría…",
+  });
+  await expect(loading).toBeVisible();
   await expect(
-    page.getByText("Cargando historial de auditoría…", { exact: true }),
-  ).toBeVisible();
+    loading.locator('[data-skeleton-region="table"] thead th'),
+  ).toHaveCount(7);
   await page.goto("/precios/auditoria?modoRevision=1&caso=error-listado");
   await expect(page.getByRole("alert")).toContainText(
     "Conservamos los filtros",

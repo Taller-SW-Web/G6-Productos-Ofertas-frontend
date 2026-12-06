@@ -66,109 +66,100 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
   const revision = useInventoryChangeSignal();
   const { search, category, brand, locationId, status } = filters;
 
-  // Token de recarga explícito para reintentos reales sin alterar los filtros.
+  // El mismo refresh explícito invalida ambas lecturas; cada filtro invalida solo la que lo usa.
   const [reloadToken, setReloadToken] = useState(0);
-  const requestKey = JSON.stringify([
-    mode,
-    search,
-    category,
-    brand,
-    locationId,
-    status,
-    revision,
-    reloadToken,
-  ]);
+  const aggregateCategory = mode === "mock" ? category : undefined;
+  const aggregateBrand = mode === "mock" ? brand : undefined;
+  const aggregateKey = JSON.stringify([mode, aggregateCategory, aggregateBrand, locationId]);
+  const detailKey = JSON.stringify([mode, search, category, brand, locationId, status]);
+  const requestRevision = JSON.stringify([revision, reloadToken]);
 
-  const [response, setResponse] = useState<{
-    requestKey: string;
+  const [aggregate, setAggregate] = useState<{
+    key: string;
+    revision: string;
     kpis: InventoryKpiSummary | null;
-    generatedAt: string | null;
-    alerts: InventoryAlert[];
     distribution: LocationDistribution[];
+    kpiState: DashboardSectionState;
+    distributionState: DashboardSectionState;
+  }>();
+  const [detail, setDetail] = useState<{
+    key: string;
+    revision: string;
+    alerts: InventoryAlert[];
     stockItems: StockItem[];
-    sections: InventoryDashboardSections;
+    alertsState: DashboardSectionState;
+    stockState: DashboardSectionState;
   }>();
 
   useEffect(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-
-    // Filtros contractuales admitidos por obtenerDashboardInventario (agregado)
-    const aggregateFilters: DashboardFiltersQuery =
-      mode === "mock" ? { category, brand, locationId } : { locationId };
-    // Filtros de tabla y búsqueda detallada por SKU
-    const tableFilters: DashboardFiltersQuery = {
-      search,
-      category,
-      brand,
-      locationId,
-      status,
-    };
-
+    let active = true;
+    const filters = mode === "mock"
+      ? { category: aggregateCategory, brand: aggregateBrand, locationId }
+      : { locationId };
     const repository = getInventoryRepository();
-    // Separación de filtros: una búsqueda de SKU o filtro de estado en la tabla
-    // no debe bloquear ni invalidar los KPIs ni la distribución por ubicación,
-    // que consultan el agregado con los filtros admitidos por el contrato.
+    // El adaptador HTTP comparte esta consulta entre las dos secciones y consumidores.
     void Promise.allSettled([
-      repository.getDashboardKpis(aggregateFilters),
-      repository.getDashboardAlerts(tableFilters),
-      repository.getLocationDistribution(aggregateFilters),
-      repository.getStockItems(tableFilters, controller.signal),
-    ]).then(([kpiResult, alertsResult, distResult, stockResult]) => {
-      if (cancelled) return;
-      const kpis = fulfilled(kpiResult, null);
-      setResponse({
-        requestKey,
-        kpis,
-        generatedAt: kpis?.generatedAt ?? null,
-        alerts: fulfilled(alertsResult, []),
-        distribution: fulfilled(distResult, []),
-        stockItems: fulfilled(stockResult, []),
-        sections: {
-          kpis: sectionOf(
-            kpiResult,
-            "Error al cargar los indicadores del dashboard.",
-          ),
-          alerts: sectionOf(
-            alertsResult,
-            "Error al cargar las alertas del dashboard.",
-          ),
-          distribution: sectionOf(
-            distResult,
-            "Error al cargar la distribución por ubicación.",
-          ),
-          stockItems: sectionOf(
-            stockResult,
-            "Error al cargar las existencias por SKU.",
-          ),
-        },
+      repository.getDashboardKpis(filters),
+      repository.getLocationDistribution(filters),
+    ]).then(([kpis, distribution]) => {
+      if (!active) return;
+      setAggregate({
+        key: aggregateKey,
+        revision: requestRevision,
+        kpis: fulfilled(kpis, null),
+        distribution: fulfilled(distribution, []),
+        kpiState: sectionOf(kpis, "Error al cargar los indicadores del dashboard."),
+        distributionState: sectionOf(distribution, "Error al cargar la distribución por ubicación."),
       });
     });
+    return () => { active = false; };
+  }, [mode, aggregateCategory, aggregateBrand, locationId, aggregateKey, requestRevision]);
 
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [mode, search, category, brand, locationId, status, requestKey]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const filters = { search, category, brand, locationId, status };
+    const repository = getInventoryRepository();
+    void Promise.allSettled([
+      repository.getDashboardAlerts(filters, controller.signal),
+      repository.getStockItems(filters, controller.signal),
+    ]).then(([alerts, stock]) => {
+      if (controller.signal.aborted) return;
+      setDetail({
+        key: detailKey,
+        revision: requestRevision,
+        alerts: fulfilled(alerts, []),
+        stockItems: fulfilled(stock, []),
+        alertsState: sectionOf(alerts, "Error al cargar las alertas del dashboard."),
+        stockState: sectionOf(stock, "Error al cargar las existencias por SKU."),
+      });
+    });
+    return () => controller.abort();
+  }, [search, category, brand, locationId, status, detailKey, requestRevision]);
 
-  const isCurrent = response?.requestKey === requestKey;
-  const loading = !isCurrent;
+  const currentAggregate = aggregate?.key === aggregateKey ? aggregate : undefined;
+  const currentDetail = detail?.key === detailKey ? detail : undefined;
+  const aggregateLoading = !currentAggregate;
+  const detailLoading = !currentDetail;
 
   return {
-    kpis: isCurrent ? response.kpis : null,
-    generatedAt: isCurrent ? (response.generatedAt ?? null) : null,
-    alerts: isCurrent ? response.alerts : [],
-    distribution: isCurrent ? response.distribution : [],
-    stockItems: isCurrent ? response.stockItems : [],
-    sections: isCurrent
-      ? response.sections
-      : {
-          kpis: EMPTY_SECTION,
-          alerts: EMPTY_SECTION,
-          distribution: EMPTY_SECTION,
-          stockItems: EMPTY_SECTION,
-        },
-    loading,
+    kpis: currentAggregate?.kpis ?? null,
+    generatedAt: currentAggregate?.kpis?.generatedAt ?? null,
+    distribution: currentAggregate?.distribution ?? [],
+    alerts: currentDetail?.alerts ?? [],
+    stockItems: currentDetail?.stockItems ?? [],
+    sections: {
+      kpis: currentAggregate?.kpiState ?? EMPTY_SECTION,
+      alerts: currentDetail?.alertsState ?? EMPTY_SECTION,
+      distribution: currentAggregate?.distributionState ?? EMPTY_SECTION,
+      stockItems: currentDetail?.stockState ?? EMPTY_SECTION,
+    } satisfies InventoryDashboardSections,
+    aggregateLoading,
+    detailLoading,
+    loading: aggregateLoading || detailLoading,
+    refreshing: Boolean(
+      (currentAggregate && currentAggregate.revision !== requestRevision) ||
+      (currentDetail && currentDetail.revision !== requestRevision),
+    ),
     refetch: () => setReloadToken((token) => token + 1),
   };
 }

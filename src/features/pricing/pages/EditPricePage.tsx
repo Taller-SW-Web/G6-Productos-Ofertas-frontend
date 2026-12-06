@@ -1,7 +1,7 @@
 import { useContext } from "react";
-import { Button, Select, Text } from "@mantine/core";
+import { Button, Select } from "@mantine/core";
 import { Link } from "react-router-dom";
-import { EmptyState, FeedbackAlert } from "../../../components/shared";
+import { EmptyState, FeedbackAlert, PageSkeleton } from "../../../components/shared";
 import { usePricingContext } from "../hooks/usePricingContext";
 import { useEditableRead } from "../hooks/usePriceEdit";
 import { PricingPageFrame } from "../components/PricingPageFrame";
@@ -64,9 +64,7 @@ function EditContent() {
         maw={480}
       />
       {read.state.status === "loading" && (
-        <Text size="sm" role="status">
-          Cargando objetivo de escritura…
-        </Text>
+        <PageSkeleton variant="price-edit" withHeader={false} label="Cargando objetivo de escritura…" />
       )}
       {read.state.status === "error" && (
         <FeedbackAlert semantic="error" title="Lectura requerida para editar">

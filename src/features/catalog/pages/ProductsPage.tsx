@@ -12,6 +12,8 @@ import {
 } from "../../../components/shared";
 import { useProductList } from "../hooks/useProductList";
 import { ProductFilters } from "../components/ProductFilters";
+import { ProductsListHeader } from "../components/ProductsListLoading";
+import { catalogPageSize, catalogProductRowHeight } from "../services/catalogListLayout";
 import {
   productStatusLabel,
   readCatalogScenario,
@@ -57,7 +59,7 @@ export function ProductsPage() {
     saleModel: (params.get("modelo") as CatalogQuery["saleModel"]) || "all",
     status: (params.get("estado") as CatalogQuery["status"]) || "all",
     page: readPositiveInteger(params.get("pagina"), 1),
-    pageSize: readPositiveInteger(params.get("tamanio"), 10, 100),
+    pageSize: readPositiveInteger(params.get("tamanio"), catalogPageSize, 100),
   };
 
   const scenario = readCatalogScenario(params);
@@ -276,25 +278,8 @@ export function ProductsPage() {
   }
 
   return (
-    <Stack gap="xl">
-      <PageHeader
-        title="Gestión de productos"
-        description="Administra productos simples y productos con variantes. Consulta el estado de catálogo y las preparaciones antes de publicar."
-        breadcrumbs={[
-          { label: "Inicio", to: "/productos" },
-          { label: "Catálogo", to: "/productos" },
-          { label: "Productos" },
-        ]}
-        actions={
-          <Button
-            component={Link}
-            to="/productos/nuevo"
-            leftSection={<IconPlus size={16} />}
-          >
-            Crear producto
-          </Button>
-        }
-      />
+    <Stack gap="xl" data-skeleton-variant={state.status === "loading" ? "product-list" : undefined}>
+      <ProductsListHeader />
 
       {taxonomy.loading && <Text size="sm">Cargando filtros de Taxonomía...</Text>}
       {taxonomy.error && <FeedbackAlert semantic="error" title={mode === "api" ? "Categorías no disponibles" : "Error al cargar filtros"}
@@ -342,7 +327,12 @@ export function ProductsPage() {
           columns={columns}
           rows={state.data?.items || []}
           rowKey={(row) => row.id}
-          state={{ status: state.status === "loading" ? "loading" : "success" }}
+          state={state.status === "loading" ? {
+            status: "loading",
+            rows: Math.min(query.pageSize, catalogPageSize),
+            rowHeight: catalogProductRowHeight,
+            showPagination: true,
+          } : { status: "success" }}
           empty={{
             title: hasSearchOrFilters
               ? "No hay productos con estos filtros"

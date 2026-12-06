@@ -1,10 +1,11 @@
 import { Link, useParams } from "react-router-dom";
-import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import { IconArrowLeft, IconArrowRight, IconUpload } from "@tabler/icons-react";
 import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
 } from "../../../components/shared";
 import { BatchRowsTable } from "../components/BatchRowsTable";
 import { BatchStatusPanel } from "../components/BatchStatusPanel";
@@ -55,10 +56,7 @@ export function BulkProgressPage() {
 
       <Stack gap="lg">
         {loading && !batch && (
-          <Stack gap="md" role="status" aria-label="Consultando estado de importación">
-            <Text size="sm">Consultando estado del lote…</Text>
-            <Skeleton height={140} radius="xs" />
-          </Stack>
+          <PageSkeleton variant="bulk-progress" withHeader={false} label="Consultando estado del lote…" />
         )}
 
         {error && (

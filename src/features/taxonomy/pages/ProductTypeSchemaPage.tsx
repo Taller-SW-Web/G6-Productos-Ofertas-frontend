@@ -1,8 +1,8 @@
 import { useParams } from "react-router-dom";
-import { Button, Group, Loader, Stack, Table, Text } from "@mantine/core";
+import { Button, Group, Stack, Table, Text } from "@mantine/core";
 import { IconArrowLeft, IconRefresh } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
-import { FeedbackAlert, PageHeader, SectionCard, StatusBadge } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton, SectionCard, StatusBadge } from "../../../components/shared";
 import { useProductTypeSchema } from "../hooks/useProductTypeSchema";
 
 export function ProductTypeSchemaPage() {
@@ -24,9 +24,7 @@ function ProductTypeSchemaContent({ id, onBack }: { id: string; onBack: () => vo
     return (
       <Stack gap="lg">
         <PageHeader title="Esquema del tipo de producto" breadcrumbs={[{ label: "Catálogo" }, { label: "Tipos de producto", to: "/tipos-producto" }]} />
-        <SectionCard title="Cargando esquema">
-          <Group><Loader size="sm" /><Text role="status">Consultando el esquema vigente…</Text></Group>
-        </SectionCard>
+        <PageSkeleton variant="schema" withHeader={false} label="Consultando el esquema vigente…" />
       </Stack>
     );
   }

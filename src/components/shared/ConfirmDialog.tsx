@@ -6,6 +6,7 @@ export interface ConfirmDialogProps {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
   submitting?: boolean;
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  cancelLabel = "Cancelar",
   onCancel,
   onConfirm,
   submitting = false,
@@ -55,7 +57,7 @@ export function ConfirmDialog({
             disabled={submitting}
             data-autofocus
           >
-            Cancelar
+            {cancelLabel}
           </Button>
           <Button
             onClick={onConfirm}

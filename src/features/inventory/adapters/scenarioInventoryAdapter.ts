@@ -148,6 +148,7 @@ export class ScenarioInventoryAdapter implements InventoryRepository {
 
   async getDashboardAlerts(
     filters?: DashboardFiltersQuery,
+    signal?: AbortSignal,
   ): Promise<InventoryAlert[]> {
     switch (getInventoryScenario()) {
       case "loading":
@@ -159,7 +160,7 @@ export class ScenarioInventoryAdapter implements InventoryRepository {
       case "empty":
         return [];
       default:
-        return this.delegate.getDashboardAlerts(filters);
+        return this.delegate.getDashboardAlerts(filters, signal);
     }
   }
 

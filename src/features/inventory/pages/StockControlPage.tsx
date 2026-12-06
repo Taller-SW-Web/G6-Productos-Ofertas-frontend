@@ -1,19 +1,19 @@
+import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useContext, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { ActionIcon, Button, Group, Pagination, Stack, Text } from "@mantine/core";
 import {
-  IconAdjustments,
-  IconChartBar,
   IconEye,
-  IconTruckDelivery,
 } from "@tabler/icons-react";
 import {
   EntityTable,
-  PageHeader,
+  FeedbackAlert,
   StatusBadge,
   type TableColumn,
 } from "../../../components/shared";
 import { StockFilters } from "../components/StockFilters";
+import { StockPaginationSkeleton } from "../components/StockLoading";
+import { stockLoadingTable } from "../components/stockLoadingLayout";
 import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
@@ -36,8 +36,13 @@ export function StockControlPage() {
 
   const requestedPage = Number(params.get("pagina"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const { items, total, pages, loading, error, refetch } = useInventoryStock(filters, isApi ? page : undefined);
-  const { locations, loading: catalogLoading } = useInventoryFilterOptions();
+  const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(filters, isApi ? page : undefined);
+  const {
+    locations,
+    loading: catalogLoading,
+    errors: { locations: locationsError },
+    reload: reloadLocations,
+  } = useInventoryFilterOptions();
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
 
@@ -195,7 +200,7 @@ export function StockControlPage() {
   ];
 
   const tableState = loading
-    ? { status: "loading" as const }
+    ? { status: "loading" as const, ...stockLoadingTable, rows: expectedPageRows }
     : error
       ? {
           status: "error" as const,
@@ -214,43 +219,24 @@ export function StockControlPage() {
 
   return (
     <>
-      <PageHeader
-        title="Control de stock y disponibilidad"
-        description="Consulta saldos por SKU y ubicación, unidades disponibles y reservas."
-        breadcrumbs={[{ label: "Inventario" }, { label: "Control de stock" }]}
-        actions={
-          <Group gap="xs">
-            <Button
-              component={Link}
-              to="/inventario/umbrales"
-              variant="outline"
-              leftSection={<IconAdjustments size={16} />}
-            >
-              Umbrales
-            </Button>
-            <Button
-              component={Link}
-              to="/inventario/traslados"
-              variant="outline"
-              leftSection={<IconTruckDelivery size={16} />}
-            >
-              Traslados
-            </Button>
-            <Button
-              component={Link}
-              to="/inventario/dashboard"
-              leftSection={<IconChartBar size={16} />}
-            >
-              Dashboard analítico
-            </Button>
-          </Group>
-        }
-      />
+      <InventoryPageHeader view="stock" />
 
       <Stack gap="lg">
         {isRevisionMode && <DevScenarioSelector />}
 
-
+        {locationsError && (
+          <FeedbackAlert
+            semantic="warning"
+            title="No se pudo cargar el filtro de ubicación"
+            actions={
+              <Button size="xs" variant="outline" onClick={reloadLocations}>
+                Reintentar filtros
+              </Button>
+            }
+          >
+            {locationsError} Puedes seguir buscando por SKU y filtrando por estado.
+          </FeedbackAlert>
+        )}
         <StockFilters
           filters={filters}
           locations={locations}
@@ -277,7 +263,8 @@ export function StockControlPage() {
             ),
           }}
         />
-        {isApi && !loading && !error && total > 0 && <Group justify="space-between">
+        {isApi && loading && <StockPaginationSkeleton />}
+        {isApi && !loading && !error && total > 0 && <Group justify="space-between" mih={36}>
           <Text size="sm">{total} saldos físicos</Text>
           {pages > 1 && <Pagination value={Math.min(page, pages)} total={pages} onChange={value =>
             setParams(previous => { const next = new URLSearchParams(previous); next.set("pagina", String(value)); return next; })} />}

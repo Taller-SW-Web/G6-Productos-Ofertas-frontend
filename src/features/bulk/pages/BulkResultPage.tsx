@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import {
   IconDownload,
   IconRotateClockwise,
@@ -12,6 +12,7 @@ import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
 } from "../../../components/shared";
 import { BatchRowsTable } from "../components/BatchRowsTable";
 import { BatchStatusPanel } from "../components/BatchStatusPanel";
@@ -120,11 +121,7 @@ export function BulkResultPage() {
           </FeedbackAlert>
         )}
         {loading && !batch && (
-          <Stack gap="md" role="status" aria-label="Cargando resultado del lote">
-            <Text size="sm">Cargando resultado del lote…</Text>
-            <Skeleton height={140} radius="xs" />
-            <Skeleton height={260} radius="xs" />
-          </Stack>
+          <PageSkeleton variant="bulk-result" withHeader={false} label="Cargando resultado del lote…" />
         )}
 
         {error && (

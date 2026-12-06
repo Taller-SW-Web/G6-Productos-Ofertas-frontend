@@ -1072,7 +1072,9 @@ export function createHttpInventoryRepository(
 
     async getDashboardAlerts(
       filters?: DashboardFiltersQuery,
+      signal?: AbortSignal,
     ): Promise<InventoryAlert[]> {
+      signal?.throwIfAborted();
       const category = contractFilterValue(filters?.category);
       const brand = contractFilterValue(filters?.brand);
       if ((category || brand) && !dependencies.resolveCatalogSkus && !dependencies.listCatalogSkus) {
@@ -1124,7 +1126,7 @@ export function createHttpInventoryRepository(
         const response = stockObject(
           await json(
             `/api/v1/inventario/alertas?${params}`,
-            { method: "GET" },
+            { method: "GET", signal },
             false,
           ),
         );
@@ -1179,8 +1181,8 @@ export function createHttpInventoryRepository(
       if (category || brand) {
         const catalog = new Map(
           (await (dependencies.resolveCatalogSkus
-            ? dependencies.resolveCatalogSkus(output.flatMap(item => item.sku ? [item.sku] : []))
-            : dependencies.listCatalogSkus!())).map((item) => [item.sku, item]),
+            ? dependencies.resolveCatalogSkus(output.flatMap(item => item.sku ? [item.sku] : []), signal)
+            : dependencies.listCatalogSkus!(signal))).map((item) => [item.sku, item]),
         );
         return output.filter((alert) => {
           const metadata = alert.sku ? catalog.get(alert.sku) : undefined;
