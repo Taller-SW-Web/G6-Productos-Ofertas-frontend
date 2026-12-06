@@ -8,7 +8,6 @@ import type {
   InventoryAlert,
   InventoryKpiSummary,
   LocationDistribution,
-  StockItem,
 } from "../services/inventoryTypes";
 
 // Estado de una sección del dashboard. `blockedReason` distingue una limitación
@@ -23,7 +22,6 @@ export interface InventoryDashboardSections {
   kpis: DashboardSectionState;
   alerts: DashboardSectionState;
   distribution: DashboardSectionState;
-  stockItems: DashboardSectionState;
 }
 
 const EMPTY_SECTION: DashboardSectionState = {
@@ -86,9 +84,7 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
     key: string;
     revision: string;
     alerts: InventoryAlert[];
-    stockItems: StockItem[];
     alertsState: DashboardSectionState;
-    stockState: DashboardSectionState;
   }>();
 
   useEffect(() => {
@@ -121,16 +117,13 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
     const repository = getInventoryRepository();
     void Promise.allSettled([
       repository.getDashboardAlerts(filters, controller.signal),
-      repository.getStockItems(filters, controller.signal),
-    ]).then(([alerts, stock]) => {
+    ]).then(([alerts]) => {
       if (controller.signal.aborted) return;
       setDetail({
         key: detailKey,
         revision: requestRevision,
         alerts: fulfilled(alerts, []),
-        stockItems: fulfilled(stock, []),
         alertsState: sectionOf(alerts, "Error al cargar las alertas del dashboard."),
-        stockState: sectionOf(stock, "Error al cargar las existencias por SKU."),
       });
     });
     return () => controller.abort();
@@ -146,12 +139,10 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
     generatedAt: currentAggregate?.kpis?.generatedAt ?? null,
     distribution: currentAggregate?.distribution ?? [],
     alerts: currentDetail?.alerts ?? [],
-    stockItems: currentDetail?.stockItems ?? [],
     sections: {
       kpis: currentAggregate?.kpiState ?? EMPTY_SECTION,
       alerts: currentDetail?.alertsState ?? EMPTY_SECTION,
       distribution: currentAggregate?.distributionState ?? EMPTY_SECTION,
-      stockItems: currentDetail?.stockState ?? EMPTY_SECTION,
     } satisfies InventoryDashboardSections,
     aggregateLoading,
     detailLoading,

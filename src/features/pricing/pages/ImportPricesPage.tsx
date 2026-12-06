@@ -85,7 +85,7 @@ function ImportPricesPreview() {
 
       <SectionCard
         title="Plantilla oficial CSV"
-        description={`Columnas requeridas en orden exacto: ${PRICE_IMPORT_CSV_HEADERS.join(", ")}. Tamaño máximo: 1 MiB.`}
+        description={`Columnas requeridas en orden exacto: ${PRICE_IMPORT_CSV_HEADERS.join(", ")}. Tamaño máximo: 1 MiB. El archivo de ejemplo contiene valores ilustrativos: sustituye sku, channelId y priceVersion por la versión vigente en el entorno conectado.`}
       >
         <Group gap="sm">
           <Button

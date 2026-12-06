@@ -775,4 +775,187 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(byKey.get(sentKeys[1]!)?.status).toBe("ASOCIADA");
     expect(byKey.get(sentKeys[1]!)?.product_id).toBe(createdProd.product_id);
   });
+
+  test("G6-09 integrado real: importación masiva de precios CSV con política parcial, idempotencia, lote terminal, persistencia y auditoría causal", async ({
+    request,
+  }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+    const authHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+    });
+    const jsonHeaders = () => ({
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    });
+
+    const slug = `cat-imp-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat Imp ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: authHeaders(),
+      multipart: {
+        nombre: `Marca Imp ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo Imp ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+
+    const sku = `IMP-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const prodId = randomUUID();
+    const seedProd = await request.post(`${env.g5SeedOrigin}/__test/seed/catalog-product`, {
+      data: {
+        product: {
+          productId: prodId,
+          skuBase: sku,
+          nombre: `Producto Import ${sku}`,
+          estado: "ACTIVO",
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+        },
+      },
+    });
+    expect(seedProd.status()).toBe(201);
+
+    const seedPriceRes = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 100,
+          moneda: "PEN",
+          motivoCambio: "SEED_G6_09_IMPORT",
+        },
+      },
+    );
+    expect(seedPriceRes.status()).toBe(200);
+    const initialPrice = (await seedPriceRes.json()) as { price_version: number };
+
+    const csv = [
+      "sku,channelId,priceVersion,precioRegular,accionPrecioOferta,precioOferta,moneda,motivoCambio",
+      `${sku},,${initialPrice.price_version},145.50,ESTABLECER,129.90,PEN,Importación parcial G6-09`,
+      `SKU-NO-EXISTE-${randomUUID().slice(0, 6)},,1,99.00,CONSERVAR,,PEN,Fila inválida esperada`,
+    ].join("\r\n") + "\r\n";
+    const fileMultipart = {
+      name: "import-g6-09.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf8"),
+    };
+
+    const prevalidateRes = await request.post(
+      `${env.gatewayUrl}/api/v1/precios/importaciones/prevalidar`,
+      {
+        headers: authHeaders(),
+        multipart: { archivo: fileMultipart, allow_partial: "true" },
+      },
+    );
+    expect(prevalidateRes.status()).toBe(200);
+    const prevalidated = (await prevalidateRes.json()) as {
+      valid?: boolean;
+      total?: number;
+      errors?: Array<unknown>;
+    };
+    expect(prevalidated.valid).toBe(false);
+    expect(prevalidated.total).toBe(2);
+    expect((prevalidated.errors ?? []).length).toBeGreaterThanOrEqual(1);
+
+    const idempotencyKey = `imp-g6-09-${randomUUID()}`;
+    const admitRes1 = await request.post(`${env.gatewayUrl}/api/v1/precios/importaciones`, {
+      headers: { ...authHeaders(), "Idempotency-Key": idempotencyKey },
+      multipart: { archivo: fileMultipart, allow_partial: "true" },
+    });
+    expect(admitRes1.status()).toBe(202);
+    const batch1 = (await admitRes1.json()) as { id: string; status: string };
+    expect(batch1.id).toBeTruthy();
+
+    // Reintento con la misma Idempotency-Key devuelve el mismo lote sin duplicar.
+    const admitRes2 = await request.post(`${env.gatewayUrl}/api/v1/precios/importaciones`, {
+      headers: { ...authHeaders(), "Idempotency-Key": idempotencyKey },
+      multipart: { archivo: fileMultipart, allow_partial: "true" },
+    });
+    expect([200, 202]).toContain(admitRes2.status());
+    const batch2 = (await admitRes2.json()) as { id: string };
+    expect(batch2.id).toBe(batch1.id);
+
+    let terminalBatch: { status: string; processed?: number; failed?: number } | undefined;
+    await expect
+      .poll(
+        async () => {
+          const pollRes = await request.get(
+            `${env.gatewayUrl}/api/v1/precios/importaciones/${encodeURIComponent(batch1.id)}`,
+            { headers: authHeaders() },
+          );
+          if (!pollRes.ok()) return "POLL_ERROR";
+          terminalBatch = (await pollRes.json()) as {
+            status: string;
+            processed?: number;
+            failed?: number;
+          };
+          return terminalBatch.status;
+        },
+        { timeout: 30_000, intervals: [500, 1000, 1500] },
+      )
+      .toMatch(/PARTIAL|COMPLETED/);
+
+    expect(terminalBatch?.status).toBe("PARTIAL");
+
+    const updatedPriceRes = await request.get(
+      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
+      { headers: authHeaders() },
+    );
+    expect(updatedPriceRes.status()).toBe(200);
+    const updatedPrice = (await updatedPriceRes.json()) as {
+      precio_regular: number;
+      precio_oferta: number | null;
+      price_version: number;
+    };
+    expect(updatedPrice.precio_regular).toBe(145.5);
+    expect(updatedPrice.precio_oferta).toBe(129.9);
+    expect(updatedPrice.price_version).toBeGreaterThan(initialPrice.price_version);
+
+    await expect
+      .poll(
+        async () => {
+          const auditRes = await request.get(
+            `${env.gatewayUrl}/api/v1/auditoria-precios/administracion?sku=${encodeURIComponent(sku)}&pagina=1&tamanio=10`,
+            { headers: authHeaders() },
+          );
+          if (!auditRes.ok()) return false;
+          const body = (await auditRes.json()) as {
+            items?: Array<{ sku?: string; motivo?: string; precio_nuevo?: number }>;
+          };
+          return (body.items ?? []).some(
+            (item) =>
+              item.sku === sku &&
+              item.motivo === "Importación parcial G6-09",
+          );
+        },
+        { timeout: 25_000, intervals: [500, 1000, 1500] },
+      )
+      .toBe(true);
+  });
 });

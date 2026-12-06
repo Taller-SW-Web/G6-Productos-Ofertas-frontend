@@ -583,7 +583,7 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
     }));
   }
   async function capturePhase(phase: string) {
-    await captureRoutePhase(page, "inventario-ruta-fria", phase, stock);
+    await captureRoutePhase(page, "inventario-ruta-fria", phase, kpis);
   }
 
   await expect(moduleLoading).toBeVisible({ timeout: 25_000 });

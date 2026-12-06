@@ -8,6 +8,7 @@ const treeFixture: CategoryNode[] = [
     nombre: "Ropa",
     slug: "ropa",
     estado: "Activo",
+    nivel: 1,
     orden: 1,
     hijas: [
       {
@@ -15,6 +16,7 @@ const treeFixture: CategoryNode[] = [
         nombre: "Deportiva",
         slug: "deportiva",
         estado: "Activo",
+        nivel: 2,
         orden: 1,
         hijas: [
           {
@@ -22,6 +24,7 @@ const treeFixture: CategoryNode[] = [
             nombre: "Running",
             slug: "running",
             estado: "Activo",
+            nivel: 3,
             orden: 1,
             hijas: [],
           },
@@ -34,6 +37,7 @@ const treeFixture: CategoryNode[] = [
     nombre: "Calzado",
     slug: "calzado",
     estado: "Activo",
+    nivel: 1,
     orden: 2,
     hijas: [],
   },

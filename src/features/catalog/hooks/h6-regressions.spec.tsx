@@ -352,14 +352,14 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
       },
     ]);
 
-    expect(options[0]).toMatchObject({ value: "cat-1", label: "Nivel 1 — Calzado" });
+    expect(options[0]).toMatchObject({ value: "cat-1", label: "Nivel 0 — Calzado" });
     expect(options[1]).toMatchObject({
       value: "cat-2",
-      label: "Nivel 2 — Running (en Calzado)",
+      label: "Nivel 1 — Running (en Calzado)",
     });
     expect(options[2]).toMatchObject({
       value: "cat-3",
-      label: "Nivel 3 — Asfalto (en Running) · límite máximo",
+      label: "Nivel 2 — Asfalto (en Running) · límite máximo",
       disabled: true,
     });
 
