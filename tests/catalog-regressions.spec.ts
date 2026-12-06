@@ -73,6 +73,7 @@ test("client navigation resets variant fields, hides previous parent during load
   await page.getByRole("textbox", { name: "SKU de la Variante" }).fill("PREVIOUS-SKU");
   await page.getByRole("textbox", { name: "Descripción técnica", exact: true }).fill("Previous attributes");
   await page.getByRole("link", { name: "Cambiar producto", exact: true }).click();
+  await page.getByRole("button", { name: "Descartar y salir" }).click();
   await expect(page.getByText("Cargando producto padre...")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "SKU de la Variante" })).toHaveCount(0);
   await expect(page.getByText("Producto del adapter alternativo")).toHaveCount(0);

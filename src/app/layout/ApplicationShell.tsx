@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { AppShell, Box, Burger, Button, Group, Stack, Text } from "@mantine/core";
+import { AppShell, Box, Burger, Button, Group, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconLogout } from "@tabler/icons-react";
 import { useAuthSession } from "../config/useAuthSession";
-import { Outlet } from "react-router-dom";
+import { Outlet, useMatches } from "react-router-dom";
 import { tokens } from "../../theme/tokens";
 import brandLogo from "../../assets/brand/INKA_ATHLETICS.svg";
 import { ApplicationNavigation } from "../navigation/ApplicationNavigation";
@@ -11,9 +11,20 @@ import classes from "../app.module.css";
 import { CommercialModeGate } from "../config/CommercialModeGate";
 import { TaxonomyModeGate } from "../config/TaxonomyModeGate";
 import { PageSkeleton } from "../../components/shared";
+import { ProductsListLoading } from "../../features/catalog/components/ProductsListLoading";
+import type { RouteLoadingHandle } from "../routes/routeLoading";
 
 export function ApplicationShell() {
   const { session, view } = useAuthSession();
+  const loadingFamily = useMatches()
+    .map(({ handle }) => (handle as RouteLoadingHandle | undefined)?.loadingFamily)
+    .reverse()
+    .find(Boolean);
+  const fallback = loadingFamily === "product-list" ? <ProductsListLoading /> : loadingFamily ? (
+    <div data-route-loading={loadingFamily}>
+      <PageSkeleton variant={loadingFamily} label="Cargando página…" />
+    </div>
+  ) : <VisuallyHidden role="status">Cargando página…</VisuallyHidden>;
   const [menuOpened, { toggle: toggleMenu, close: closeMenu }] = useDisclosure(false);
   return (
     <AppShell
@@ -49,9 +60,7 @@ export function ApplicationShell() {
         </Stack>
       </AppShell.Navbar>
       <AppShell.Main id="contenido" style={{ minWidth: 0 }}>
-        <Suspense
-          fallback={<PageSkeleton variant="shell" label="Cargando página…" />}
-        >
+        <Suspense fallback={fallback}>
           <CommercialModeGate>
             <TaxonomyModeGate>
               <Outlet />

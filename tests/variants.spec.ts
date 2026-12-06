@@ -122,6 +122,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await expect(
       page.getByRole("heading", { name: new RegExp(`Preparación de Inventario: ${customSku}`) }),
     ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Cambios sin guardar" })).toHaveCount(0);
     await noPageOverflow(page);
   });
 
@@ -179,6 +180,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await page.getByRole("button", { name: "Guardar Cambios" }).first().click();
     await expect(page).toHaveURL(/\/productos\/PROD-RUN-001\/variantes\/VAR-RUN-BLA-M$/);
     await expect(page.getByText("0.29 kg")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Cambios sin guardar" })).toHaveCount(0);
   });
 
   test("S04: Preparación de Inventario y reintento atómico (CA-19, CA-21)", async ({
@@ -383,3 +385,122 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await expect(page.getByText("4 cm")).toBeVisible();
   });
 });
+
+const variantRoutes = [
+  { name: "alta", path: "/productos/PROD-RUN-001/variantes/nueva", save: "Guardar Variante", field: "SKU de la Variante", value: "BORRADOR-UI", write: "createVariant" },
+  { name: "edición", path: "/productos/PROD-RUN-001/variantes/VAR-RUN-BLA-M/editar", save: "Guardar Cambios", field: "Peso (kg)", value: "0.42", write: "updateVariant" },
+] as const;
+
+for (const variant of variantRoutes) {
+  test(`UX-P0-05 · ${variant.name} de variante conserva el borrador, protege la recarga y reconoce la restauración`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto(variant.path, { waitUntil: "commit" });
+    const field = page.getByRole("textbox", { name: variant.field, exact: true });
+    const saves = page.getByRole("button", { name: variant.save, exact: true });
+    const cancel = page.getByRole("link", { name: "Cancelar", exact: true });
+    const unsaved = page.getByRole("dialog", { name: "Cambios sin guardar" });
+    await expect(saves.first()).toBeEnabled({ timeout: 15_000 });
+    const stored = await field.inputValue();
+
+    await field.click();
+    await field.fill(variant.value);
+    await cancel.first().click();
+    await expect(unsaved).toBeVisible();
+    await unsaved.getByRole("button", { name: "Seguir editando" }).click();
+    await expect(field).toHaveValue(variant.value);
+
+    const dialog = page.waitForEvent("dialog");
+    const reload = page.reload({ waitUntil: "commit" });
+    const reloadDialog = await dialog;
+    expect(reloadDialog.type()).toBe("beforeunload");
+    await reloadDialog.accept();
+    await reload;
+    await expect(field).toHaveValue(stored);
+
+    await field.fill(variant.value);
+    await field.fill(stored);
+    expect(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+    await cancel.last().click();
+    await expect(page).not.toHaveURL(variant.path);
+    await expect(unsaved).toHaveCount(0);
+
+    await page.goto(variant.path, { waitUntil: "commit" });
+    await expect(saves.last()).toBeEnabled();
+    await field.fill(variant.value);
+    await cancel.last().click();
+    await unsaved.getByRole("button", { name: "Descartar y salir" }).click();
+    await expect(page).not.toHaveURL(variant.path);
+  });
+
+  test(`UX-P0 · ${variant.name} de variante bloquea ambos botones durante esquema, envío y resultado incierto`, async ({ page }) => {
+    test.setTimeout(75_000);
+    let releaseSchema!: () => void;
+    let releaseWrite!: () => void;
+    const schemaGate = new Promise<void>((resolve) => { releaseSchema = resolve; });
+    const writeGate = new Promise<void>((resolve) => { releaseWrite = resolve; });
+    let writes = 0;
+    let failSchema = false;
+    await page.exposeFunction("holdVariantSchema", async () => {
+      await schemaGate;
+      return failSchema;
+    });
+    await page.exposeFunction("holdVariantWrite", async () => {
+      writes += 1;
+      await writeGate;
+    });
+    await page.route(/\/mockTaxonomyRepository\.ts(?:\?.*)?$/, async (route) => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const method = /(async getAttributeSchema\([^)]*\)\s*\{)/;
+      expect(source).toMatch(method);
+      await route.fulfill({ response, body: source.replace(method, '$1 if (await globalThis.holdVariantSchema()) throw new Error("Esquema no disponible (fixture)");') });
+    });
+    await page.route(/\/mockCatalogRepository\.ts(?:\?.*)?$/, async (route) => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const method = new RegExp("(async " + variant.write + "\\([^)]*\\)\\s*\\{)");
+      expect(source).toMatch(method);
+      await route.fulfill({ response, body: source.replace(method, '$1 await globalThis.holdVariantWrite(); throw new CatalogError("write_unknown", "Resultado incierto (fixture)");') });
+    });
+
+    await page.goto(variant.path, { waitUntil: "commit" });
+    const saves = page.getByRole("button", { name: variant.save, exact: true });
+    async function expectSaveDisabled() {
+      await expect(saves).toHaveCount(2, { timeout: 20_000 });
+      await expect(saves.first()).toBeDisabled();
+      await expect(saves.last()).toBeDisabled();
+    }
+    await expectSaveDisabled();
+    releaseSchema();
+    await expect(saves.first()).toBeEnabled();
+    await expect(saves.last()).toBeEnabled();
+
+    if (variant.name === "alta") {
+      await page.getByRole("textbox", { name: variant.field, exact: true }).fill("CAM-RUN-PRUEBA-INCERTIDUMBRE");
+      await fillAttributes(page, "Rojo Carmesí", "XL");
+      await page
+        .locator('[data-field="imageUrl"] input[type="file"]')
+        .setInputFiles({
+          name: "variante.png",
+          mimeType: "image/png",
+          buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        });
+      await expect(page.getByText("Imagen verificada")).toBeVisible();
+    } else {
+      await fillComplementary(page);
+    }
+    await saves.last().click();
+    await expect.poll(() => writes).toBe(1);
+    await expectSaveDisabled();
+    releaseWrite();
+    await expect(page.getByText("Resultado incierto (fixture)")).toBeVisible();
+    await expectSaveDisabled();
+    expect(writes).toBe(1);
+
+    failSchema = true;
+    page.once("dialog", (dialog) => { void dialog.accept(); });
+    await page.reload();
+    await expect(page.getByText(/Esquema no disponible \(fixture\)/)).toBeVisible();
+    await expectSaveDisabled();
+  });
+}

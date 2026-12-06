@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import {
   assertRealStackPreflight,
   issueTokenFromTrustedG7,
+  loginViaReactUi,
   verifyGatewayAndServicesReady,
 } from "./realStackPreflight.ts";
 
@@ -619,5 +620,154 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(await avail2Res.json()).toMatchObject({
       comboId: createdCombo.combo_id,
     });
+  });
+
+  test("P2 integrado UI + API real: primera subida con respuesta perdida, reintento manual con nueva clave, asociación y verificación en PostgreSQL 17", async ({
+    page,
+    request,
+  }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+
+    await loginViaReactUi(page, env.viteOrigin, "gestor@example.test");
+    await page.goto(`${env.viteOrigin}/productos/nuevo`);
+    const fileInput = page.locator('[data-field="imageUrl"] input[type="file"]');
+    await expect(fileInput).toBeAttached({ timeout: 20_000 });
+
+    const sentKeys: string[] = [];
+    const uploadedReceipts: Array<{ imageId: string; url: string }> = [];
+    let attempt = 0;
+
+    await page.route("**/api/v1/productos/imagenes", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      attempt += 1;
+      const key = route.request().headers()["idempotency-key"] ?? "";
+      sentKeys.push(key);
+      if (attempt === 1) {
+        // Real Backend processes the upload, then client loses HTTP response (timeout).
+        const res = await route.fetch();
+        if (res.ok()) {
+          const dto = (await res.json()) as { imageId: string; url: string };
+          uploadedReceipts.push(dto);
+        }
+        await route.abort("timedout");
+        return;
+      }
+      const res = await route.fetch();
+      if (res.ok()) {
+        const dto = (await res.json()) as { imageId: string; url: string };
+        uploadedReceipts.push(dto);
+      }
+      await route.fulfill({ response: res });
+    });
+
+    const filePayload = {
+      name: "retry-real.png",
+      mimeType: "image/png",
+      buffer: PNG_1X1,
+    };
+
+    // 1. Primer intento: respuesta perdida -> muestra alerta y NO reintenta automáticamente.
+    await fileInput.setInputFiles(filePayload);
+    await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 15_000 });
+    expect(attempt).toBe(1);
+
+    // 2. Segundo intento manual del mismo archivo -> nueva Idempotency-Key -> 201 + Imagen verificada.
+    await fileInput.setInputFiles(filePayload);
+    await expect(page.getByText("Imagen verificada")).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(attempt).toBe(2);
+    expect(sentKeys).toHaveLength(2);
+    expect(sentKeys[0]).toBeTruthy();
+    expect(sentKeys[1]).toBeTruthy();
+    expect(sentKeys[1]).not.toBe(sentKeys[0]);
+    expect(uploadedReceipts).toHaveLength(2);
+
+    const firstReceipt = uploadedReceipts[0]!;
+    const secondReceipt = uploadedReceipts[1]!;
+
+    // 3. Asociar la segunda imagen al producto real y confirmar persistencia de ambas filas en PG17.
+    const jsonHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+      "Content-Type": "application/json",
+    });
+    const slug = `cat-p2-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat P2 ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() },
+      multipart: {
+        nombre: `Marca P2 ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo P2 ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+
+    const prodRes = await request.post(`${env.gatewayUrl}/api/v1/productos`, {
+      headers: jsonHeaders(),
+      data: {
+        nombre: `Prod Retry ${randomUUID().slice(0, 6)}`,
+        descripcion: "Validación integrada reintento P2",
+        categoriaId,
+        marcaId,
+        tipoProductoId,
+        skuBase: `RTRY-${randomUUID().slice(0, 6).toUpperCase()}`,
+        tieneVariantes: false,
+        precioBaseInicial: 35.5,
+        imagenes: [{ imageId: secondReceipt.imageId, principal: true }],
+        perfilFisico: {
+          pesoKg: 1,
+          dimensionesCm: { largo: 10, ancho: 10, alto: 10 },
+        },
+      },
+    });
+    expect(prodRes.status()).toBe(201);
+    const createdProd = (await prodRes.json()) as {
+      product_id: string;
+      images_metadata?: Array<{ image_id?: string; verified?: boolean }>;
+    };
+    expect(createdProd.images_metadata?.[0]?.image_id).toBe(secondReceipt.imageId);
+    expect(createdProd.images_metadata?.[0]?.verified).toBe(true);
+
+    const dbCheck = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: {
+        sql: `SELECT id::text AS id, status, product_id::text AS product_id
+              FROM catalog.catalog_managed_images
+              WHERE id = ANY(ARRAY['${firstReceipt.imageId}'::uuid, '${secondReceipt.imageId}'::uuid])`,
+      },
+    });
+    expect(dbCheck.ok()).toBe(true);
+    const dbRows = (await dbCheck.json()) as {
+      rows: Array<{ id: string; status: string; product_id: string | null }>;
+    };
+    const byId = new Map(dbRows.rows.map((r) => [r.id, r]));
+    expect(byId.get(firstReceipt.imageId)?.status).toBe("PENDIENTE");
+    expect(byId.get(firstReceipt.imageId)?.product_id).toBeNull();
+    expect(byId.get(secondReceipt.imageId)?.status).toBe("ASOCIADA");
+    expect(byId.get(secondReceipt.imageId)?.product_id).toBe(
+      createdProd.product_id,
+    );
   });
 });

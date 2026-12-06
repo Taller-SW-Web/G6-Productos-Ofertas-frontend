@@ -10,6 +10,7 @@ import {
 import { EmptyState } from "./EmptyState";
 import { FeedbackAlert } from "./FeedbackAlert";
 import { TableSkeleton } from "./PageSkeleton";
+import { TablePaginationSkeleton } from "./TablePaginationSkeleton";
 import classes from "./EntityTable.module.css";
 
 export interface TableColumn<T> {
@@ -20,7 +21,7 @@ export interface TableColumn<T> {
   align?: "left" | "right";
 }
 export type TableState =
-  | { status: "loading"; label?: string; rows?: number; rowHeight?: number }
+  | { status: "loading"; label?: string; rows?: number; rowHeight?: number; showPagination?: boolean }
   | { status: "error"; message: string; action?: ReactNode }
   | { status: "success" };
 export interface EntityTableProps<T> {
@@ -142,6 +143,7 @@ export function EntityTable<T>({
       aria-busy={state.status === "loading"}
     >
       {content}
+      {state.status === "loading" && state.showPagination && <TablePaginationSkeleton />}
       {state.status === "success" && pagination && pagination.total > 0 && (
         <Group
           justify="space-between"

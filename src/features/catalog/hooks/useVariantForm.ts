@@ -34,9 +34,38 @@ export interface UseVariantFormOptions {
   parentProduct: ProductDetailView | null;
   initialVariant?: VariantDetailView;
   scenario?: string;
-  onSuccess?: (variant: VariantDetailView) => void;
 }
-export function useVariantForm({ parentProduct, initialVariant, scenario, onSuccess }: UseVariantFormOptions) {
+
+function initialFormData(initialVariant?: VariantDetailView): VariantFormData {
+  const fromAttribute = (a: ProductAttributeValue): FormAttributeEntry => ({
+    key: a.caracteristicaId, caracteristicaId: a.caracteristicaId,
+    nombre: a.nombre, tipo: a.tipo, valor: a.valorDisponible === false || a.valor === null ? "" : a.valorId ?? String(a.valor), unidad: a.unidad,
+  });
+  return {
+    sku: initialVariant?.sku ?? "",
+    identifyingAttributes: initialVariant?.identifyingAttributes.map(fromAttribute) ?? [],
+    nonIdentifyingAttributes: initialVariant?.nonIdentifyingAttributes.map(fromAttribute) ?? [],
+    imageId: initialVariant?.imageId,
+    imageUrl: initialVariant?.imageUrl ?? "",
+    imageVerified: initialVariant?.imageVerified,
+    pesoKg: initialVariant?.physicalProfile?.pesoKg,
+    largoCm: initialVariant?.physicalProfile?.largoCm,
+    anchoCm: initialVariant?.physicalProfile?.anchoCm,
+    altoCm: initialVariant?.physicalProfile?.altoCm,
+  };
+}
+
+function formFingerprint(data: VariantFormData) {
+  const attributes = (entries: FormAttributeEntry[]) => entries
+    .map(({ caracteristicaId, valor }) => [caracteristicaId, valor.trim()] as const)
+    .sort(([left], [right]) => left.localeCompare(right));
+  return JSON.stringify([
+    data.sku.trim(), data.imageId ?? "", data.imageUrl.trim(), data.pesoKg, data.largoCm, data.anchoCm, data.altoCm,
+    attributes(data.identifyingAttributes), attributes(data.nonIdentifyingAttributes),
+  ]);
+}
+
+export function useVariantForm({ parentProduct, initialVariant, scenario }: UseVariantFormOptions) {
   const isEdit = Boolean(initialVariant);
   const { catalog, taxonomy } = useCatalogServices();
   const mode = useContext(DataModeContext);
@@ -48,26 +77,12 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
   const attributeSchemas = schemaCurrent ? schemaResult.schemas : [];
   const schemaLoading = !schemaCurrent;
   const schemaError = schemaCurrent ? schemaResult.error : null;
-  const fromAttribute = (a: ProductAttributeValue): FormAttributeEntry => ({
-    key: a.caracteristicaId, caracteristicaId: a.caracteristicaId,
-    nombre: a.nombre, tipo: a.tipo, valor: a.valorDisponible === false || a.valor === null ? "" : a.valorId ?? String(a.valor), unidad: a.unidad,
-  });
-  const [formData, setFormData] = useState<VariantFormData>(() => ({
-    sku: initialVariant?.sku ?? "",
-    identifyingAttributes: initialVariant?.identifyingAttributes.map(fromAttribute) ?? [],
-    nonIdentifyingAttributes: initialVariant?.nonIdentifyingAttributes.map(fromAttribute) ?? [],
-    imageId: initialVariant?.imageId,
-    imageUrl: initialVariant?.imageUrl ?? "",
-    imageVerified: initialVariant?.imageVerified,
-    pesoKg: initialVariant?.physicalProfile?.pesoKg,
-    largoCm: initialVariant?.physicalProfile?.largoCm,
-    anchoCm: initialVariant?.physicalProfile?.anchoCm,
-    altoCm: initialVariant?.physicalProfile?.altoCm,
-  }));
+  const [formData, setFormData] = useState(() => initialFormData(initialVariant));
+  const [savedData, setSavedData] = useState(() => initialFormData(initialVariant));
+  const isDirty = formFingerprint(formData) !== formFingerprint(savedData);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
   const [writeOutcomeUnknown, setWriteOutcomeUnknown] = useState(false);
   const reconcileCreateBySku = async () => {
     if (isEdit || mode !== "api" || !parentProduct || !formData.sku.trim()) return null;
@@ -106,7 +121,7 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
         throw new Error("El esquema no informa el rol identificador de las características.");
       }
       setSchemaResult({ typeId, repository: taxonomy, schemas, error: null });
-      setFormData(prev => {
+      const applySchema = (prev: VariantFormData): VariantFormData => {
         const entry = (s: AttributeSchema, existing: FormAttributeEntry[]): FormAttributeEntry => {
           const old = existing.find(a => a.caracteristicaId === s.caracteristicaId);
           const option = s.opciones?.find(o => o.id === old?.valor || o.valor === old?.valor);
@@ -127,7 +142,9 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
               .map(s => entry(s, [])),
           ],
         };
-      });
+      };
+      setFormData(applySchema);
+      setSavedData(applySchema);
     }).catch(err => {
       if (!controller.signal.aborted) setSchemaResult({ typeId, repository: taxonomy, schemas: [],
         error: err instanceof Error ? err.message : "Error al cargar Taxonomía." });
@@ -138,7 +155,6 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
   const updateField = <K extends keyof VariantFormData>(field: K, value: VariantFormData[K]) => {
     if (isEdit && (field === "sku" || field === "identifyingAttributes")) return;
     setFormData(prev => ({ ...prev, [field]: value }));
-    setIsDirty(true);
     setErrors({});
   };
   const addAttribute = (identity: boolean) => {
@@ -216,9 +232,10 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
     setErrors(next);
     return Object.keys(next).length === 0;
   };
+  const saveDisabled = submitting || schemaLoading || Boolean(schemaError) || writeOutcomeUnknown;
   const handleSubmit = async (event?: React.FormEvent) => {
     event?.preventDefault();
-    if (submitting || writeOutcomeUnknown || !parentProduct || !validate()) return;
+    if (saveDisabled || !parentProduct || !validate()) return;
     setSubmitting(true);
     setGeneralError(null);
     const physicalProfile = normalizePhysicalProfile(formData);
@@ -241,8 +258,8 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
           ? await runCatalogCreateIntent(promotionSession?.snapshot().user?.id, `variant:${parentProduct.id}:${payload.sku.trim()}`, () => catalog.createVariant(parentProduct.id, payload, scenario))
           : await catalog.createVariant(parentProduct.id, payload, scenario);
       }
-      setIsDirty(false);
-      onSuccess?.(result);
+      setSavedData(formData);
+      return result;
     } catch (err) {
       if (err instanceof CatalogError && err.kind === "write_unknown") setWriteOutcomeUnknown(true);
       if (err instanceof CatalogError && err.kind === "duplicate_sku") setErrors(prev => ({ ...prev, sku: err.message }));
@@ -257,5 +274,5 @@ export function useVariantForm({ parentProduct, initialVariant, scenario, onSucc
     updateIdentifyingAttribute: (index: number, key: "valor" | "caracteristicaId", value: string) => updateAttribute(true, index, key, value),
     updateNonIdentifyingAttribute: (index: number, key: "valor" | "caracteristicaId", value: string) => updateAttribute(false, index, key, value),
     derivedVolumeCm3: calculateVolumeCm3(formData.largoCm, formData.anchoCm, formData.altoCm),
-    errors, generalError, submitting, isDirty, writeOutcomeUnknown, reconcileCreateBySku, handleSubmit, isEdit };
+    errors, generalError, submitting, isDirty, saveDisabled, writeOutcomeUnknown, reconcileCreateBySku, handleSubmit, isEdit };
 }

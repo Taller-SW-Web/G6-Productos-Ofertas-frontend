@@ -79,10 +79,9 @@ const screens = [
       "inventory-alerts",
       "inventory-kpis",
       "inventory-distribution",
-      "table",
     ],
     final: "Dashboard analítico y alertas de stock",
-    section: "Inventario analítico por SKU",
+    section: "Distribución de stock por ubicación física",
     ownHeader: true,
   },
   {
@@ -233,7 +232,7 @@ async function holdFixtureRead(
   adapter: string,
   methods: readonly string[],
   variant: string,
-  maxAlerts?: number,
+  options: { maxAlerts?: number; transform?: (source: string) => string } = {},
 ) {
   await page.addInitScript(() => {
     let release!: () => void;
@@ -263,15 +262,13 @@ async function holdFixtureRead(
             ")) await globalThis.g6SkeletonGate.wait;",
         );
       const alertRead = "this.delegate.getDashboardAlerts(filters, signal)";
-      if (maxAlerts !== undefined && !gated.includes(alertRead)) {
+      if (options.maxAlerts !== undefined && !gated.includes(alertRead)) {
         throw new Error("No se encontró el origen de las alertas de prueba");
       }
-      await route.fulfill({
-        response,
-        body: maxAlerts === undefined
-          ? gated
-          : gated.replace(alertRead, `${alertRead}.then(items => items.slice(0, ${maxAlerts}))`),
-      });
+      const fixture = options.maxAlerts === undefined
+        ? gated
+        : gated.replace(alertRead, `${alertRead}.then(items => items.slice(0, ${options.maxAlerts}))`);
+      await route.fulfill({ response, body: options.transform?.(fixture) ?? fixture });
     },
   );
 }
@@ -378,9 +375,6 @@ for (const screen of screens) {
     ).toHaveCount(screen.ownHeader ? 0 : 1);
     if (screen.variant === "inventory-dashboard") {
       await expect(
-        page.getByRole("textbox", { name: "Buscar en inventario" }),
-      ).toBeVisible();
-      await expect(
         loading.locator('[data-skeleton-region="inventory-kpis"] > *'),
       ).toHaveCount(12);
     }
@@ -423,7 +417,7 @@ for (const screen of screens) {
       await expect(page.getByRole("region", { name: "Listado de alertas operativas" }))
         .toHaveAttribute("aria-busy", "false");
       await expect(page.getByRole("button", { name: /Ver más.*Alertas/ }).first()).toBeVisible();
-      await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" }))
+      await expect(page.getByRole("heading", { name: "Distribución de stock por ubicación física" }))
         .toBeVisible();
     }
     if ("section" in screen)
@@ -468,18 +462,17 @@ for (const count of [0, 1, 2, undefined]) {
   const fixture = count === 1 ? "una alerta" : `${count ?? "muchas"} alertas`;
   test(`UX-P0-02 · Inventario conserva la geometría tras resolver ${fixture}`, async ({ page }) => {
     await holdFixtureRead(
-      page, "scenarioInventoryAdapter", ["getDashboardAlerts"], "inventory-dashboard", count,
+      page, "scenarioInventoryAdapter", ["getDashboardAlerts"], "inventory-dashboard", { maxAlerts: count },
     );
     await page.goto("/inventario/dashboard");
     const region = page.getByRole("region", { name: "Listado de alertas operativas" });
     const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
     const distribution = page.getByRole("heading", { name: "Distribución de stock por ubicación física" });
-    const skuTable = page.getByRole("heading", { name: "Inventario analítico por SKU" });
     await expect(region).toHaveAttribute("aria-busy", "true");
     // Deja resolver el agregado para medir únicamente el efecto de las alertas.
     await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const anchors = [region, kpis, distribution, skuTable];
+    const anchors = [region, kpis, distribution];
     const before = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
     expect(before.every(Boolean)).toBe(true);
 
@@ -580,21 +573,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
   const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
   const anchors = [header, alerts, kpis];
-  const stock = page.getByRole("region", { name: "Inventario analítico por SKU" });
-  const stockFilters = stock.getByRole("region", { name: "Filtros" });
-  const stockTable = stock.locator('[data-dashboard-stock="table"]');
-  async function stockPositions() {
-    const panel = (await stock.boundingBox())!;
-    const filters = (await stockFilters.boundingBox())!;
-    const table = (await stockTable.boundingBox())!;
-    return {
-      filtersTop: filters.y - panel.y,
-      filtersWidth: filters.width,
-      filtersHeight: filters.height,
-      tableTop: table.y - panel.y,
-      tableWidth: table.width,
-    };
-  }
   async function positions() {
     await page.evaluate(() => document.fonts.ready);
     return Promise.all(anchors.map(async (anchor) => {
@@ -610,9 +588,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
     const folder = join(directory, "inventario-ruta-fria");
     await mkdir(folder, { recursive: true });
     await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
-    const scrollY = await page.evaluate(() => window.scrollY);
-    await stock.screenshot({ path: join(folder, `${phase}-sku.png`) });
-    await page.evaluate((offset) => window.scrollTo(0, offset), scrollY);
   }
 
   await expect(moduleLoading).toBeVisible({ timeout: 25_000 });
@@ -620,9 +595,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(alerts).toHaveAttribute("aria-busy", "true");
   await expect(moduleLoading.locator('[data-skeleton-region="inventory-kpis"] > *')).toHaveCount(12);
   const cold = await positions();
-  await expect(stockFilters.locator(".mantine-Skeleton-root")).toHaveCount(6);
-  await expect(stockTable.locator("thead th")).toHaveCount(10);
-  const stockCold = await stockPositions();
   await capturePhase("1-modulo");
 
   releaseModule();
@@ -630,13 +602,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(dataLoading).toBeVisible();
   await expect(alerts).toHaveAttribute("aria-busy", "true");
   expect(await positions()).toEqual(cold);
-  await expect(stockFilters.getByRole("textbox", { name: "Buscar en inventario" })).toBeVisible();
-  await expect(stockFilters.getByRole("button", { name: "Limpiar" })).toBeVisible();
-  await expect(stockTable.locator("thead th")).toHaveCount(10);
-  const stockQuery = await stockPositions();
-  for (const key of Object.keys(stockCold) as (keyof typeof stockCold)[]) {
-    expect(Math.abs(stockQuery[key] - stockCold[key]), `Dashboard ${key}: módulo ${stockCold[key]}, consulta ${stockQuery[key]}`).toBeLessThanOrEqual(12);
-  }
   await capturePhase("2-consulta");
 
   await page.evaluate(() => (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release());
@@ -644,9 +609,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(alerts).toHaveAttribute("aria-busy", "false");
   await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
   expect(await positions()).toEqual(cold);
-  await expect(stockTable.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" })).toBeVisible();
-  await expect(stockTable.locator("tbody tr").first()).toBeVisible();
-  expect(await stockPositions()).toEqual(stockQuery);
   await capturePhase("3-contenido");
   expect(shellFlashes).toEqual([]);
 });
@@ -747,4 +709,150 @@ test("UX-P0-02 · Umbrales mantiene las tarjetas y la sección de excepciones du
     expect(Math.abs(region.y - skeleton.y), `Umbrales región ${index + 1}: ${skeleton.y} → ${region.y}`).toBeLessThanOrEqual(24);
   }
   await capturePhase("3-contenido");
+});
+
+async function holdRouteModule(page: Page, module: string) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(new RegExp("/" + module + "\\.tsx(?:\\?.*)?$"), async (route) => {
+    await gate;
+    await route.continue();
+  });
+  return release;
+}
+
+async function captureRoutePhase(page: Page, family: string, phase: string) {
+  const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
+  if (!directory) return;
+  const folder = join(directory, family);
+  await mkdir(folder, { recursive: true });
+  await page.screenshot({ path: join(folder, `${phase}.png`), fullPage: true });
+}
+
+async function releaseRouteRead(page: Page) {
+  await page.evaluate(() => (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release());
+}
+
+const coldRoutes = [
+  { id: "precios-edicion", module: "EditPricePage", region: "price-proposal", final: "Propuesta de nuevos valores" },
+  { id: "promociones", module: "CampaignDetailPage", region: "eligible-products", final: "Alcance de productos y SKU" },
+  { id: "carga-masiva", module: "BulkProgressPage", region: "batch-rows", final: "Lote de importación: batch-processing" },
+] as const;
+
+for (const route of coldRoutes) {
+  const screen = screens.find(({ id }) => id === route.id)!;
+  test(`UX-P0-02 · abrir ${route.id} en frío conserva su familia hasta cargar los datos`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await holdFixtureRead(page, screen.adapter, screen.methods, screen.variant);
+    const releaseModule = await holdRouteModule(page, route.module);
+    await page.goto(screen.path, { waitUntil: "commit" });
+    const module = page.locator(`[data-route-loading="${screen.variant}"]`);
+    const loading = page.locator(`[data-skeleton-variant="${screen.variant}"]`);
+    const region = (scope: Locator) => scope.locator(`[data-skeleton-region="${route.region}"]`);
+
+    await expect(region(module)).toBeVisible({ timeout: 25_000 });
+    const header = await page.getByRole("navigation", { name: "Navegación de la aplicación" }).boundingBox();
+    await captureRoutePhase(page, `fria-${route.id}`, "1-modulo");
+    releaseModule();
+    await expect(module).toHaveCount(0);
+    await expect(region(loading)).toBeVisible();
+    await captureRoutePhase(page, `fria-${route.id}`, "2-consulta");
+    await releaseRouteRead(page);
+    await expect(page.getByText(route.final, { exact: true }).first()).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    expect(await page.getByRole("navigation", { name: "Navegación de la aplicación" }).boundingBox()).toEqual(header);
+    await captureRoutePhase(page, `fria-${route.id}`, "3-contenido");
+  });
+}
+
+for (const variant of [
+  { id: "variante-alta", path: "/productos/PROD-RUN-001/variantes/nueva", module: "VariantCreatePage", reads: ["getById"], title: "Nueva Variante (SKU)" },
+  { id: "variante-edicion", path: "/productos/PROD-RUN-001/variantes/VAR-RUN-BLA-M/editar", module: "VariantEditPage", reads: ["getById", "getVariantById"], title: "Editar Variante: CAM-RUN-BLA-M" },
+]) {
+  test(`UX-P0-02 · ${variant.id} conserva las tres secciones entre módulo, consulta y formulario`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await holdFixtureRead(page, "mockCatalogRepository", variant.reads, "variant-form");
+    const releaseModule = await holdRouteModule(page, variant.module);
+    await page.goto(variant.path, { waitUntil: "commit" });
+    const module = page.locator('[data-route-loading="variant-form"]');
+    const loading = page.locator('[data-skeleton-variant="variant-form"]');
+    const fields = ["identity", "attributes", "media"];
+    const titles = ["1. Identidad y SKU", "2. Atributos de la Variante (Taxonomía)", "3. Imagen y Perfil Físico"];
+    const placeholders = fields.map((field) => loading.locator(`[data-skeleton-region="variant-form-${field}"]`));
+    await expect(module).toBeVisible({ timeout: 25_000 });
+    await page.evaluate(() => document.fonts.ready);
+    const initial = await Promise.all(placeholders.map(async (block) => (await block.boundingBox())!));
+    await captureRoutePhase(page, variant.id, "1-modulo");
+    releaseModule();
+    await expect(module).toHaveCount(0);
+    await expect(loading).toBeVisible();
+    expect(await Promise.all(placeholders.map((block) => block.boundingBox()))).toEqual(initial);
+    await captureRoutePhase(page, variant.id, "2-consulta");
+    await releaseRouteRead(page);
+    await expect(page.getByRole("heading", { name: variant.title })).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    for (const [index, title] of titles.entries()) {
+      const section = page.getByRole("region", { name: title });
+      await expect(section).toBeVisible();
+      const before = initial[index]!;
+      const after = (await section.boundingBox())!;
+      expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(2);
+      expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(2);
+      if (index === 0) expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(24);
+    }
+    const media = page.getByRole("region", { name: titles[2] });
+    const measures = await Promise.all(["Peso (kg)", "Largo (cm)", "Ancho (cm)", "Alto (cm)"].map((name) => media.getByRole("textbox", { name }).boundingBox()));
+    expect(new Set(measures.map((rect) => rect?.y)).size).toBe(1);
+    await captureRoutePhase(page, variant.id, "3-contenido");
+  });
+}
+
+test("UX-P0-02 · listado de Catálogo reserva diez filas y el paginador durante la carga inicial", async ({ page }) => {
+  test.setTimeout(60_000);
+  await holdFixtureRead(page, "mockCatalogRepository", ["list"], "product-list", {
+    transform: (source) => {
+      const count = "const total = filtered.length;";
+      expect(source).toContain(count);
+      return source.replace(count, `
+        filtered = filtered.concat(filtered.slice(0, 5).map((product, index) => ({
+          ...product, id: "PAG-CAT-" + index, skuBase: "PAG-CAT-" + index,
+        })));
+        ${count}
+      `);
+    },
+  });
+  const releaseModule = await holdRouteModule(page, "ProductsPage");
+  await page.goto("/productos", { waitUntil: "commit" });
+  const module = page.locator('[data-route-loading="product-list"]');
+  const loading = page.locator('[data-skeleton-variant="product-list"]');
+  const tableRows = (scope: Locator) => scope.locator('[data-skeleton-region="table"] tbody tr');
+  const footerSkeleton = page.locator('[data-skeleton-region="table-pagination"]');
+  await expect(module).toBeVisible({ timeout: 25_000 });
+  await expect(tableRows(module)).toHaveCount(10);
+  await expect(footerSkeleton).toBeVisible();
+  await captureRoutePhase(page, "catalogo-listado", "1-modulo");
+
+  releaseModule();
+  await expect(module).toHaveCount(0);
+  await expect(loading).toBeVisible();
+  await expect(tableRows(loading)).toHaveCount(10);
+  await expect(page.getByText("Cargando filtros de Taxonomía...")).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  const before = (await footerSkeleton.boundingBox())!;
+  await captureRoutePhase(page, "catalogo-listado", "2-consulta");
+
+  await releaseRouteRead(page);
+  const table = page.getByRole("table", { name: "Listado de productos" });
+  await expect(table.locator("tbody tr")).toHaveCount(10);
+  const total = page.getByText(/^Mostrando 1 a 10 de \d+$/);
+  await expect(total).toBeVisible();
+  const pagination = total.locator("..");
+  const after = (await pagination.boundingBox())!;
+  expect(Math.abs(after.y - before.y), `Paginación de Catálogo: ${before.y} → ${after.y}`).toBeLessThanOrEqual(32);
+  expect(after.width).toBe(before.width);
+  await captureRoutePhase(page, "catalogo-listado", "3-contenido");
+
+  await pagination.getByRole("button", { name: "Página siguiente" }).click();
+  await expect(page).toHaveURL(/pagina=2$/);
+  await expect(page.getByText(/^Mostrando 11 a \d+ de \d+$/)).toBeVisible();
 });

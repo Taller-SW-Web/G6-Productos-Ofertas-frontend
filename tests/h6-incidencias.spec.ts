@@ -79,17 +79,24 @@ test.describe("Cierre integral H6 — Verificación E2E en 1440x900", () => {
     await expect(page.getByText("Lote de importación admitido")).toBeVisible();
   });
 
-  test("G6-11/12/13: Inventario rechaza umbral negativo, agrupa alertas, conserva tabla analítica MK-016 y diferencia Control de stock", async ({
+  test("G6-11/12/13: Inventario rechaza umbral negativo, agrupa alertas en Dashboard sin tabla SKU duplicada y conserva tabla MK-016 en Control de stock", async ({
     page,
   }) => {
     await page.goto("/inventario/dashboard");
     await expect(page.getByText("Indicadores globales de inventario").or(page.getByText("Resumen de indicadores clave"))).toBeVisible();
     await expect(page.getByText("Panel de solo lectura")).toBeVisible();
-    await expect(page.getByText("Inventario analítico por SKU")).toBeVisible();
+    await expect(page.getByText("Alertas operativas de inventario")).toBeVisible();
+    await expect(page.getByText("Distribución de stock por ubicación física")).toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
+
+    const stockLink = page.getByRole("link", { name: "Ir a Control de stock" }).first();
+    await expect(stockLink).toBeVisible();
+    await stockLink.click();
+    await expect(page).toHaveURL(/\/inventario$/);
+
     for (const col of ["SKU", "Producto", "Ubicación", "Físico", "Reservado", "Bloqueado", "Disponible", "Umbral", "Estado"]) {
       await expect(page.getByRole("columnheader", { name: col, exact: true }).first()).toBeVisible();
     }
-    await expect(page.getByRole("link", { name: "Ir a Control de stock" }).first()).toBeVisible();
 
     const verMas = page.getByRole("button", { name: /Ver más/i });
     if ((await verMas.count()) > 0) {
