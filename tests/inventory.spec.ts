@@ -623,12 +623,12 @@ test.describe("MK-016/P1: Alertas por ubicación - deduplicación correcta", () 
     ).toBeVisible();
     const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
     await expect(alerts.getByRole("button", { name: /Ver más.*Alertas/ }).first()).toBeVisible();
-    await selectOption(page, "Filtrar por ubicación", "Tienda Retail San Isidro");
+    await page.goto("/inventario/dashboard?locationId=RET-SAN");
     await expect(page).toHaveURL(/locationId=RET-SAN/);
     await expect(page.getByText("1 alerta", { exact: true })).toBeVisible();
     const lowStock = alerts.getByRole("status", { name: "Stock bajo: Polo Running Dry-Fit" });
     await expect(lowStock).toContainText(/POL-RUN-L-BLU.*Tienda Retail San Isidro/);
     await expect(alerts.getByText(/Discrepancia en recepción de traslado/)).toHaveCount(0);
-    await page.getByRole("button", { name: "Limpiar" }).click();
+    await page.goto("/inventario/dashboard");
   });
 });

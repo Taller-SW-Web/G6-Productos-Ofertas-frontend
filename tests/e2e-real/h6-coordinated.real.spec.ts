@@ -634,6 +634,9 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
 
     await page.goto(`${env.viteOrigin}/productos/nuevo`);
     await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
+      timeout: 20_000,
+    });
     const fileInput = page.locator('[data-field="imageUrl"] input[type="file"]');
     await expect(fileInput).toBeAttached({ timeout: 20_000 });
 
@@ -649,18 +652,16 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       if (attempt === 1) {
         // Real Backend processes the upload, then client loses HTTP response (timeout).
         const res = await route.fetch();
-        if (res.ok()) {
-          const dto = (await res.json()) as { imageId: string; url: string };
-          uploadedReceipts.push(dto);
-        }
+        expect(res.status()).toBe(201);
+        const dto = (await res.json()) as { imageId: string; url: string };
+        uploadedReceipts.push(dto);
         await route.abort("timedout");
         return;
       }
       const res = await route.fetch();
-      if (res.ok()) {
-        const dto = (await res.json()) as { imageId: string; url: string };
-        uploadedReceipts.push(dto);
-      }
+      expect(res.status()).toBe(201);
+      const dto = (await res.json()) as { imageId: string; url: string };
+      uploadedReceipts.push(dto);
       await route.fulfill({ response: res });
     });
 
