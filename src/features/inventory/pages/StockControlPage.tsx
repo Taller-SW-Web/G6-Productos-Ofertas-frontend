@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import {
   EntityTable,
+  FeedbackAlert,
   StatusBadge,
   type TableColumn,
 } from "../../../components/shared";
@@ -36,7 +37,12 @@ export function StockControlPage() {
   const requestedPage = Number(params.get("pagina"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(filters, isApi ? page : undefined);
-  const { locations, loading: catalogLoading } = useInventoryFilterOptions();
+  const {
+    locations,
+    loading: catalogLoading,
+    errors: { locations: locationsError },
+    reload: reloadLocations,
+  } = useInventoryFilterOptions();
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
 
@@ -218,7 +224,19 @@ export function StockControlPage() {
       <Stack gap="lg">
         {isRevisionMode && <DevScenarioSelector />}
 
-
+        {locationsError && (
+          <FeedbackAlert
+            semantic="warning"
+            title="No se pudo cargar el filtro de ubicación"
+            actions={
+              <Button size="xs" variant="outline" onClick={reloadLocations}>
+                Reintentar filtros
+              </Button>
+            }
+          >
+            {locationsError} Puedes seguir buscando por SKU y filtrando por estado.
+          </FeedbackAlert>
+        )}
         <StockFilters
           filters={filters}
           locations={locations}
