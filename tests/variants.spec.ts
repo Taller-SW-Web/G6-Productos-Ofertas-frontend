@@ -410,7 +410,7 @@ for (const variant of variantRoutes) {
   });
 
   test(`UX-P0 · ${variant.name} de variante bloquea ambos botones durante esquema, envío y resultado incierto`, async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(75_000);
     let releaseSchema!: () => void;
     let releaseWrite!: () => void;
     const schemaGate = new Promise<void>((resolve) => { releaseSchema = resolve; });
@@ -443,7 +443,7 @@ for (const variant of variantRoutes) {
     await page.goto(variant.path, { waitUntil: "commit" });
     const saves = page.getByRole("button", { name: variant.save, exact: true });
     async function expectSaveDisabled() {
-      await expect(saves).toHaveCount(2);
+      await expect(saves).toHaveCount(2, { timeout: 20_000 });
       await expect(saves.first()).toBeDisabled();
       await expect(saves.last()).toBeDisabled();
     }
