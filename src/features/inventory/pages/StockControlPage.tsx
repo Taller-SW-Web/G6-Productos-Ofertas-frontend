@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import {
   EntityTable,
+  FeedbackAlert,
   StatusBadge,
   type TableColumn,
 } from "../../../components/shared";
@@ -36,7 +37,12 @@ export function StockControlPage() {
   const requestedPage = Number(params.get("pagina"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(filters, isApi ? page : undefined);
-  const { locations, loading: catalogLoading } = useInventoryFilterOptions();
+  const {
+    locations,
+    loading: catalogLoading,
+    errors: catalogErrors,
+    reload: reloadCatalogOptions,
+  } = useInventoryFilterOptions();
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
 
@@ -218,6 +224,36 @@ export function StockControlPage() {
       <Stack gap="lg">
         {isRevisionMode && <DevScenarioSelector />}
 
+        {(catalogErrors.categories ||
+          catalogErrors.brands ||
+          catalogErrors.locations) && (
+          <FeedbackAlert
+            semantic="warning"
+            title="No se pudieron cargar algunas opciones de filtro"
+            actions={
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={reloadCatalogOptions}
+              >
+                Reintentar filtros
+              </Button>
+            }
+          >
+            {catalogErrors.categories && (
+              <Text size="sm">Categorías: {catalogErrors.categories}</Text>
+            )}
+            {catalogErrors.brands && (
+              <Text size="sm">Marcas: {catalogErrors.brands}</Text>
+            )}
+            {catalogErrors.locations && (
+              <Text size="sm">Ubicaciones: {catalogErrors.locations}</Text>
+            )}
+            <Text size="sm" mt={4}>
+              Los filtros que sí cargaron siguen operativos.
+            </Text>
+          </FeedbackAlert>
+        )}
 
         <StockFilters
           filters={filters}

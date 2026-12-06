@@ -176,14 +176,18 @@ test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () 
     const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
     await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
     await expect(distribution.getByRole("cell", { name: /Tienda Cusco Imperial/ })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
 
     // Verificar alertas generadas dinamicamente
     await expect(
       page.getByRole("heading", { name: "Alertas operativas de inventario" }),
     ).toBeVisible();
     await expect(await findInventoryAlert(page, "Quiebre de stock: ALT-GOR-U-BLK", "críticas")).toBeVisible();
+    if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+
+    await page.getByRole("link", { name: "Ir a Control de stock" }).first().click();
+    await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
   });
 });
 
@@ -240,9 +244,7 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
     if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
     const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
     await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
-    await expect(
-      page.getByRole("cell", { name: "ALT-RUN-41-BLU" }),
-    ).toBeVisible();
+    await expect(distribution.getByRole("cell", { name: /Tienda Cusco Imperial/ })).toBeVisible();
   });
 
   test("La identidad de recepcion cambia solo cuando cambia la intencion", async ({

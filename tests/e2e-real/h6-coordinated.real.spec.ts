@@ -632,8 +632,8 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       "gestor@example.test",
     );
 
-    await loginViaReactUi(page, env.viteOrigin, "gestor@example.test");
     await page.goto(`${env.viteOrigin}/productos/nuevo`);
+    await loginViaReactUi(page, "gestor@example.test");
     const fileInput = page.locator('[data-field="imageUrl"] input[type="file"]');
     await expect(fileInput).toBeAttached({ timeout: 20_000 });
 
