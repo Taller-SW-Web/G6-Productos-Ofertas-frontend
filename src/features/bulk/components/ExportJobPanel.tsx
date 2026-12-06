@@ -80,14 +80,13 @@ export function ExportJobPanel({
     >
       <Stack gap="lg">
         <Text size="sm">
-          El archivo consolida SKU del catálogo activo, precios al momento de la solicitud
-          y saldos observados durante el procesamiento. Cada fuente se consulta por separado.
+          El archivo consolida SKU del catálogo administrativo autorizado (borradores, activos e inactivos según alcance y filtros), precios al momento de la solicitud y saldos observados durante el procesamiento. Cada fuente se consulta por separado.
         </Text>
 
         {/* Scope & Format selector & Request action */}
         <Radio.Group
           label="Alcance de exportación"
-          description="Elige entre exportar los resultados filtrados (incluyendo borradores e inactivos según filtros) o el catálogo comercial completo."
+          description="Elige entre exportar los resultados filtrados o el catálogo administrativo completo autorizado (incluyendo borradores, activos e inactivos)."
           value={selectedScope}
           onChange={(val) => setSelectedScope(val as BulkExportScope)}
         >

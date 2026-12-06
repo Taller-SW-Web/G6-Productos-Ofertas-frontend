@@ -129,7 +129,7 @@ export function CreateCategoryPage() {
                   <Select
                     label="Categoría padre (opcional)"
                     placeholder="Categoría raíz"
-                    description="Indica el nivel de jerarquía (Nivel 1 y Nivel 2 disponibles; Nivel 3 alcanza la profundidad máxima)."
+                    description="Indica el nivel de jerarquía (Nivel 0 raíz y Nivel 1 disponibles; Nivel 2 alcanza la profundidad máxima. En Taxonomía actual el backend admite hasta Nivel 1 hijo sobre Nivel 0)."
                     data={padres}
                     value={padreId}
                     clearable

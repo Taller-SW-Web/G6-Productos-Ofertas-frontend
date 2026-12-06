@@ -6,7 +6,7 @@ export interface CategoryParentOption {
   disabled?: boolean;
 }
 
-/** Formats parent category selector options with explicit level and parent context (max depth 3). */
+/** Formats parent category selector options with explicit 0-based level and parent context (max depth 2). */
 export function buildCategoryParentOptions(
   nodos: CategoryNode[],
   excludeCategoryId?: string,
@@ -20,9 +20,9 @@ export function buildCategoryParentOptions(
   ) => {
     for (const nodo of items) {
       if (excludeCategoryId && nodo.id === excludeCategoryId) continue;
-      const nivel = profundidad + 1;
+      const nivel = profundidad;
       const contexto = padreNombre ? ` (en ${padreNombre})` : "";
-      const esLimiteMaximo = nivel >= 3;
+      const esLimiteMaximo = nivel >= 2;
       opciones.push({
         value: nodo.id,
         label: `Nivel ${nivel} — ${nodo.nombre}${contexto}${esLimiteMaximo ? " · límite máximo" : ""}`,
