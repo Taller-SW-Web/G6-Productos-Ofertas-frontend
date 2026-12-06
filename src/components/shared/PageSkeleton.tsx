@@ -475,10 +475,18 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
           <Panel region="variant-form-attributes" description>
             <Stack gap="lg">
               {["identifying", "complementary"].map((group) => (
-                <Group key={group} justify="space-between">
-                  <Skeleton height={18} width={180} />
-                  <Skeleton height={30} width={150} />
-                </Group>
+                <Stack key={group} gap="sm">
+                  <Group justify="space-between">
+                    <Skeleton height={18} width={180} />
+                    <Skeleton height={30} width={150} />
+                  </Group>
+                  <Paper p="sm" withBorder>
+                    <SimpleGrid cols={2}>
+                      <EditField height={36} />
+                      <EditField height={36} />
+                    </SimpleGrid>
+                  </Paper>
+                </Stack>
               ))}
             </Stack>
           </Panel>
