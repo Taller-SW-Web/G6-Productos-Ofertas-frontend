@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Box, Button, Group, Stack } from "@mantine/core";
 import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader, PageSkeleton } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton, UnsavedChangesModal } from "../../../components/shared";
+import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
 import { useVariantForm } from "../hooks/useVariantForm";
 import { VariantFormFields } from "../components/VariantFormFields";
 import { useCatalogServices } from "../hooks/useCatalogServices";
@@ -44,21 +45,25 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
     };
   }, [productId, scenario, catalogService]);
 
-  const form = useVariantForm({
-    parentProduct,
-    scenario,
-    onSuccess: (created) => {
-      // Per SPEC-004 / FLOW-004: Created variant in BORRADOR navigates to S04 preparation
+  const form = useVariantForm({ parentProduct, scenario });
+  const guard = useUnsavedChangesGuard(form.isDirty, form.submitting);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    const created = await form.handleSubmit(event);
+    if (created) {
+      guard.allowNavigation();
       navigate(`/productos/${productId}/variantes/${created.variantId}/preparacion`);
-    },
-  });
+    }
+  };
+  const reconcile = async () => {
+    const variant = await form.reconcileCreateBySku();
+    if (variant) {
+      guard.allowNavigation();
+      navigate(`/productos/${productId}/variantes/${variant.variantId}`);
+    }
+  };
 
   if (loading) {
-    return (
-      <Box p="lg">
-        <PageSkeleton variant="form" label="Cargando producto padre..." />
-      </Box>
-    );
+    return <PageSkeleton variant="variant-form" label="Cargando producto padre…" />;
   }
 
   if (loadError || !parentProduct) {
@@ -98,7 +103,7 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
 
   return (
     <Box p="lg">
-      <form noValidate onSubmit={form.handleSubmit}>
+      <form noValidate onSubmit={submit}>
         <PageHeader
           title="Nueva Variante (SKU)"
           breadcrumbs={[
@@ -120,7 +125,7 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
               <Button
                 type="submit"
                 loading={form.submitting}
-                disabled={form.schemaLoading || Boolean(form.schemaError) || form.writeOutcomeUnknown}
+                disabled={form.saveDisabled}
                 leftSection={<IconCheck size={16} />}
               >
                 Guardar Variante
@@ -136,7 +141,11 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
             </FeedbackAlert>
           </Box>
         )}
-        {form.writeOutcomeUnknown && <Button type="button" variant="outline" mb="md" onClick={async () => { const variant = await form.reconcileCreateBySku(); if (variant) navigate(`/productos/${productId}/variantes/${variant.variantId}`); }}>Consultar Catálogo por SKU</Button>}
+        {form.writeOutcomeUnknown && (
+          <Button type="button" variant="outline" mb="md" onClick={() => void reconcile()}>
+            Consultar Catálogo por SKU
+          </Button>
+        )}
 
         <Stack gap="lg" mt="md">
           <VariantFormFields form={form} parentProduct={parentProduct} />
@@ -149,12 +158,18 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
             >
               Cancelar
             </Button>
-            <Button type="submit" loading={form.submitting} disabled={form.schemaLoading || Boolean(form.schemaError)}>
+            <Button type="submit" loading={form.submitting} disabled={form.saveDisabled}>
               Guardar Variante
             </Button>
           </Group>
         </Stack>
       </form>
+      <UnsavedChangesModal
+        opened={guard.blocked}
+        submitting={form.submitting}
+        onStay={guard.stay}
+        onDiscard={guard.discard}
+      />
     </Box>
   );
 }

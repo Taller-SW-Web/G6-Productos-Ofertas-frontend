@@ -24,6 +24,7 @@ export type PageSkeletonVariant =
   | "audit"
   | "schema"
   | "form"
+  | "variant-form"
   | "product-edit"
   | "brand-form"
   | "category-form"
@@ -46,6 +47,8 @@ export type PageSkeletonVariant =
   | "coupon"
   | "coupon-form"
   | "bulk-progress"
+  | "import-form"
+  | "download-form"
   | "bulk-result";
 
 export interface PageSkeletonProps {
@@ -460,6 +463,38 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
       return <Editor variant={variant} />;
     case "product-edit":
       return <ProductEditSkeleton />;
+    case "variant-form":
+      return (
+        <Stack gap="lg">
+          <Panel region="variant-form-identity" description>
+            <Paper p="sm" bg="var(--po-subtle)">
+              <Skeleton height={40} width="36%" />
+            </Paper>
+            <Box w="50%"><EditField height={36} /></Box>
+          </Panel>
+          <Panel region="variant-form-attributes" description>
+            <Stack gap="lg">
+              {["identifying", "complementary"].map((group) => (
+                <Group key={group} justify="space-between">
+                  <Skeleton height={18} width={180} />
+                  <Skeleton height={30} width={150} />
+                </Group>
+              ))}
+            </Stack>
+          </Panel>
+          <Panel region="variant-form-media" description>
+            <EditField height={36} />
+            <SimpleGrid cols={{ base: 2, md: 4 }}>
+              {[0, 1, 2, 3].map((field) => <EditField key={field} height={36} />)}
+            </SimpleGrid>
+          </Panel>
+          <Skeleton height={86} data-skeleton-region="variant-form-inherited-price" />
+          <Group justify="flex-end">
+            <Skeleton height={36} width={90} />
+            <Skeleton height={36} width={145} />
+          </Group>
+        </Stack>
+      );
     case "brand-form":
       return (
         <Panel region="brand-fields">
@@ -708,6 +743,30 @@ function PageBody({ variant }: { variant: PageSkeletonVariant }) {
           )}
         </Stack>
       );
+    case "import-form":
+      return (
+        <Stack gap="lg">
+          <Skeleton height={60} data-skeleton-region="import-help" />
+          <Panel region="import-file" description>
+            <EditField />
+            <Skeleton height={92} />
+            <Group justify="flex-end"><Skeleton height={40} width={140} /></Group>
+          </Panel>
+        </Stack>
+      );
+    case "download-form":
+      return (
+        <Stack gap="lg">
+          <Panel region="download-options" description>
+            <Facts count={2} fields />
+            <Group justify="flex-end"><Skeleton height={40} width={146} /></Group>
+          </Panel>
+          <Panel region="export-criteria" description>
+            <Filters />
+            <Group justify="flex-end"><Skeleton height={40} width={146} /></Group>
+          </Panel>
+        </Stack>
+      );
     case "bulk-progress":
     case "bulk-result":
       return (
@@ -738,11 +797,13 @@ export function PageSkeleton({
   withHeader = variant !== "shell",
 }: PageSkeletonProps) {
   const productPage = variant === "product" || variant === "product-edit";
+  const variantForm = variant === "variant-form";
   return (
     <Stack
       data-testid="page-skeleton"
       data-skeleton-variant={variant}
       gap={productPage ? "xl" : "lg"}
+      p={variantForm ? "lg" : undefined}
       role="status"
       aria-busy="true"
       aria-label={label}
@@ -760,14 +821,14 @@ export function PageSkeleton({
               <Skeleton height={productPage ? 40 : 36} width="58%" />
               {productPage ? (
                 <Text size="sm" c="dimmed">{label}</Text>
-              ) : (
+              ) : !variantForm && (
                 <Skeleton height={16} width="76%" />
               )}
             </Stack>
             {!productPage && (
               <Group gap="xs">
-                {variant === "variant" ? (
-                  [0, 1, 2].map((action) => (
+                {variant === "variant" || variantForm ? (
+                  (variantForm ? [0, 1] : [0, 1, 2]).map((action) => (
                     <Skeleton key={action} height={40} width={82} />
                   ))
                 ) : (
@@ -784,7 +845,7 @@ export function PageSkeleton({
           )}
         </Stack>
       )}
-      {(!productPage || !withHeader) && <Text size="xs" c="dimmed">{label}</Text>}
+      {((!productPage && !variantForm) || !withHeader) && <Text size="xs" c="dimmed">{label}</Text>}
       <Stack gap="xl" aria-hidden="true">
         <PageBody variant={variant} />
       </Stack>
