@@ -682,7 +682,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       imageId: string;
       url: string;
     };
-    await expect(page.getByText("Imagen verificada")).toBeVisible({
+    await expect(page.getByText("Imagen verificada", { exact: true })).toBeVisible({
       timeout: 15_000,
     });
     expect(attempt).toBe(2);
