@@ -676,4 +676,202 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
     );
     expect(screen.getByText("Imagen asociada y verificada")).toBeTruthy();
   });
+
+  it("G6-04 (Diálogos en modo API): refresca detalle al abrir para evitar verde obsoleto en producto y variante", async () => {
+    const { CatalogServicesContext } = await import(
+      "../services/CatalogServicesContext"
+    );
+    const { DataModeContext } = await import(
+      "../../../app/config/DataModeContext"
+    );
+    const { VariantActivationDialog } = await import(
+      "../components/VariantActivationDialog"
+    );
+    const { VariantReactivationDialog } = await import(
+      "../components/VariantReactivationDialog"
+    );
+    const { mapVariant } = await import("../adapters/httpCatalogMapper");
+
+    const prep = {
+      productId: "prod-g6-04",
+      hasVariants: true,
+      pricing: { status: "COMPLETED" as const, manualRetryAllowed: false, code: null },
+      inventario: null,
+      variantes: [
+        {
+          variantId: "var-g6-04",
+          sku: "SKU-VAR-04",
+          inventario: {
+            status: "COMPLETED" as const,
+            manualRetryAllowed: false,
+            code: null,
+          },
+        },
+      ],
+    };
+
+    // mapVariant interpreta tanto image_verified como alias imageVerified
+    const mappedSnakeFalse = mapVariant(
+      {
+        variant_id: "var-g6-04",
+        sku: "SKU-VAR-04",
+        status: "BORRADOR",
+        images: ["https://assets.local.test/catalog/products/abc/v.png"],
+        image_verified: false,
+        imageVerified: true,
+      },
+      "prod-g6-04",
+      prep,
+      [],
+    );
+    expect(mappedSnakeFalse.imageVerified).toBe(false);
+
+    const mappedCamelTrue = mapVariant(
+      {
+        variant_id: "var-g6-04",
+        sku: "SKU-VAR-04",
+        status: "BORRADOR",
+        images: ["https://assets.local.test/catalog/products/abc/v.png"],
+        imageVerified: true,
+      },
+      "prod-g6-04",
+      prep,
+      [],
+    );
+    expect(mappedCamelTrue.imageVerified).toBe(true);
+
+    const staleProduct = {
+      ...initialProducts[0]!,
+      id: "prod-g6-04",
+      hasVariants: false,
+      status: "INACTIVO" as const,
+      physicalProfile: { pesoKg: 1, largoCm: 10, anchoCm: 10, altoCm: 10 },
+      preparation: {
+        ...prep,
+        hasVariants: false,
+        inventario: {
+          status: "COMPLETED" as const,
+          manualRetryAllowed: false,
+          code: null,
+        },
+      },
+      variants: [],
+      images: [
+        {
+          url: "https://assets.local.test/catalog/products/abc/p.png",
+          imageId: "11111111-1111-4111-8111-111111111111",
+          verified: true,
+          principal: true,
+        },
+      ],
+    };
+    const freshUnverifiedProduct = {
+      ...staleProduct,
+      images: [{ ...staleProduct.images[0]!, verified: false }],
+    };
+
+    const staleVariant = {
+      variantId: "var-g6-04",
+      productId: "prod-g6-04",
+      sku: "SKU-VAR-04",
+      status: "BORRADOR" as const,
+      catalogVersion: 1,
+      identifyingAttributes: [],
+      nonIdentifyingAttributes: [],
+      images: ["https://assets.local.test/catalog/products/abc/v.png"],
+      imageUrl: "https://assets.local.test/catalog/products/abc/v.png",
+      imageVerified: true,
+      physicalProfile: { pesoKg: 1, largoCm: 10, anchoCm: 10, altoCm: 10 },
+      inventoryPreparationStatus: "COMPLETED" as const,
+      inventoryStatus: "COMPLETED" as const,
+      inventoryManualRetryAllowed: false,
+      inventoryPreparationCode: null,
+    };
+    const freshUnverifiedVariant = { ...staleVariant, imageVerified: false };
+
+    const getById = vi.fn(async () => freshUnverifiedProduct);
+    const getVariantById = vi.fn(async () => freshUnverifiedVariant);
+    const services = {
+      catalog: {
+        activate: vi.fn(),
+        reactivate: vi.fn(),
+        activateVariant: vi.fn(),
+        reactivateVariant: vi.fn(),
+        getById,
+        getVariantById,
+      },
+    } as never;
+
+    const prodView = render(
+      <DataModeContext.Provider value="api">
+        <CatalogServicesContext.Provider value={services}>
+          <MantineProvider>
+            <ProductActivationDialog
+              product={staleProduct}
+              opened
+              onCancel={() => {}}
+              onSuccess={() => {}}
+            />
+          </MantineProvider>
+        </CatalogServicesContext.Provider>
+      </DataModeContext.Provider>,
+    );
+    expect(
+      await screen.findByText(/Sin verificar — reemplaza con imagen subida/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Registrada y verificada/i)).toBeNull();
+    expect(getById).toHaveBeenCalledWith(
+      "prod-g6-04",
+      undefined,
+      expect.any(AbortSignal),
+    );
+    prodView.unmount();
+
+    const varActView = render(
+      <DataModeContext.Provider value="api">
+        <CatalogServicesContext.Provider value={services}>
+          <MantineProvider>
+            <VariantActivationDialog
+              product={staleProduct}
+              variant={staleVariant}
+              opened
+              onCancel={() => {}}
+              onSuccess={() => {}}
+            />
+          </MantineProvider>
+        </CatalogServicesContext.Provider>
+      </DataModeContext.Provider>,
+    );
+    expect(
+      await screen.findByText(/Sin verificar — reemplaza con imagen subida/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/^Verificada$/i)).toBeNull();
+    expect(getVariantById).toHaveBeenCalledWith(
+      "prod-g6-04",
+      "var-g6-04",
+      undefined,
+      expect.any(AbortSignal),
+    );
+    varActView.unmount();
+
+    render(
+      <DataModeContext.Provider value="api">
+        <CatalogServicesContext.Provider value={services}>
+          <MantineProvider>
+            <VariantReactivationDialog
+              product={staleProduct}
+              variant={{ ...staleVariant, status: "INACTIVA" }}
+              opened
+              onCancel={() => {}}
+              onSuccess={() => {}}
+            />
+          </MantineProvider>
+        </CatalogServicesContext.Provider>
+      </DataModeContext.Provider>,
+    );
+    expect(
+      await screen.findByText(/Sin verificar — reemplaza con imagen subida/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/^Verificada$/i)).toBeNull();
+  });
 });

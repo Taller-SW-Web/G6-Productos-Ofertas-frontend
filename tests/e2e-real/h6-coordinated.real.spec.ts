@@ -1284,7 +1284,10 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     }
   });
 
-  test("G6-04 HTTP real: imagen asociada eliminada físicamente impide reactivación", async ({ request }) => {
+  test("G6-04 real PG17 + Storage aislado: detalle, checklist UI, reactivación 422 y update() activo para producto y variante", async ({
+    page,
+    request,
+  }) => {
     const env = assertRealStackPreflight();
     const token = await issueTokenFromTrustedG7(
       env.g7ApiBase,
@@ -1299,11 +1302,23 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       "Content-Type": "application/json",
     });
 
-    // 1. P2-05 (G6-06): descargar plantilla ejemplo v2, inyectar maestros e imagen reales y someter a importación Bulk.
-    const slug = `cat-tpl-${randomUUID().slice(0, 6)}`;
+    const removeIsolatedFixtureObject = (objectPath: string) => {
+      expect(env.catalogImageDir).toBeTruthy();
+      const root = resolve(env.catalogImageDir!);
+      expect(root).toMatch(/g6-e2e-catalog-images-/);
+      const target = resolve(root, objectPath);
+      expect(target.startsWith(root + sep)).toBe(true);
+      unlinkSync(target);
+    };
+
+    const slug = `cat-g604-${randomUUID().slice(0, 6)}`;
     const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
       headers: jsonHeaders(),
-      data: { nombre: `Cat Tpl ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+      data: {
+        nombre: `Cat G604 ${slug}`,
+        slugConfirmado: slug,
+        categoriaPadreId: null,
+      },
     });
     expect([200, 201]).toContain(catRes.status());
     const { categoriaId } = (await catRes.json()) as { categoriaId: string };
@@ -1315,8 +1330,12 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
       headers: authHeaders(),
       multipart: {
-        nombre: `Marca Tpl ${randomUUID().slice(0, 6)}`,
-        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+        nombre: `Marca G604 ${randomUUID().slice(0, 6)}`,
+        logo: {
+          name: "logo.png",
+          mimeType: "image/png",
+          buffer: readFileSync(logoPath),
+        },
       },
     });
     expect([200, 201]).toContain(brandRes.status());
@@ -1324,42 +1343,407 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
 
     const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
       headers: jsonHeaders(),
-      data: { nombre: `Tipo Tpl ${randomUUID().slice(0, 6)}` },
+      data: { nombre: `Tipo G604 ${randomUUID().slice(0, 6)}` },
     });
     expect([200, 201]).toContain(typeRes.status());
-    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+    const { tipoProductoId, schemaVersion } = (await typeRes.json()) as {
+      tipoProductoId: string;
+      schemaVersion: number;
+    };
 
+    const charRes = await request.post(`${env.gatewayUrl}/api/v1/caracteristicas`, {
+      headers: jsonHeaders(),
+      data: {
+        nombre: `Color G604 ${randomUUID().slice(0, 6)}`,
+        tipo: "TEXTO",
+        unidadMedida: null,
+      },
+    });
+    expect([200, 201]).toContain(charRes.status());
+    const { caracteristicaId, nombre: charNombre } = (await charRes.json()) as {
+      caracteristicaId: string;
+      nombre: string;
+    };
 
-    const image = await uploadManagedImage(request, env.gatewayUrl, token, "missing-object");
+    const assocRes = await request.post(
+      `${env.gatewayUrl}/api/v1/tipos-producto/${encodeURIComponent(tipoProductoId)}/caracteristicas`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          caracteristicaId,
+          obligatoria: false,
+          schemaVersion,
+        },
+      },
+    );
+    expect([200, 201]).toContain(assocRes.status());
+
+    // === A. PRODUCTO SIMPLE (pasos 1-5 y paso 7) ===
+    const prodImg = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "g604-product",
+    );
     const created = await request.post(`${env.gatewayUrl}/api/v1/productos`, {
-      headers: jsonHeaders(), data: {
-        nombre: "Producto con imagen eliminada", descripcion: "Regresión de disponibilidad física",
-        categoriaId, marcaId, tipoProductoId, skuBase: `MISSING-${randomUUID().slice(0, 8)}`,
-        tieneVariantes: false, precioBaseInicial: 50,
-        imagenes: [{ imageId: image.imageId, principal: true }],
-        perfilFisico: { pesoKg: 1, dimensionesCm: { largo: 10, ancho: 10, alto: 10 } },
+      headers: jsonHeaders(),
+      data: {
+        nombre: "Producto G6-04 Storage",
+        descripcion: "Regresión completa de disponibilidad física",
+        categoriaId,
+        marcaId,
+        tipoProductoId,
+        skuBase: `G604-P-${randomUUID().slice(0, 8)}`,
+        tieneVariantes: false,
+        precioBaseInicial: 50,
+        imagenes: [{ imageId: prodImg.imageId, principal: true }],
+        perfilFisico: {
+          pesoKg: 1,
+          dimensionesCm: { largo: 10, ancho: 10, alto: 10 },
+        },
       },
     });
     expect(created.status()).toBe(201);
-    const { product_id: productId } = await created.json() as { product_id: string };
-    const state = async (action: string) => {
-      const detail = await request.get(`${env.gatewayUrl}/api/v1/productos/administracion/${productId}`, { headers: authHeaders() });
-      expect(detail.status()).toBe(200);
-      const dto = await detail.json() as { catalogVersion: number };
-      return request.post(`${env.gatewayUrl}/api/v1/productos/${productId}/${action}`, { headers: jsonHeaders(), data: { catalogVersion: dto.catalogVersion } });
+    const { product_id: productId } = (await created.json()) as {
+      product_id: string;
     };
-    await expect.poll(async () => (await state("activar")).status(), { timeout: 35_000, intervals: [1000] }).toBe(200);
-    expect((await state("desactivar")).status()).toBe(200);
-    // Delete only the fixture created by this test, in the runner's isolated temp directory.
-    expect(env.catalogImageDir).toBeTruthy();
-    const root = resolve(env.catalogImageDir!);
-    expect(root).toMatch(/g6-e2e-catalog-images-/);
-    const target = resolve(root, image.objectPath);
-    expect(target.startsWith(root + sep)).toBe(true);
-    unlinkSync(target);
-    const rejected = await state("reactivar");
-    expect(rejected.status()).toBe(422);
-    expect(await rejected.json()).toMatchObject({ code: "DATOS_INCOMPLETOS" });
+
+    const readAdminProduct = async () => {
+      const detail = await request.get(
+        `${env.gatewayUrl}/api/v1/productos/administracion/${productId}`,
+        { headers: authHeaders() },
+      );
+      expect(detail.status()).toBe(200);
+      return (await detail.json()) as {
+        catalogVersion: number;
+        estado: string;
+        imagenes: Array<{ url: string; imageId: string | null; verified: boolean }>;
+      };
+    };
+
+    // 1. Comprueba verified: true en el detalle administrativo mientras el archivo existe.
+    const detailBefore = await readAdminProduct();
+    expect(detailBefore.imagenes[0]?.imageId).toBe(prodImg.imageId);
+    expect(detailBefore.imagenes[0]?.verified).toBe(true);
+
+    const productState = async (action: string) => {
+      const dto = await readAdminProduct();
+      return request.post(
+        `${env.gatewayUrl}/api/v1/productos/${productId}/${action}`,
+        { headers: jsonHeaders(), data: { catalogVersion: dto.catalogVersion } },
+      );
+    };
+    await expect
+      .poll(async () => (await productState("activar")).status(), {
+        timeout: 35_000,
+        intervals: [1000],
+      })
+      .toBe(200);
+
+    // 7a. Actualización de producto ACTIVO con imagen disponible -> 200 OK.
+    const activeBeforeDelete = await readAdminProduct();
+    const validActivePatch = await request.patch(
+      `${env.gatewayUrl}/api/v1/productos/${productId}`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          catalogVersion: activeBeforeDelete.catalogVersion,
+          nombre: "Producto G6-04 Actualizado Con Objeto",
+        },
+      },
+    );
+    expect(validActivePatch.status()).toBe(200);
+
+    // 2. Elimina físicamente el objeto del Storage aislado y comprueba que la asociación SQL sigue presente.
+    removeIsolatedFixtureObject(prodImg.objectPath);
+    const sqlProdCheck = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: {
+        sql: `SELECT id::text AS id, status, product_id::text AS product_id
+              FROM catalog.catalog_managed_images
+              WHERE id = '${prodImg.imageId}'::uuid`,
+      },
+    });
+    expect(sqlProdCheck.ok()).toBe(true);
+    const sqlProdRows = (await sqlProdCheck.json()) as {
+      rows: Array<{ id: string; status: string; product_id: string | null }>;
+    };
+    expect(sqlProdRows.rows).toHaveLength(1);
+    expect(sqlProdRows.rows[0]?.status).toBe("ASOCIADA");
+    expect(sqlProdRows.rows[0]?.product_id).toBe(productId);
+
+    // 7b. Actualización de producto ACTIVO con imagen físicamente ausente -> rechazada.
+    const activeAfterDelete = await readAdminProduct();
+    const rejectedActivePatch = await request.patch(
+      `${env.gatewayUrl}/api/v1/productos/${productId}`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          catalogVersion: activeAfterDelete.catalogVersion,
+          nombre: "Producto G6-04 Debe Rechazar Sin Objeto",
+        },
+      },
+    );
+    expect(rejectedActivePatch.status()).toBe(400);
+    expect(await rejectedActivePatch.json()).toMatchObject({
+      code: "VALIDACION",
+    });
+
+    // 3. El detalle administrativo ahora reporta verified: false conservando imageId.
+    expect(activeAfterDelete.imagenes[0]?.imageId).toBe(prodImg.imageId);
+    expect(activeAfterDelete.imagenes[0]?.verified).toBe(false);
+
+    // Desactiva para probar diálogo de reactivación y rechazo HTTP 422.
+    expect((await productState("desactivar")).status()).toBe(200);
+
+    // 4. Abre el diálogo de activación/reactivación después de la eliminación: ya no aparece en verde.
+    await page.goto(`${env.viteOrigin}/productos/${productId}`);
+    await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.getByRole("button", { name: "Reactivar producto" }).click();
+    const prodDialog = page.getByRole("dialog");
+    await expect(prodDialog).toBeVisible({ timeout: 15_000 });
+    await expect(
+      prodDialog.getByText(/Sin verificar — reemplaza con imagen subida/i),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      prodDialog.getByText(/Registrada y verificada/i),
+    ).toHaveCount(0);
+
+    // 5. Solicita la reactivación y verifica el rechazo HTTP 422.
+    const rejectedProdReactivate = await productState("reactivar");
+    expect(rejectedProdReactivate.status()).toBe(422);
+    expect(await rejectedProdReactivate.json()).toMatchObject({
+      code: "DATOS_INCOMPLETOS",
+    });
+
+    // === B. VARIANTE (paso 6 y paso 7) ===
+    const parentImg = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "g604-parent",
+    );
+    const varImg = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "g604-variant",
+    );
+    const draftVarImg = await uploadManagedImage(
+      request,
+      env.gatewayUrl,
+      token,
+      "g604-variant-draft",
+    );
+
+    const parentCreateRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          nombre: "Producto Con Variantes G6-04",
+          descripcion: "Padre para regresión de variantes",
+          categoriaId,
+          marcaId,
+          tipoProductoId,
+          skuBase: `G604-VP-${randomUUID().slice(0, 8)}`,
+          tieneVariantes: true,
+          precioBaseInicial: 70,
+          imagenes: [{ imageId: parentImg.imageId, principal: true }],
+        },
+      },
+    );
+    expect(parentCreateRes.status()).toBe(201);
+    const { product_id: parentId } = (await parentCreateRes.json()) as {
+      product_id: string;
+    };
+
+    const createVariant = async (colorValue: string, imageId: string) => {
+      const res = await request.post(
+        `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes`,
+        {
+          headers: jsonHeaders(),
+          data: {
+            sku: `G604-V-${randomUUID().slice(0, 8)}`,
+            atributosIdentificadores: [
+              {
+                caracteristica_id: caracteristicaId,
+                nombre: charNombre,
+                valor: colorValue,
+              },
+            ],
+            imageId,
+            perfilFisico: {
+              pesoKg: 1.2,
+              dimensionesCm: { largo: 12, ancho: 12, alto: 12 },
+            },
+          },
+        },
+      );
+      expect(res.status()).toBe(201);
+      return (await res.json()) as {
+        variant_id: string;
+        catalog_version: number;
+      };
+    };
+
+    const activeVar = await createVariant("Azul", varImg.imageId);
+    const draftVar = await createVariant("Verde", draftVarImg.imageId);
+
+    const readVariantDetail = async (vid: string) => {
+      const res = await request.get(
+        `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes/${vid}`,
+        { headers: authHeaders() },
+      );
+      expect(res.status()).toBe(200);
+      return (await res.json()) as {
+        variant_id: string;
+        catalog_version: number;
+        status: string;
+        image_verified?: boolean;
+        imageVerified?: boolean;
+      };
+    };
+
+    // Detalle de variante reporta verificación positiva mientras el objeto existe.
+    const varBefore = await readVariantDetail(activeVar.variant_id);
+    expect(varBefore.image_verified).toBe(true);
+    expect(varBefore.imageVerified).toBe(true);
+
+    // Activar variante y comprobar actualización de variante ACTIVA con objeto disponible -> 200.
+    await expect
+      .poll(
+        async () =>
+          (
+            await request.post(
+              `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes/${activeVar.variant_id}/activar`,
+              { headers: authHeaders() },
+            )
+          ).status(),
+        { timeout: 35_000, intervals: [1000] },
+      )
+      .toBe(200);
+
+    const varActiveBefore = await readVariantDetail(activeVar.variant_id);
+    const validVariantPatch = await request.patch(
+      `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes/${activeVar.variant_id}`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          catalogVersion: varActiveBefore.catalog_version,
+          perfilFisico: {
+            pesoKg: 1.5,
+            dimensionesCm: { largo: 15, ancho: 15, alto: 15 },
+          },
+        },
+      },
+    );
+    expect(validVariantPatch.status()).toBe(200);
+
+    // Eliminar físicamente el objeto de la variante activa y comprobar que la fila SQL sigue ASOCIADA.
+    removeIsolatedFixtureObject(varImg.objectPath);
+    const sqlVarCheck = await request.post(`${env.g5SeedOrigin}/__test/pg-query`, {
+      data: {
+        sql: `SELECT id::text AS id, status, variant_id::text AS variant_id
+              FROM catalog.catalog_managed_images
+              WHERE id = '${varImg.imageId}'::uuid`,
+      },
+    });
+    expect(sqlVarCheck.ok()).toBe(true);
+    const sqlVarRows = (await sqlVarCheck.json()) as {
+      rows: Array<{ id: string; status: string; variant_id: string | null }>;
+    };
+    expect(sqlVarRows.rows).toHaveLength(1);
+    expect(sqlVarRows.rows[0]?.status).toBe("ASOCIADA");
+    expect(sqlVarRows.rows[0]?.variant_id).toBe(activeVar.variant_id);
+
+    // Actualización de variante ACTIVA con objeto físicamente ausente -> rechazada.
+    const varActiveAfter = await readVariantDetail(activeVar.variant_id);
+    expect(varActiveAfter.image_verified).toBe(false);
+    expect(varActiveAfter.imageVerified).toBe(false);
+
+    const rejectedVariantPatch = await request.patch(
+      `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes/${activeVar.variant_id}`,
+      {
+        headers: jsonHeaders(),
+        data: {
+          catalogVersion: varActiveAfter.catalog_version,
+          perfilFisico: {
+            pesoKg: 2.0,
+            dimensionesCm: { largo: 16, ancho: 16, alto: 16 },
+          },
+        },
+      },
+    );
+    expect(rejectedVariantPatch.status()).toBe(400);
+    expect(await rejectedVariantPatch.json()).toMatchObject({
+      code: "VALIDACION",
+    });
+
+    // Desactivar variante y comprobar diálogo de reactivación + rechazo HTTP 422.
+    const deactVarRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes/${activeVar.variant_id}/desactivar`,
+      { headers: authHeaders() },
+    );
+    expect(deactVarRes.status()).toBe(200);
+
+    // Cargar detalle de variante BORRADOR mientras el objeto existe, eliminar sin recargar y abrir VariantActivationDialog (sin verde obsoleto).
+    const draftVarBefore = await readVariantDetail(draftVar.variant_id);
+    expect(draftVarBefore.image_verified).toBe(true);
+    expect(draftVarBefore.imageVerified).toBe(true);
+
+    await page.goto(
+      `${env.viteOrigin}/productos/${parentId}/variantes/${draftVar.variant_id}`,
+    );
+    await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
+      timeout: 20_000,
+    });
+    const activateVariantBtn = page.getByRole("button", {
+      name: "Activar Variante",
+    });
+    await expect(activateVariantBtn).toBeVisible({ timeout: 20_000 });
+
+    removeIsolatedFixtureObject(draftVarImg.objectPath);
+    const draftVarDetail = await readVariantDetail(draftVar.variant_id);
+    expect(draftVarDetail.image_verified).toBe(false);
+    expect(draftVarDetail.imageVerified).toBe(false);
+
+    await activateVariantBtn.click();
+    const varActDialog = page.getByRole("dialog");
+    await expect(varActDialog).toBeVisible({ timeout: 15_000 });
+    await expect(
+      varActDialog.getByText(/Sin verificar — reemplaza con imagen subida/i),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(varActDialog.getByText(/^Verificada$/i)).toHaveCount(0);
+
+    // También comprobar diálogo de reactivación de variante INACTIVA (VariantReactivationDialog) en UI.
+    await page.goto(
+      `${env.viteOrigin}/productos/${parentId}/variantes/${activeVar.variant_id}`,
+    );
+    await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.getByRole("button", { name: "Reactivar", exact: true }).click();
+    const varReactDialog = page.getByRole("dialog");
+    await expect(varReactDialog).toBeVisible({ timeout: 15_000 });
+    await expect(
+      varReactDialog.getByText(/Sin verificar — reemplaza con imagen subida/i),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(varReactDialog.getByText(/^Verificada$/i)).toHaveCount(0);
+
+    // Solicita reactivación de la variante -> rechazo HTTP 422.
+    const rejectedVarReactivate = await request.post(
+      `${env.gatewayUrl}/api/v1/productos/${parentId}/variantes/${activeVar.variant_id}/reactivar`,
+      { headers: authHeaders() },
+    );
+    expect(rejectedVarReactivate.status()).toBe(422);
+    expect(await rejectedVarReactivate.json()).toMatchObject({
+      code: "DATOS_INCOMPLETOS",
+    });
   });
 
 });

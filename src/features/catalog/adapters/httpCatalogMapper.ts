@@ -88,7 +88,10 @@ export function mapVariant(value: unknown, productId: string, preparation: Produ
     catalogVersion: dto.catalog_version === undefined ? null : integer(dto.catalog_version), identifyingAttributes: mapCommercialAttributes(dto.identifying_attributes ?? [], schemas),
     nonIdentifyingAttributes: mapCommercialAttributes(dto.non_identifying_attributes ?? [], schemas), images, imageUrl: images[0] ?? "",
     ...(typeof dto.image_id === "string" ? { imageId: dto.image_id } : {}),
-    imageVerified: dto.image_verified === true,
+    imageVerified:
+      typeof dto.image_verified === "boolean"
+        ? dto.image_verified
+        : dto.imageVerified === true,
     physicalProfile: dto.physical_profile === undefined ? undefined : physical(dto.physical_profile), inventoryPreparationStatus: prep.inventario.status,
     inventoryStatus: prep.inventario.status, inventoryManualRetryAllowed: prep.inventario.manualRetryAllowed,
     inventoryPreparationCode: prep.inventario.code };
