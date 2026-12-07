@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from "react";
 import { Alert, Badge, Group, List, Stack, Text, ThemeIcon } from "@mantine/core";
-import { IconCheck, IconClock, IconInfoCircle, IconX } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck, IconClock, IconInfoCircle, IconX } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
+import { ImageAvailabilityError } from "./ImageAvailabilityError";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import type {
   ProductDetailView,
@@ -128,7 +129,8 @@ export function VariantActivationDialog({
       opened={opened}
       title="Activar Variante (SKU)"
       confirmLabel={isUnknown(product.id, activeVariant.variantId) ? "Consultar estado" : "Activar Variante"}
-      submitting={loading || refreshing}
+      submitting={loading}
+      confirmDisabled={refreshing || (refreshFailed && !isUnknown(product.id, activeVariant.variantId))}
       onCancel={handleClose}
       onConfirm={handleConfirm}
     >
@@ -171,6 +173,10 @@ export function VariantActivationDialog({
                   <ThemeIcon color="gray" size={18} radius="xl">
                     <IconClock size={12} />
                   </ThemeIcon>
+                ) : refreshFailed ? (
+                  <ThemeIcon color="orange" size={18} radius="xl">
+                    <IconAlertCircle size={12} />
+                  </ThemeIcon>
                 ) : hasImage ? (
                   <ThemeIcon color="teal" size={18} radius="xl">
                     <IconCheck size={12} />
@@ -186,6 +192,10 @@ export function VariantActivationDialog({
               {refreshing ? (
                 <Text span c="dimmed" fw={600}>
                   Verificando disponibilidad...
+                </Text>
+              ) : refreshFailed ? (
+                <Text span c="orange" fw={600}>
+                  Consulta fallida
                 </Text>
               ) : hasImage ? (
                 <Text span c="teal" fw={600}>
@@ -269,6 +279,7 @@ export function VariantActivationDialog({
           </Text>
         </Alert>
 
+        {refreshFailed && <ImageAvailabilityError onRetry={() => setOpenCycle((cycle) => cycle + 1)} />}
         {error && (
           <FeedbackAlert semantic="error" title="No se pudo activar la variante">
             {error}

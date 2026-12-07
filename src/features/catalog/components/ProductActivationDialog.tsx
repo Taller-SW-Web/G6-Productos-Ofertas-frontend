@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from "react";
 import { Alert, Badge, Group, List, Stack, Text, ThemeIcon } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconClock, IconX } from "@tabler/icons-react";
+import { IconAlertCircle, IconAlertTriangle, IconCheck, IconClock, IconX } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
+import { ImageAvailabilityError } from "./ImageAvailabilityError";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import type { ProductDetailView } from "../services/catalogRepository";
 import { useCatalogServices } from "../hooks/useCatalogServices";
@@ -147,7 +148,8 @@ export function ProductActivationDialog({
       opened={opened}
       title={actionTitle}
       confirmLabel={isUnknownError || isUnknown(activeProduct.id) ? "Consultar estado" : actionTitle}
-      submitting={submitting || reconciling || refreshing}
+      submitting={submitting || reconciling}
+      confirmDisabled={refreshing || (refreshFailed && !isUnknownError && !isUnknown(activeProduct.id))}
       onCancel={handleClose}
       onConfirm={handleConfirm}
     >
@@ -187,12 +189,14 @@ export function ProductActivationDialog({
           <List.Item
             icon={
               <ThemeIcon
-                color={refreshing ? "gray" : hasImage ? "green" : "red"}
+                color={refreshing ? "gray" : refreshFailed ? "orange" : hasImage ? "green" : "red"}
                 size={18}
                 radius="xl"
               >
                 {refreshing ? (
                   <IconClock size={12} />
+                ) : refreshFailed ? (
+                  <IconAlertCircle size={12} />
                 ) : hasImage ? (
                   <IconCheck size={12} />
                 ) : (
@@ -204,7 +208,9 @@ export function ProductActivationDialog({
             Imagen de publicación (
             {refreshing
               ? "Verificando disponibilidad..."
-              : hasImage
+              : refreshFailed
+                ? "Consulta fallida"
+                : hasImage
                 ? "Registrada y verificada"
                 : hasAnyImage
                   ? "Sin verificar — reemplaza con imagen subida"
@@ -296,6 +302,7 @@ export function ProductActivationDialog({
           </Alert>
         )}
 
+        {refreshFailed && <ImageAvailabilityError onRetry={() => setOpenCycle((cycle) => cycle + 1)} />}
         {error && (
           <FeedbackAlert semantic="error" title="No se pudo activar el producto">
             {error}

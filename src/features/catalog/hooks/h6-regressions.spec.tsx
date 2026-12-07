@@ -5,6 +5,11 @@ import { MantineProvider } from "@mantine/core";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { CatalogImageUploadField } from "../components/CatalogImageUploadField";
 import { ProductActivationDialog } from "../components/ProductActivationDialog";
+import { VariantActivationDialog } from "../components/VariantActivationDialog";
+import { VariantReactivationDialog } from "../components/VariantReactivationDialog";
+import { CatalogError, type VariantDetailView } from "../services/catalogRepository";
+import { CatalogServicesContext } from "../services/CatalogServicesContext";
+import { DataModeContext } from "../../../app/config/DataModeContext";
 import { ProductFormFields } from "../components/ProductFormFields";
 import type { ProductFormData } from "./useProductForm";
 import { mapProduct } from "../adapters/httpCatalogMapper";
@@ -29,6 +34,75 @@ Object.defineProperty(window, "matchMedia", {
     addEventListener() {},
     removeEventListener() {},
   }),
+});
+
+describe("G6-04 · reintento de disponibilidad", () => {
+  afterEach(cleanup);
+
+  it.each([
+    ["producto", ProductActivationDialog, "Activar producto"],
+    ["variante", VariantActivationDialog, "Activar Variante"],
+    ["reactivación", VariantReactivationDialog, "Reactivar Variante"],
+  ] as const)("distingue HTTP 503 de una imagen no verificada en %s", async (_target, Dialog, confirmLabel) => {
+    const imageUrl = "https://assets.local.test/catalog/products/abc/image.png";
+    const product = {
+      ...initialProducts[0]!,
+      status: "BORRADOR" as const,
+      images: [{ url: imageUrl, principal: true, verified: true }],
+    };
+    const variant: VariantDetailView = {
+      variantId: "variant-g6-04",
+      productId: product.id,
+      sku: "VAR-G6-04",
+      status: Dialog === VariantReactivationDialog ? "INACTIVA" : "BORRADOR",
+      identifyingAttributes: [],
+      nonIdentifyingAttributes: [],
+      images: [imageUrl],
+      imageUrl,
+      imageVerified: true,
+      catalogVersion: 1,
+      physicalProfile: { pesoKg: 1, largoCm: 10, anchoCm: 10, altoCm: 10 },
+      inventoryStatus: "COMPLETED",
+      inventoryPreparationStatus: "COMPLETED",
+      inventoryManualRetryAllowed: false,
+      inventoryPreparationCode: null,
+    };
+    const unavailable = new CatalogError("server", "HTTP 503");
+    const getById = vi.fn().mockRejectedValueOnce(unavailable).mockResolvedValueOnce(product);
+    const getVariantById = vi.fn().mockRejectedValueOnce(unavailable).mockResolvedValueOnce(variant);
+    const mutate = vi.fn();
+    const services = {
+      catalog: {
+        getById, getVariantById,
+        activate: mutate, reactivate: mutate,
+        activateVariant: mutate, reactivateVariant: mutate,
+      },
+    } as never;
+
+    render(
+      <DataModeContext.Provider value="api">
+        <CatalogServicesContext.Provider value={services}>
+          <MantineProvider>
+            <Dialog product={product} variant={variant} opened onCancel={() => {}} onSuccess={() => {}} />
+          </MantineProvider>
+        </CatalogServicesContext.Provider>
+      </DataModeContext.Provider>,
+    );
+
+    expect(await screen.findByText("No se pudo verificar la disponibilidad de la imagen")).toBeTruthy();
+    expect(screen.queryByText(/reemplaza con imagen/i)).toBeNull();
+    expect(screen.queryByText(/Registrada y verificada|^Verificada$/i)).toBeNull();
+    const confirm = screen.getByRole<HTMLButtonElement>("button", { name: confirmLabel });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(confirm);
+    expect(mutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar verificación" }));
+    expect(await screen.findByText(/Registrada y verificada|^Verificada$/i)).toBeTruthy();
+    expect(screen.queryByText("No se pudo verificar la disponibilidad de la imagen")).toBeNull();
+    expect(Dialog === ProductActivationDialog ? getById : getVariantById).toHaveBeenCalledTimes(2);
+    expect(mutate).not.toHaveBeenCalled();
+  });
 });
 globalThis.ResizeObserver = class {
   observe() {}
