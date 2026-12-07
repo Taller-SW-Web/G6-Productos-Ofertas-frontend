@@ -241,13 +241,9 @@ async function verifyCommercialCopy(allowTaxonomyMockNotice = false) {
       path: "/inventario/umbrales",
       mockCheck: async (p) => {
         await p.getByRole("heading", { level: 1 }).waitFor();
-        assert.ok(await p.getByRole("heading", { level: 1 }).isVisible());
-        const form = p.locator("main form, [role='form']").first();
-        const hasForm = (await form.count()) > 0;
-        const hasInput =
-          (await p.getByRole("spinbutton").count()) > 0 ||
-          (await p.getByRole("textbox").count()) > 0;
-        assert.ok(hasForm || hasInput, "Umbrales: debe tener formulario de umbral global");
+        const threshold = p.getByLabel("Umbral global de stock bajo", { exact: true });
+        await threshold.waitFor();
+        assert.ok(await threshold.isVisible(), "Umbrales: debe tener formulario de umbral global");
       },
     },
     {

@@ -1,7 +1,8 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Box, Button, Group, Stack, Text } from "@mantine/core";
+import { Box, Button, Group, Stack } from "@mantine/core";
 import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
-import { FeedbackAlert, PageHeader } from "../../../components/shared";
+import { FeedbackAlert, PageHeader, PageSkeleton, UnsavedChangesModal } from "../../../components/shared";
+import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
 import { useVariantDetail } from "../hooks/useVariantDetail";
 import { useVariantForm } from "../hooks/useVariantForm";
 import { VariantFormFields } from "../components/VariantFormFields";
@@ -13,13 +14,7 @@ export function VariantEditPage() {
   const { product, variant, loading, error } = useVariantDetail(productId, variantId);
 
   if (loading) {
-    return (
-      <Box p="lg">
-        <Text size="sm" c="dimmed">
-          Cargando variante para edición...
-        </Text>
-      </Box>
-    );
+    return <PageSkeleton variant="variant-form" label="Cargando variante para edición…" />;
   }
 
   if (error || !product || !variant) {
@@ -42,6 +37,7 @@ export function VariantEditPage() {
 
   return (
     <VariantEditContent
+      key={variantId}
       productId={productId!}
       variantId={variantId!}
       product={product}
@@ -69,12 +65,19 @@ function VariantEditContent({
   const form = useVariantForm({
     parentProduct: product,
     initialVariant: variant,
-    onSuccess: onNavigateBack,
   });
+  const guard = useUnsavedChangesGuard(form.isDirty, form.submitting);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    const saved = await form.handleSubmit(event);
+    if (saved) {
+      guard.allowNavigation();
+      onNavigateBack();
+    }
+  };
 
   return (
     <Box p="lg">
-      <form onSubmit={form.handleSubmit}>
+      <form noValidate onSubmit={submit}>
         <PageHeader
           title={`Editar Variante: ${variant.sku}`}
           breadcrumbs={[
@@ -97,7 +100,7 @@ function VariantEditContent({
               <Button
                 type="submit"
                 loading={form.submitting}
-                disabled={form.schemaLoading || Boolean(form.schemaError) || form.writeOutcomeUnknown}
+                disabled={form.saveDisabled}
                 leftSection={<IconCheck size={16} />}
               >
                 Guardar Cambios
@@ -125,12 +128,18 @@ function VariantEditContent({
             >
               Cancelar
             </Button>
-            <Button type="submit" loading={form.submitting}>
+            <Button type="submit" loading={form.submitting} disabled={form.saveDisabled}>
               Guardar Cambios
             </Button>
           </Group>
         </Stack>
       </form>
+      <UnsavedChangesModal
+        opened={guard.blocked}
+        submitting={form.submitting}
+        onStay={guard.stay}
+        onDiscard={guard.discard}
+      />
     </Box>
   );
 }

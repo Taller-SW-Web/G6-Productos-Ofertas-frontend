@@ -116,7 +116,7 @@ try {
         await page.getByLabel("SKU Base").fill("SKU-CONTRACT");
         await page.getByLabel("Precio base inicial (S/.)").fill("20");
         await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
-        await page.getByText(/Ese SKU ya está registrado/).waitFor();
+        await page.getByRole("paragraph").filter({ hasText: /Ese SKU ya está registrado/ }).waitFor();
         check(fixture.state.calls.filter(c => c.method === "POST" && c.path === "/api/v1/productos").length === 1, "escritura nunca se repite");
         await visit(page, base, "/cupones");
         await page.getByRole("heading", { name: "Cupones de descuento", exact: true }).waitFor();

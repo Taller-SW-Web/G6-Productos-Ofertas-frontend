@@ -88,10 +88,38 @@
 }
 .skeleton {
   &::before {
-    background: var(--po-subtle);
+    background: var(--po-border);
   }
   &::after {
     background: var(--po-border);
+  }
+  &[data-visible]::after {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--po-surface) 45%,
+      var(--po-surface) 55%,
+      transparent 100%
+    );
+    animation: skeleton-shimmer 1.8s linear infinite;
+    transform: translateX(-100%);
+    will-change: transform;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-visible]::after {
+      animation: none;
+      background: var(--po-border);
+      transform: none;
+      will-change: auto;
+    }
+  }
+}
+@keyframes skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }
 .actionIcon {

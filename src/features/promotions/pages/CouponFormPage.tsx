@@ -8,11 +8,12 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { Button, Skeleton, Stack, Text } from "@mantine/core";
+import { Button, Stack, Text } from "@mantine/core";
 import {
   EmptyState,
   FeedbackAlert,
   PageHeader,
+  PageSkeleton,
 } from "../../../components/shared";
 import { CouponForm } from "../components/CouponForm";
 import { CouponSummary } from "../components/CouponSummary";
@@ -29,10 +30,7 @@ export function CouponFormPage() {
   const state = useCoupon(couponId, services.coupons, 0);
   if (couponId && state.status === "loading")
     return (
-      <Stack role="status">
-        <Text>Cargando cupón…</Text>
-        <Skeleton height={240} />
-      </Stack>
+      <PageSkeleton variant="coupon-form" label="Cargando cupón…" />
     );
   if (couponId && state.status === "error")
     return (

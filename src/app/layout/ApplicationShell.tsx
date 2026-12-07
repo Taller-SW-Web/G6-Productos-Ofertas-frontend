@@ -1,18 +1,31 @@
 import { Suspense } from "react";
-import { AppShell, Box, Burger, Button, Group, Stack, Text } from "@mantine/core";
+import { AppShell, Box, Burger, Button, Group, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconLogout } from "@tabler/icons-react";
 import { useAuthSession } from "../config/useAuthSession";
-import { Outlet } from "react-router-dom";
+import { Outlet, useMatches } from "react-router-dom";
 import { tokens } from "../../theme/tokens";
 import brandLogo from "../../assets/brand/INKA_ATHLETICS.svg";
 import { ApplicationNavigation } from "../navigation/ApplicationNavigation";
 import classes from "../app.module.css";
 import { CommercialModeGate } from "../config/CommercialModeGate";
 import { TaxonomyModeGate } from "../config/TaxonomyModeGate";
+import { PageSkeleton } from "../../components/shared";
+import { ProductsListLoading } from "../../features/catalog/components/ProductsListLoading";
+import type { RouteLoadingHandle } from "../routes/routeLoading";
 
 export function ApplicationShell() {
   const { session, view } = useAuthSession();
+  const loadingRoutes = useMatches().flatMap(({ id, handle }) => {
+    const family = (handle as RouteLoadingHandle | undefined)?.loadingFamily;
+    return family ? [{ id, family }] : [];
+  });
+  const loadingFamily = loadingRoutes.at(-1)?.family;
+  const fallback = loadingFamily === "product-list" ? <ProductsListLoading /> : loadingFamily ? (
+    <div data-route-loading={loadingFamily}>
+      <PageSkeleton variant={loadingFamily} label="Cargando página…" />
+    </div>
+  ) : <VisuallyHidden role="status">Cargando página…</VisuallyHidden>;
   const [menuOpened, { toggle: toggleMenu, close: closeMenu }] = useDisclosure(false);
   return (
     <AppShell
@@ -48,13 +61,7 @@ export function ApplicationShell() {
         </Stack>
       </AppShell.Navbar>
       <AppShell.Main id="contenido" style={{ minWidth: 0 }}>
-        <Suspense
-          fallback={
-            <Text size="sm" role="status">
-              Cargando página…
-            </Text>
-          }
-        >
+        <Suspense key={loadingRoutes[0]?.id} fallback={fallback}>
           <CommercialModeGate>
             <TaxonomyModeGate>
               <Outlet />

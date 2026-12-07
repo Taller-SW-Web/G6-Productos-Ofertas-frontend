@@ -9,7 +9,9 @@ import "@fontsource/oswald/latin-700.css";
 import "../../src/theme/global.css";
 import { theme, cssVariablesResolver } from "../../src/theme/theme";
 import { DataModeContext } from "../../src/app/config/DataModeContext";
+import { AdminApiContext } from "../../src/app/config/AdminApiContext";
 import { resetInventoryRepository } from "../../src/features/inventory/services/inventoryProvider";
+import type { StockFiltersQuery } from "../../src/features/inventory/services/inventoryTypes";
 import {
   AlternateInventoryRepository,
   type AlternateInventoryAudit,
@@ -18,6 +20,7 @@ import {
 declare global {
   interface Window {
     inventoryAudit: AlternateInventoryAudit;
+    releaseInventoryPage?: () => void;
   }
 }
 
@@ -30,6 +33,27 @@ repository.audit.empty = params.get("empty") === "1";
 repository.audit.failCategories = params.get("fail-categories") === "1";
 repository.audit.failBrands = params.get("fail-brands") === "1";
 repository.audit.failLocations = params.get("fail-locations") === "1";
+const paginatedStock = params.get("stock-pagination") === "1";
+if (paginatedStock) {
+  const response = new Promise<void>((resolve) => { window.releaseInventoryPage = resolve; });
+  Object.assign(repository, {
+    async getStockPage(filters: StockFiltersQuery, page: number, pageSize: number) {
+      await response;
+      const [fixture] = await repository.getStockItems(filters);
+      const total = 30;
+      const offset = (page - 1) * pageSize;
+      const count = Math.max(0, Math.min(pageSize, total - offset));
+      return {
+        items: fixture ? Array.from({ length: count }, (_, index) => ({
+          ...fixture,
+          sku: `PAG-STOCK-${offset + index + 1}`,
+        })) : [],
+        total,
+        pages: Math.ceil(total / pageSize),
+      };
+    },
+  });
+}
 
 // Inyectar el repositorio alternativo en el singleton
 resetInventoryRepository(repository);
@@ -44,8 +68,10 @@ createRoot(document.getElementById("root")!).render(
     cssVariablesResolver={cssVariablesResolver}
     forceColorScheme="light"
   >
-    <DataModeContext.Provider value="mock">
-      <App />
+    <DataModeContext.Provider value={paginatedStock ? "api" : "mock"}>
+      <AdminApiContext.Provider value={paginatedStock}>
+        <App />
+      </AdminApiContext.Provider>
     </DataModeContext.Provider>
   </MantineProvider>,
 );
