@@ -180,7 +180,6 @@ test.describe("MK-010 Tipos de producto y esquemas de caracteristicas", () => {
       const c = await characteristicService.crear({
         nombre: `Caract Extra QA ${i}`,
         tipo: "TEXTO",
-        estado: "Activo",
       });
       await productTypeService.asociarCaracteristica({
         tipoProductoId: tipo.tipoProductoId,
@@ -192,7 +191,6 @@ test.describe("MK-010 Tipos de producto y esquemas de caracteristicas", () => {
     const c21 = await characteristicService.crear({
       nombre: "Caract 21 Rebasada QA",
       tipo: "TEXTO",
-      estado: "Activo",
     });
 
     await expect(

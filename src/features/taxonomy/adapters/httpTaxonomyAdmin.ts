@@ -170,6 +170,7 @@ export function createHttpCharacteristicRepository(transport: TaxonomyGatewayTra
             tipo: d.tipo,
             estado: d.estado,
             unidad: d.unidad,
+            ...(d.valores ? { valores: d.valores } : {}),
           };
         },
       );

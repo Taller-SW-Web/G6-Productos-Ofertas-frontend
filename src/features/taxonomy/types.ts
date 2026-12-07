@@ -166,7 +166,6 @@ export interface CharacteristicCatalogConfig {
 export interface CharacteristicCreateInput {
   nombre: string;
   tipo: CharacteristicType;
-  estado: CharacteristicStatus;
   unidad?: string;
   valores?: string[];
 }
@@ -177,6 +176,7 @@ export interface CharacteristicCreateResult {
   tipo: CharacteristicType;
   estado: CharacteristicStatus;
   unidad?: string;
+  valores?: CharacteristicValue[];
 }
 
 // S03/S06 (Editar y Detalle) — single characteristic. SPEC-009 defines the type as

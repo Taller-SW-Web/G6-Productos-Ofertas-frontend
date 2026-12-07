@@ -682,7 +682,9 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       imageId: string;
       url: string;
     };
-    await expect(page.getByText("Imagen verificada", { exact: true })).toBeVisible({
+    await expect(
+      page.getByText("Archivo validado · pendiente de guardar/asociar", { exact: true }),
+    ).toBeVisible({
       timeout: 15_000,
     });
     expect(attempt).toBe(2);
@@ -971,5 +973,202 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
         { timeout: 25_000, intervals: [500, 1000, 1500] },
       )
       .toBe(true);
+  });
+
+  test("P1-02 / P2-05 UI real /precios/importar y descarga/prevalidación de plantilla Bulk ejemplo con maestros reales", async ({
+    page,
+    request,
+  }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+    const authHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+    });
+    const jsonHeaders = () => ({
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    });
+
+    // 1. P2-05 (G6-06): descargar plantilla ejemplo v2, inyectar maestros e imagen reales y someter a importación Bulk.
+    const slug = `cat-tpl-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat Tpl ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: authHeaders(),
+      multipart: {
+        nombre: `Marca Tpl ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo Tpl ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+
+    const imgUpload = await request.post(`${env.gatewayUrl}/api/v1/productos/imagenes`, {
+      headers: { ...authHeaders(), "Idempotency-Key": randomUUID() },
+      multipart: {
+        archivo: { name: "tpl.png", mimeType: "image/png", buffer: PNG_1X1 },
+      },
+    });
+    expect(imgUpload.status()).toBe(201);
+    const { url: managedImageUrl } = (await imgUpload.json()) as { url: string };
+
+    const tplRes = await request.get(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=csv&tipo=ejemplo`,
+      { headers: authHeaders() },
+    );
+    expect(tplRes.status()).toBe(200);
+    const tplCsv = await tplRes.text();
+    const tplLines = tplCsv.trim().split(/\r?\n/);
+    expect(tplLines.length).toBeGreaterThanOrEqual(2);
+    const bulkSku = `TPL-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const cols = tplLines[1]!.split(",");
+    cols[0] = bulkSku;
+    cols[1] = `Prod Plantilla ${bulkSku}`;
+    cols[3] = categoriaId;
+    cols[4] = marcaId;
+    cols[5] = tipoProductoId;
+    cols[9] = managedImageUrl;
+    const readyBulkCsv = [tplLines[0], cols.join(",")].join("\r\n") + "\r\n";
+
+    const bulkAdmit = await request.post(
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`,
+      {
+        headers: { ...authHeaders(), "Idempotency-Key": randomUUID() },
+        multipart: {
+          archivo: {
+            name: "plantilla-real.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(readyBulkCsv, "utf8"),
+          },
+          modo: "ALTA",
+        },
+      },
+    );
+    expect(bulkAdmit.status()).toBe(202);
+    const { batch_id: bulkBatchId } = (await bulkAdmit.json()) as { batch_id: string };
+    await expect
+      .poll(
+        async () => {
+          const st = await request.get(
+            `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones/${encodeURIComponent(bulkBatchId)}`,
+            { headers: authHeaders() },
+          );
+          return st.ok() ? ((await st.json()) as { status: string }).status : "ERR";
+        },
+        { timeout: 35_000, intervals: [500, 1000, 1500] },
+      )
+      .toBe("COMPLETED");
+
+    // 2. P1-02: Recorrido UI /precios/importar con pérdida de respuesta 202, recarga y recuperación con misma Idempotency-Key.
+    const priceSku = `UIP-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const priceProdId = randomUUID();
+    const seedProd = await request.post(`${env.g5SeedOrigin}/__test/catalog-active-product`, {
+      data: {
+        productId: priceProdId,
+        skuBase: priceSku,
+        categoriaId,
+        marcaId,
+        tipoProductoId,
+      },
+    });
+    expect(seedProd.status()).toBe(201);
+    const seedPrice = await request.patch(
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(priceSku)}`,
+      {
+        headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
+        data: {
+          accionPrecioOferta: "CONSERVAR",
+          priceVersion: 0,
+          precioRegular: 75,
+          moneda: "PEN",
+          motivoCambio: "SEED_UI_IMPORT",
+        },
+      },
+    );
+    expect(seedPrice.status()).toBe(200);
+    const seededPrice = (await seedPrice.json()) as { price_version: number };
+
+    const uiCsv = [
+      "sku,channelId,priceVersion,precioRegular,accionPrecioOferta,precioOferta,moneda,motivoCambio",
+      `${priceSku},,${seededPrice.price_version},120.00,CONSERVAR,,PEN,UI Import P1-02`,
+    ].join("\r\n") + "\r\n";
+
+    await page.goto(`${env.viteOrigin}/precios/importar`);
+    await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    const sentKeys: string[] = [];
+    let postAttempt = 0;
+    await page.route("**/api/v1/precios/importaciones", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      postAttempt += 1;
+      sentKeys.push(route.request().headers()["idempotency-key"] ?? "");
+      if (postAttempt === 1) {
+        await route.fetch();
+        await route.abort("timedout");
+        return;
+      }
+      await route.continue();
+    });
+
+    const csvInput = page.locator('input[type="file"]');
+    await csvInput.setInputFiles({
+      name: "ui-import-p1-02.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(uiCsv, "utf8"),
+    });
+    await page.getByRole("radio", { name: "Permitir resultados parciales" }).check();
+    await page.getByRole("button", { name: "Prevalidar archivo" }).click();
+    await expect(page.getByText(/Total publicado: 1 filas/)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Confirmar importación" }).click();
+
+    await expect(page.getByText("Importación previa pendiente de verificación")).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(sentKeys).toHaveLength(1);
+
+    // Recargar página y restaurar sesión: el bloqueo y la clave K1 deben persistir.
+    await page.reload();
+    await loginViaReactUi(page, "gestor@example.test");
+    await expect(page.getByText("Importación previa pendiente de verificación")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Re-seleccionar el mismo CSV y política y reintentar: debe enviar exactamente la misma clave K1.
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "ui-import-p1-02.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(uiCsv, "utf8"),
+    });
+    await page.getByRole("radio", { name: "Permitir resultados parciales" }).check();
+    await page.getByRole("button", { name: "Prevalidar archivo" }).click();
+    await expect(page.getByText(/Total publicado: 1 filas/)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Confirmar importación" }).click();
+    await expect(page.getByText(/Referencia del lote:/)).toBeVisible({ timeout: 15_000 });
+
+    expect(sentKeys).toHaveLength(2);
+    expect(sentKeys[1]).toBe(sentKeys[0]);
   });
 });

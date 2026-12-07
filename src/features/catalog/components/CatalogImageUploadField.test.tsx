@@ -97,4 +97,76 @@ describe("CatalogImageUploadField", () => {
     expect(keys[1]).toBeTruthy();
     expect(keys[1]).not.toBe(keys[0]);
   });
+
+  it("distingue subida PENDIENTE de imagen asociada y verificada, y oculta insignia positiva si falla la vista previa (P2-07)", async () => {
+    const onChange = vi.fn();
+    const uploadImage = vi.fn().mockResolvedValue({
+      imageId: "33333333-3333-4333-8333-333333333333",
+      objectPath: "products/actor/33333333-3333-4333-8333-333333333333.png",
+      url: "https://assets.local.test/catalog/products/actor/33333333-3333-4333-8333-333333333333.png",
+      mimeType: "image/png",
+      sizeBytes: 68,
+      status: "PENDIENTE" as const,
+      verified: true,
+    });
+
+    const view = render(
+      <MantineProvider>
+        <CatalogImageUploadField
+          label="Imagen principal"
+          onChange={onChange}
+          uploadImage={uploadImage}
+        />
+      </MantineProvider>,
+    );
+
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "nueva.png", {
+      type: "image/png",
+      lastModified: 1700000001000,
+    });
+    fireEvent.change(screen.getByLabelText("Imagen principal"), {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    view.rerender(
+      <MantineProvider>
+        <CatalogImageUploadField
+          label="Imagen principal"
+          imageId="33333333-3333-4333-8333-333333333333"
+          imageUrl="https://assets.local.test/catalog/products/actor/33333333-3333-4333-8333-333333333333.png"
+          verified={true}
+          onChange={onChange}
+          uploadImage={uploadImage}
+        />
+      </MantineProvider>,
+    );
+    expect(
+      screen.getByText("Archivo validado · pendiente de guardar/asociar"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Imagen asociada y verificada")).toBeNull();
+
+    // Si falla la vista previa, no mantiene insignia positiva.
+    const img = screen.getByAltText("Vista previa de imagen de catálogo");
+    fireEvent.error(img);
+    expect(screen.getByText("Vista previa no disponible")).toBeTruthy();
+    expect(
+      screen.queryByText("Archivo validado · pendiente de guardar/asociar"),
+    ).toBeNull();
+
+    // Una imagen ya persistida (sin subida pendiente) muestra "Imagen asociada y verificada".
+    view.unmount();
+    render(
+      <MantineProvider>
+        <CatalogImageUploadField
+          label="Imagen principal"
+          imageId="44444444-4444-4444-8444-444444444444"
+          imageUrl="https://assets.local.test/catalog/products/actor/44444444-4444-4444-8444-444444444444.png"
+          verified={true}
+          onChange={onChange}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.getByText("Imagen asociada y verificada")).toBeTruthy();
+  });
 });

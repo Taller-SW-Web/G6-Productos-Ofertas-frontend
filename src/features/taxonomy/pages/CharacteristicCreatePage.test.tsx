@@ -8,14 +8,23 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-const crearMock = vi.hoisted(() => vi.fn());
+const useCreateState = vi.hoisted(() => ({
+  crearMock: vi.fn(),
+  creado: null as null | {
+    id: string;
+    nombre: string;
+    tipo: "TEXTO" | "NUMERO" | "LISTA";
+    estado: "Activo" | "Inactivo";
+    valores?: Array<{ valorId: string; nombre: string; estado: "Activo" | "Inactivo"; version?: number }>;
+  },
+}));
 
 vi.mock("../hooks/useCreateCharacteristic", () => ({
   useCreateCharacteristic: () => ({
-    phase: "editando",
+    phase: useCreateState.creado ? "creado" : "editando",
     error: null,
-    creado: null,
-    crear: crearMock,
+    creado: useCreateState.creado,
+    crear: useCreateState.crearMock,
     reiniciar: vi.fn(),
     reconciliar: vi.fn(),
   }),
@@ -41,23 +50,29 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
-describe("CharacteristicCreatePage (G6-16)", () => {
+describe("CharacteristicCreatePage (G6-16 / P1-03 / P2-01)", () => {
   beforeEach(() => {
-    crearMock.mockReset();
+    useCreateState.crearMock.mockReset();
+    useCreateState.creado = null;
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it("exige al menos un valor en LISTA, rechaza duplicados, permite reordenar 3 valores y envía el orden elegido", async () => {
-    render(
+  it("no ofrece selector de estado inicial ignorado, exige >= 1 valor LISTA, rechaza duplicados, reordena 3 valores y muestra valores confirmados", async () => {
+    const view = render(
       <MemoryRouter>
         <MantineProvider>
           <CharacteristicCreatePage />
         </MantineProvider>
       </MemoryRouter>,
     );
+
+    expect(screen.queryByRole("combobox", { name: "Estado inicial" })).toBeNull();
+    expect(
+      screen.getByText(/Toda característica se crea en estado Activo/i),
+    ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/Nombre/i), {
       target: { value: "Acabado" },
@@ -92,13 +107,36 @@ describe("CharacteristicCreatePage (G6-16)", () => {
     fireEvent.click(submit);
 
     await waitFor(() => {
-      expect(crearMock).toHaveBeenCalledWith({
+      expect(useCreateState.crearMock).toHaveBeenCalledWith({
         nombre: "Acabado",
         tipo: "LISTA",
-        estado: "Activo",
         unidad: undefined,
         valores: ["Azul", "Rojo", "Verde"],
       });
     });
+
+    // P2-01: muestra valores reales confirmados en el orden persistido.
+    useCreateState.creado = {
+      id: "char-1",
+      nombre: "Acabado",
+      tipo: "LISTA",
+      estado: "Activo",
+      valores: [
+        { valorId: "v1", nombre: "Azul", estado: "Activo", version: 0 },
+        { valorId: "v2", nombre: "Rojo", estado: "Activo", version: 0 },
+        { valorId: "v3", nombre: "Verde", estado: "Activo", version: 0 },
+      ],
+    };
+    view.rerender(
+      <MemoryRouter>
+        <MantineProvider>
+          <CharacteristicCreatePage />
+        </MantineProvider>
+      </MemoryRouter>,
+    );
+    const confirmedGroup = screen.getByLabelText("Valores iniciales confirmados");
+    expect(confirmedGroup.textContent).toContain("Azul");
+    expect(confirmedGroup.textContent).toContain("Rojo");
+    expect(confirmedGroup.textContent).toContain("Verde");
   });
 });

@@ -199,12 +199,16 @@ export function CampaignFormPage() {
               {
                 inputMode: "decimal",
                 rightSection:
-                  draft.discountType === "percentage" ? "%" : undefined,
+                  draft.discountType === "percentage"
+                    ? "%"
+                    : draft.discountType === "amount"
+                      ? "PEN"
+                      : undefined,
                 description:
                   draft.discountType === "percentage"
                     ? "Ej.: 15 o 0,8 (%). Mayor que cero y hasta 100 %."
                     : draft.discountType === "amount"
-                      ? "Monto fijo positivo. Moneda no informada por esta consulta."
+                      ? "Monto fijo positivo en soles (PEN / S/). Ej.: 25 o 12,50."
                       : "Selecciona el tipo de beneficio.",
               },
             )}

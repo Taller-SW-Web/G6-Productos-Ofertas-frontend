@@ -186,6 +186,9 @@ test("MK-009: characteristic creation form exposes the expected fields", async (
   await expect(page.getByRole("combobox", { name: "Tipo" })).toBeVisible();
   await expect(
     page.getByRole("combobox", { name: "Estado inicial" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/Toda característica se crea en estado Activo/i),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Crear característica", exact: true }),

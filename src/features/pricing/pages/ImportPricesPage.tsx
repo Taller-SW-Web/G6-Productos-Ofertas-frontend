@@ -68,6 +68,33 @@ function ImportPricesPreview() {
       requiresTarget={false}
     >
       <UnsavedPriceGuard blocker={blocker} busy={form.busy} />
+      {form.pendingIntent && (
+        <FeedbackAlert
+          semantic="warning"
+          title="Importación previa pendiente de verificación"
+          actions={
+            <Group gap="sm">
+              <Button
+                variant="outline"
+                size="xs"
+                component={Link}
+                to="/precios/lotes"
+              >
+                Consultar lotes
+              </Button>
+              <Button
+                variant="subtle"
+                size="xs"
+                onClick={form.discardPendingIntent}
+              >
+                Descartar bloqueo tras verificar
+              </Button>
+            </Group>
+          }
+        >
+          {`La admisión para «${form.pendingIntent.fileName}» conserva su clave de idempotencia protegida. Vuelve a seleccionar el mismo archivo y política para reintentar sin duplicar el lote, o verifica el estado en el monitor de lotes.`}
+        </FeedbackAlert>
+      )}
       <Stepper active={form.admit.result ? 2 : form.step}>
         <Stepper.Step
           label="Archivo y validación"

@@ -91,7 +91,7 @@ test.describe("P0 — Integración transversal completa de módulos con persiste
         mimeType: "image/png",
         buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       });
-    await expect(page.getByText("Imagen verificada")).toBeVisible();
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.28");
     await page.getByRole("textbox", { name: "Largo (cm)" }).fill("32");

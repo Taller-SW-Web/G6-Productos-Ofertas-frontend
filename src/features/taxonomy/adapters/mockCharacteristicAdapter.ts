@@ -399,7 +399,7 @@ export const mockCharacteristicAdapter: CharacteristicRepository = {
       id: generarId(input.nombre),
       nombre: input.nombre,
       tipo: input.tipo,
-      estado: input.estado,
+      estado: "Activo",
       unidad,
       valoresActivos:
         input.tipo === "LISTA" ? contarActivos(valoresIniciales) : 0,
@@ -419,6 +419,7 @@ export const mockCharacteristicAdapter: CharacteristicRepository = {
       tipo: registro.tipo,
       estado: registro.estado,
       unidad: registro.unidad,
+      ...(registro.valores ? { valores: registro.valores } : {}),
     };
   },
 

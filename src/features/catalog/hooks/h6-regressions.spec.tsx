@@ -366,7 +366,6 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
     const created = await mockCharacteristicAdapter.crear({
       nombre: "Material H6",
       tipo: "LISTA",
-      estado: "Activo",
       valores: ["Algodón", "Poliéster"],
     });
     const detail = await mockCharacteristicAdapter.obtener(created.id);
@@ -675,6 +674,6 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
         />
       </MantineProvider>,
     );
-    expect(screen.getByText("Imagen verificada")).toBeTruthy();
+    expect(screen.getByText("Imagen asociada y verificada")).toBeTruthy();
   });
 });

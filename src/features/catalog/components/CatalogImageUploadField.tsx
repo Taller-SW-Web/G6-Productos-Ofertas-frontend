@@ -63,6 +63,7 @@ export function CatalogImageUploadField({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewBroken, setPreviewBroken] = useState(false);
+  const [uploadedStatus, setUploadedStatus] = useState<"PENDIENTE" | "ASOCIADA" | null>(null);
 
   const uploader = uploadImage ?? services?.catalog.uploadProductImage;
   const trimmedUrl = (imageUrl ?? "").trim();
@@ -110,12 +111,14 @@ export function CatalogImageUploadField({
     setUploading(true);
     try {
       const uploaded = await uploader(file, idempotencyKeyRef.current);
+      setUploadedStatus(uploaded.status === "ASOCIADA" ? "ASOCIADA" : "PENDIENTE");
       onChange({
         imageId: uploaded.imageId,
         imageUrl: uploaded.url,
         verified: uploaded.verified,
       });
     } catch (reason) {
+      setUploadedStatus(null);
       // Limpia la clave tras un fallo para que un nuevo intento explícito del usuario
       // genere una intención durable nueva y no choque con 409 IDEMPOTENCY_CONFLICT.
       lastFileKeyRef.current = null;
@@ -144,14 +147,24 @@ export function CatalogImageUploadField({
             size="xs"
             variant="light"
             color={
-              isVerified ? "teal" : isLegacyUnverified ? "orange" : "yellow"
+              previewBroken || isLegacyUnverified
+                ? "orange"
+                : uploadedStatus === "PENDIENTE"
+                  ? "blue"
+                  : isVerified
+                    ? "teal"
+                    : "yellow"
             }
           >
-            {isVerified
-              ? "Imagen verificada"
-              : isLegacyUnverified
-                ? "Imagen histórica sin verificar — reemplaza con una subida"
-                : "Verificación pendiente"}
+            {previewBroken
+              ? "Vista previa no disponible"
+              : uploadedStatus === "PENDIENTE"
+                ? "Archivo validado · pendiente de guardar/asociar"
+                : isVerified
+                  ? "Imagen asociada y verificada"
+                  : isLegacyUnverified
+                    ? "Imagen histórica sin verificar — reemplaza con una subida"
+                    : "Verificación pendiente"}
           </Badge>
         )}
       </Group>
@@ -203,6 +216,7 @@ export function CatalogImageUploadField({
               idempotencyKeyRef.current = undefined;
               setUploadError(null);
               setPreviewBroken(false);
+              setUploadedStatus(null);
               onChange({ imageId: undefined, imageUrl: "", verified: undefined });
             }}
           >

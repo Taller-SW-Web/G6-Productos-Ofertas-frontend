@@ -14,7 +14,6 @@ import {
   etiquetaTipoCaracteristica,
 } from "../services/characteristicPresentation";
 import type {
-  CharacteristicStatus,
   CharacteristicType,
 } from "../types";
 
@@ -22,11 +21,6 @@ const tipos: { value: CharacteristicType; label: string }[] = [
   { value: "TEXTO", label: "Texto" },
   { value: "NUMERO", label: "Número" },
   { value: "LISTA", label: "Lista" },
-];
-
-const estados: { value: CharacteristicStatus; label: string }[] = [
-  { value: "Activo", label: "Activo" },
-  { value: "Inactivo", label: "Inactivo" },
 ];
 
 export function CharacteristicCreatePage() {
@@ -37,7 +31,6 @@ export function CharacteristicCreatePage() {
   const [nombre, setNombre] = useState("");
   const [tipo, setTipo] = useState<CharacteristicType>("TEXTO");
   const [unidad, setUnidad] = useState("");
-  const [estado, setEstado] = useState<CharacteristicStatus>("Activo");
   const [valores, setValores] = useState<string[]>([]);
   const [nuevoValor, setNuevoValor] = useState("");
   const [valorError, setValorError] = useState<string | null>(null);
@@ -92,7 +85,6 @@ export function CharacteristicCreatePage() {
     setNombre("");
     setTipo("TEXTO");
     setUnidad("");
-    setEstado("Activo");
     setValores([]);
     setNuevoValor("");
     setValorError(null);
@@ -124,7 +116,6 @@ export function CharacteristicCreatePage() {
     crear({
       nombre: nombreLimpio,
       tipo,
-      estado,
       unidad: tipo === "NUMERO" ? unidadLimpia : undefined,
       ...(tipo === "LISTA" && valores.length > 0 ? { valores } : {}),
     });
@@ -158,7 +149,23 @@ export function CharacteristicCreatePage() {
               </Group>
             }
           >
-            {`Se creó «${creado.nombre}» de tipo ${etiquetaTipoCaracteristica[creado.tipo]}.`}
+            <Stack gap="xs">
+              <Text size="sm">
+                {`Se creó «${creado.nombre}» de tipo ${etiquetaTipoCaracteristica[creado.tipo]} en estado Activo.`}
+              </Text>
+              {creado.tipo === "LISTA" && creado.valores && creado.valores.length > 0 && (
+                <Group gap="xs" aria-label="Valores iniciales confirmados">
+                  <Text size="xs" fw={600}>
+                    Valores confirmados:
+                  </Text>
+                  {creado.valores.map((item) => (
+                    <Badge key={item.valorId} variant="light">
+                      {item.nombre}
+                    </Badge>
+                  ))}
+                </Group>
+              )}
+            </Stack>
           </FeedbackAlert>
         ) : (
           <>
@@ -290,20 +297,9 @@ export function CharacteristicCreatePage() {
                       )}
                     </Stack>
                   )}
-                  <Select
-                    label="Estado inicial"
-                    data={estados}
-                    value={estado}
-                    allowDeselect={false}
-                    disabled={guardando}
-                    onChange={(value) => {
-                      const opcion = estados.find(
-                        (item) => item.value === value,
-                      );
-                      if (!opcion) return;
-                      setEstado(opcion.value);
-                    }}
-                  />
+                  <Text size="xs" c="dimmed">
+                    Toda característica se crea en estado Activo y puede desactivarse posteriormente desde su detalle.
+                  </Text>
                   <FeedbackAlert
                     semantic="info"
                     title="Regla del tipo seleccionado"

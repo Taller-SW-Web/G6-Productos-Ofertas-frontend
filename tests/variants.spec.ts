@@ -102,7 +102,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
         mimeType: "image/png",
         buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       });
-    await expect(page.getByText("Imagen verificada")).toBeVisible();
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     // Fill physical dimensions in kg / cm
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.30");
@@ -273,7 +273,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
         mimeType: "image/png",
         buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       });
-    await expect(page.getByText("Imagen verificada")).toBeVisible();
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.32");
     await page.getByRole("textbox", { name: "Largo (cm)" }).fill("36");
@@ -285,7 +285,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await expect(page).toHaveURL(/\/productos\/PROD-RUN-001\/variantes\/nueva$/);
     await expect(page.getByRole("textbox", { name: "SKU de la Variante" })).toHaveAttribute("required", "");
     await expect(page.getByText("El SKU es obligatorio; ingrese un código único.")).toBeVisible();
-    await expect(page.getByText("Imagen verificada")).toBeVisible();
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Reemplazar imagen" })).toBeVisible();
   });
 
@@ -304,7 +304,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
         mimeType: "image/png",
         buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       });
-    await expect(page.getByText("Imagen verificada")).toBeVisible();
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     await page.getByRole("button", { name: "Guardar Variante" }).first().click();
     await expect(
@@ -325,7 +325,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
         mimeType: "image/png",
         buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       });
-    await expect(page.getByText("Imagen verificada")).toBeVisible();
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0");
     await page.getByRole("button", { name: "Guardar Variante" }).first().click();
 
@@ -485,7 +485,7 @@ for (const variant of variantRoutes) {
           mimeType: "image/png",
           buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
         });
-      await expect(page.getByText("Imagen verificada")).toBeVisible();
+      await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     } else {
       await fillComplementary(page);
     }
