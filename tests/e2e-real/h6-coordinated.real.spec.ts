@@ -1697,7 +1697,6 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     await page.goto(
       `${env.viteOrigin}/productos/${parentId}/variantes/${draftVar.variant_id}`,
     );
-    await loginViaReactUi(page, "gestor@example.test");
     await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
       timeout: 20_000,
     });
@@ -1723,7 +1722,6 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     await page.goto(
       `${env.viteOrigin}/productos/${parentId}/variantes/${activeVar.variant_id}`,
     );
-    await loginViaReactUi(page, "gestor@example.test");
     await expect(page.getByText("Sesión de Gestor Comercial E2E")).toBeVisible({
       timeout: 20_000,
     });
