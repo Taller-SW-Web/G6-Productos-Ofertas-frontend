@@ -836,7 +836,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(seedProd.status()).toBe(201);
 
     const seedPriceRes = await request.patch(
-      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(sku)}`,
       {
         headers: { ...jsonHeaders(), "Idempotency-Key": randomUUID() },
         data: {
@@ -877,7 +877,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     };
     expect(prevalidated.valid).toBe(false);
     expect(prevalidated.total_rows).toBe(2);
-    expect((prevalidated.errors ?? []).length).toBeGreaterThanOrEqual(1);
+    expect(prevalidated.errors ?? []).toHaveLength(1);
 
     const idempotencyKey = `imp-g6-09-${randomUUID()}`;
     const admitRes1 = await request.post(`${env.gatewayUrl}/api/v1/precios/importaciones`, {
@@ -933,7 +933,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(terminalBatch?.failed_rows).toBe(1);
 
     const updatedPriceRes = await request.get(
-      `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
+      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(sku)}`,
       { headers: authHeaders() },
     );
     expect(updatedPriceRes.status()).toBe(200);
