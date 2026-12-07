@@ -199,7 +199,7 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
   });
 
   describe("TAC-09 (P2) · Errores parciales de categorías y marcas", () => {
-    it("muestra un aviso parcial sin ocultar los filtros que sí cargaron", async ({
+    it("no advierte por categorías ni marcas en Control de stock y mantiene operativo el filtro de ubicación", async ({
       page,
     }: {
       page: Page;
@@ -208,16 +208,14 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
         "/tests/harness/inventory-adapter.html?path=/inventario&fail-categories=1&fail-brands=1",
       );
 
-      // Aviso parcial explícito
-      await expect(
-        page.getByText("No se pudieron cargar algunas opciones de filtro"),
-      ).toBeVisible();
-
-      // El filtro de ubicación (que sí cargó) sigue operativo
+      // El filtro de ubicación (que sí cargó y sí usa esta vista) sigue operativo
       const locationFilter = page.getByRole("combobox", {
         name: "Filtrar por ubicación",
       });
       await expect(locationFilter).toBeEnabled();
+      await expect(
+        page.getByText(/No se pudo cargar el filtro|No se pudieron cargar algunas opciones de filtro/),
+      ).toHaveCount(0);
       await locationFilter.click();
       await expect(
         page.getByRole("option", { name: "Tienda Cusco Imperial", exact: true }),
@@ -227,32 +225,26 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
   });
 
   describe("TAC-12 (P2) · Reintento de filtros sin recargar", () => {
-    it("permite reintentar categorías/marcas y recupera las opciones conservando los filtros", async ({
+    it("permite reintentar el filtro de ubicación y recupera las opciones conservando la vista", async ({
       page,
     }: {
       page: Page;
     }) => {
       await page.goto(
-        "/tests/harness/inventory-adapter.html?path=/inventario&fail-categories=1&fail-brands=1",
+        "/tests/harness/inventory-adapter.html?path=/inventario&fail-locations=1",
       );
 
       const notice = page.getByText(
-        "No se pudieron cargar algunas opciones de filtro",
+        "No se pudo cargar el filtro de ubicación",
       );
       await expect(notice).toBeVisible();
 
-      // Antes del reintento, el filtro que sí cargó sigue utilizable.
-      await expect(
-        page.getByRole("combobox", { name: "Filtrar por ubicación" }),
-      ).toBeEnabled();
-
-      // Las fuentes dejan de fallar y el usuario reintenta sin recargar.
+      // La fuente deja de fallar y el usuario reintenta sin recargar.
       await page.evaluate(() => {
         const audit = (
           window as unknown as { inventoryAudit: Record<string, boolean> }
         ).inventoryAudit;
-        audit.failCategories = false;
-        audit.failBrands = false;
+        audit.failLocations = false;
       });
       await page.getByRole("button", { name: "Reintentar filtros" }).click();
 
@@ -301,12 +293,13 @@ describe("Auditoría MK-016 · regresiones TAC-06…TAC-14", () => {
       );
 
       const notice = page.getByText(
-        "No se pudieron cargar algunas opciones de filtro",
+        "No se pudo cargar el filtro de ubicación",
       );
       await expect(notice).toBeVisible();
-      // El aviso nombra explícitamente la fuente que falló.
-      await expect(page.getByText(/^Ubicaciones:/)).toBeVisible();
-      // Y no inventa errores de las fuentes que sí cargaron.
+      await expect(
+        page.getByText(/Puedes seguir buscando por SKU y filtrando por estado/),
+      ).toBeVisible();
+      // No inventa errores de fuentes que no usa esta vista.
       await expect(page.getByText(/^Categorías:/)).toHaveCount(0);
       await expect(page.getByText(/^Marcas:/)).toHaveCount(0);
 
