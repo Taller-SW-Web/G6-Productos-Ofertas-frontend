@@ -1033,21 +1033,34 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     const { url: managedImageUrl } = (await imgUpload.json()) as { url: string };
 
     const tplRes = await request.get(
-      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=csv&tipo=ejemplo`,
+      `${env.gatewayUrl}/api/v1/carga-masiva/productos/plantilla?formato=CSV&tipo=ejemplo`,
       { headers: authHeaders() },
     );
     expect(tplRes.status()).toBe(200);
     const tplCsv = await tplRes.text();
     const tplLines = tplCsv.trim().split(/\r?\n/);
     expect(tplLines.length).toBeGreaterThanOrEqual(2);
+    const tplHeaders = tplLines[0]!.replace(/^\uFEFF/, "").split(",");
     const bulkSku = `TPL-${randomUUID().slice(0, 8).toUpperCase()}`;
     const cols = tplLines[1]!.split(",");
-    cols[0] = bulkSku;
-    cols[1] = `Prod Plantilla ${bulkSku}`;
-    cols[3] = categoriaId;
-    cols[4] = marcaId;
-    cols[5] = tipoProductoId;
-    cols[9] = managedImageUrl;
+    const setCol = (name: string, val: string) => {
+      const idx = tplHeaders.indexOf(name);
+      if (idx >= 0) cols[idx] = val;
+    };
+    setCol("operacion", "ALTA");
+    setCol("sku_base", bulkSku);
+    setCol("sku_variante", "");
+    setCol("nombre", `Prod Plantilla ${bulkSku}`);
+    setCol("descripcion", "Producto creado desde plantilla ejemplo oficial");
+    setCol("categoria_id", categoriaId);
+    setCol("marca_id", marcaId);
+    setCol("tipo_producto_id", tipoProductoId);
+    setCol("tiene_variantes", "false");
+    setCol("precio_regular", "49.90");
+    setCol("atributos_producto", "[]");
+    setCol("atributos_variante", "");
+    setCol("imagen_url", managedImageUrl);
+    setCol("stock_inicial", "5");
     const readyBulkCsv = [tplLines[0], cols.join(",")].join("\r\n") + "\r\n";
 
     const bulkAdmit = await request.post(
@@ -1060,7 +1073,6 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
             mimeType: "text/csv",
             buffer: Buffer.from(readyBulkCsv, "utf8"),
           },
-          modo: "ALTA",
         },
       },
     );
