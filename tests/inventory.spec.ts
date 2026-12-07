@@ -446,7 +446,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(page.getByText("Sin alertas operativas activas")).toBeVisible();
     await expect(page.getByText("0 alertas", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("Sin ubicaciones para los filtros aplicados"),
+      page.getByText("Sin datos de distribución por ubicación"),
     ).toBeVisible();
     await expect(
       page.getByText("Todavía no hay saldos registrados en inventario."),

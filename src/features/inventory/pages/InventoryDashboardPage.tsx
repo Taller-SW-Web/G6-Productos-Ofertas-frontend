@@ -386,6 +386,7 @@ export function InventoryDashboardPage() {
 
         {/* Zona 4: Distribución por ubicación */}
         <LocationDistributionTable
+          filtered={filters.locationId !== "all" || (mode !== "api" && (filters.category !== "all" || filters.brand !== "all"))}
           distribution={distribution}
           loading={aggregateLoading}
           error={sections.distribution.error}
