@@ -52,6 +52,7 @@ export const SQL_INVENTORY_BY_SERVICE = {
       { root: "backend", path: "apps/taxonomy-svc/migrations/0005_configurable_list_values.sql" },
       { root: "backend", path: "apps/taxonomy-svc/migrations-candidate/h5/0001_outbox_delivery.sql" },
       { root: "backend", path: "apps/taxonomy-svc/migrations/0007_taxonomy_function_search_path.sql" },
+      { root: "backend", path: "apps/taxonomy-svc/migrations/0008_characteristic_values_position.sql" },
     ],
   },
   catalog: {

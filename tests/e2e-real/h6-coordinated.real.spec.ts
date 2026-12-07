@@ -824,17 +824,13 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
 
     const sku = `IMP-${randomUUID().slice(0, 8).toUpperCase()}`;
     const prodId = randomUUID();
-    const seedProd = await request.post(`${env.g5SeedOrigin}/__test/seed/catalog-product`, {
+    const seedProd = await request.post(`${env.g5SeedOrigin}/__test/catalog-active-product`, {
       data: {
-        product: {
-          productId: prodId,
-          skuBase: sku,
-          nombre: `Producto Import ${sku}`,
-          estado: "ACTIVO",
-          categoriaId,
-          marcaId,
-          tipoProductoId,
-        },
+        productId: prodId,
+        skuBase: sku,
+        categoriaId,
+        marcaId,
+        tipoProductoId,
       },
     });
     expect(seedProd.status()).toBe(201);
@@ -876,11 +872,11 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(prevalidateRes.status()).toBe(200);
     const prevalidated = (await prevalidateRes.json()) as {
       valid?: boolean;
-      total?: number;
+      total_rows?: number;
       errors?: Array<unknown>;
     };
     expect(prevalidated.valid).toBe(false);
-    expect(prevalidated.total).toBe(2);
+    expect(prevalidated.total_rows).toBe(2);
     expect((prevalidated.errors ?? []).length).toBeGreaterThanOrEqual(1);
 
     const idempotencyKey = `imp-g6-09-${randomUUID()}`;
@@ -889,8 +885,8 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       multipart: { archivo: fileMultipart, allow_partial: "true" },
     });
     expect(admitRes1.status()).toBe(202);
-    const batch1 = (await admitRes1.json()) as { id: string; status: string };
-    expect(batch1.id).toBeTruthy();
+    const batch1 = (await admitRes1.json()) as { batch_id: string; status: string };
+    expect(batch1.batch_id).toBeTruthy();
 
     // Reintento con la misma Idempotency-Key devuelve el mismo lote sin duplicar.
     const admitRes2 = await request.post(`${env.gatewayUrl}/api/v1/precios/importaciones`, {
@@ -898,22 +894,32 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       multipart: { archivo: fileMultipart, allow_partial: "true" },
     });
     expect([200, 202]).toContain(admitRes2.status());
-    const batch2 = (await admitRes2.json()) as { id: string };
-    expect(batch2.id).toBe(batch1.id);
+    const batch2 = (await admitRes2.json()) as { batch_id: string };
+    expect(batch2.batch_id).toBe(batch1.batch_id);
 
-    let terminalBatch: { status: string; processed?: number; failed?: number } | undefined;
+    let terminalBatch:
+      | {
+          batch_id: string;
+          status: string;
+          total_rows?: number;
+          completed_rows?: number;
+          failed_rows?: number;
+        }
+      | undefined;
     await expect
       .poll(
         async () => {
           const pollRes = await request.get(
-            `${env.gatewayUrl}/api/v1/precios/importaciones/${encodeURIComponent(batch1.id)}`,
+            `${env.gatewayUrl}/api/v1/precios/importaciones/${encodeURIComponent(batch1.batch_id)}`,
             { headers: authHeaders() },
           );
           if (!pollRes.ok()) return "POLL_ERROR";
           terminalBatch = (await pollRes.json()) as {
+            batch_id: string;
             status: string;
-            processed?: number;
-            failed?: number;
+            total_rows?: number;
+            completed_rows?: number;
+            failed_rows?: number;
           };
           return terminalBatch.status;
         },
@@ -922,6 +928,9 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       .toMatch(/PARTIAL|COMPLETED/);
 
     expect(terminalBatch?.status).toBe("PARTIAL");
+    expect(terminalBatch?.total_rows).toBe(2);
+    expect(terminalBatch?.completed_rows).toBe(1);
+    expect(terminalBatch?.failed_rows).toBe(1);
 
     const updatedPriceRes = await request.get(
       `${env.gatewayUrl}/api/v1/precios/productos/${encodeURIComponent(prodId)}`,
@@ -946,12 +955,13 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
           );
           if (!auditRes.ok()) return false;
           const body = (await auditRes.json()) as {
-            items?: Array<{ sku?: string; motivo?: string; precio_nuevo?: number }>;
+            items?: Array<{ product_id?: string; sku?: string; motivo_cambio?: string }>;
           };
           return (body.items ?? []).some(
             (item) =>
+              item.product_id === prodId &&
               item.sku === sku &&
-              item.motivo === "Importación parcial G6-09",
+              item.motivo_cambio === "Importación parcial G6-09",
           );
         },
         { timeout: 25_000, intervals: [500, 1000, 1500] },

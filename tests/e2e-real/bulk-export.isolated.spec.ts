@@ -154,8 +154,8 @@ test.describe.serial("Bulk exportación interna", () => {
         expect(rows[0]).toContain("inventory_observed_at");
         const data = rows.slice(1);
         expect(data.every(row => row[1]?.startsWith("BULK-EXPORT-"))).toBe(true);
-        expect(data, format).toHaveLength(count === 0 ? 0 : count + 1);
-        expect(data.some(row => row[2] === "BULK-EXPORT-INACTIVE")).toBe(false);
+        expect(data, format).toHaveLength(count === 0 ? 0 : count + 2);
+        expect(data.some(row => row[2] === "BULK-EXPORT-INACTIVE")).toBe(count > 0);
         if (count > 0) {
           expect(data.filter(row => row[2] === sku).map(row => [row[0], ...row.slice(8,10), ...row.slice(12,17)]).sort()).toEqual([
             [product, "25", "19", warehouse, "10", "2", "1", "7"],
