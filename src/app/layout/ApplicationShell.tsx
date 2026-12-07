@@ -30,12 +30,12 @@ export function ApplicationShell() {
   return (
     <AppShell
       header={{ height: view.user ? { base: 112, sm: tokens.layout.header } : tokens.layout.header }}
-      navbar={{ width: tokens.layout.sidebar, breakpoint: view.user ? "sm" : 0, collapsed: { mobile: Boolean(view.user) && !menuOpened } }}
+      navbar={{ width: tokens.layout.sidebar, breakpoint: "sm", collapsed: { mobile: !menuOpened } }}
       padding={tokens.layout.padding}
     >
       <AppShell.Header className={classes.header}>
         <div className={classes.headerContent} data-authenticated={view.user ? "true" : undefined}>
-          {view.user && <Burger hiddenFrom="sm" opened={menuOpened} onClick={toggleMenu} color="var(--po-cloud)" aria-label={menuOpened ? "Cerrar menú de navegación" : "Abrir menú de navegación"} aria-expanded={menuOpened} aria-controls="menu-principal" />}
+          <Burger hiddenFrom="sm" opened={menuOpened} onClick={toggleMenu} color="var(--po-cloud)" aria-label={menuOpened ? "Cerrar menú de navegación" : "Abrir menú de navegación"} aria-expanded={menuOpened} aria-controls="menu-principal" />
           <Box className={classes.brand}>
             <img
               className={classes.brandLogo}

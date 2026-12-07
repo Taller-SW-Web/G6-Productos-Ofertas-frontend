@@ -338,8 +338,9 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
       dialog.getByText("No se pudo registrar la recepción"),
     ).toBeVisible();
 
-    // Cerrar con Escape (comportamiento estandar del modal) y reabrir
+    // Descartar el borrador fallido y reabrir una recepción limpia.
     await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Cambios sin guardar" }).getByRole("button", { name: "Descartar y salir" }).click();
     await expect(dialog).toBeHidden();
 
     await page.getByRole("button", { name: "Recepcionar" }).first().click();

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   Button,
   Group,
@@ -12,6 +13,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   ConfirmDialog,
+  FormErrorSummary,
   FeedbackAlert,
   SectionCard,
 } from "../../../components/shared";
@@ -37,6 +39,7 @@ export function PriceEditForm({
   initial: EditablePrice;
   back: string;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const edit = usePriceEdit(target, initial);
   const context = usePricingContext();
   const product =
@@ -66,6 +69,7 @@ export function PriceEditForm({
       )}
       <div style={{ maxWidth: tokens.layout.form }}>
         <form
+          ref={formRef}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -80,6 +84,9 @@ export function PriceEditForm({
             }
           }}
         >
+          <FormErrorSummary errors={edit.errors}
+            fieldLabels={{ regular: "Precio regular", currency: "Moneda", offer: "Oferta", reason: "Motivo" }}
+            onSelectField={key => formRef.current?.querySelector<HTMLElement>(`[data-field="${key}"]`)?.focus()} />
           <SectionCard
             title="Propuesta de nuevos valores"
             description={`Objetivo fijo: ${product ? "precio del producto; lo heredan variantes sin override" : "precio específico del SKU seleccionado"}. Versión leída: ${edit.readPrice.version}.`}
@@ -90,6 +97,7 @@ export function PriceEditForm({
             </Text>
             <SimpleGrid cols={2} spacing="lg">
               <NumberInput
+                data-field="regular"
                 label="Nuevo precio regular"
                 required
                 value={edit.draft.regular}
@@ -101,6 +109,7 @@ export function PriceEditForm({
                 error={edit.errors.regular}
               />
               <TextInput
+                data-field="currency"
                 label="Moneda"
                 value={edit.draft.currency}
                 readOnly
@@ -111,6 +120,7 @@ export function PriceEditForm({
             <Radio.Group
               wrapperProps={{
                 role: "group",
+                "data-field": edit.draft.offerAction === "ESTABLECER" ? undefined : "offer",
                 "aria-label": "Revisar acción para la oferta",
                 "aria-invalid":
                   edit.errors.offer && edit.draft.offerAction !== "ESTABLECER"
@@ -154,6 +164,7 @@ export function PriceEditForm({
             </Radio.Group>
             {edit.draft.offerAction === "ESTABLECER" && (
               <NumberInput
+                data-field="offer"
                 label="Nuevo importe de oferta"
                 required
                 value={edit.draft.offer}
@@ -170,6 +181,7 @@ export function PriceEditForm({
               al establecer oferta. Retirar representa ausencia de oferta.
             </Text>
             <Textarea
+              data-field="reason"
               label="Motivo del cambio"
               required
               value={edit.draft.reason}

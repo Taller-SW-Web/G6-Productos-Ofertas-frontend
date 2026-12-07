@@ -1,3 +1,5 @@
+import { DashboardPersonalization } from "../components/DashboardPersonalization";
+import { readPreferences, writePreferences } from "../services/dashboardPreferences";
 import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -38,6 +40,7 @@ import type {
 } from "../services/inventoryTypes";
 
 export function InventoryDashboardPage() {
+  const [preferences, setPreferences] = useState(readPreferences);
   const mode = useContext(DataModeContext);
   const [params, setParams] = useSearchParams();
 
@@ -72,7 +75,7 @@ export function InventoryDashboardPage() {
       category: params.get("category") ?? "all",
       brand: params.get("brand") ?? "all",
       locationId: params.get("locationId") ?? "all",
-      status: params.get("status") ?? "all",
+      status: ["AGOTADO", "STOCK_BAJO", "DISPONIBLE"].find(status => status === params.get("status")) ?? "all",
     }),
     [params, urlSearch],
   );
@@ -287,7 +290,7 @@ export function InventoryDashboardPage() {
       <InventoryPageHeader view="dashboard" />
 
       <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={aggregateLoading ? "inventory-dashboard" : undefined}>
-        <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Group justify="space-between" gap="xs">
           <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600} truncate>
             Panel de solo lectura
           </Text>
@@ -296,6 +299,10 @@ export function InventoryDashboardPage() {
               Actualizando datos de inventario…
             </Text>
           )}
+          <DashboardPersonalization value={preferences} onChange={next => {
+            setPreferences(next);
+            writePreferences(next);
+          }} />
         </Group>
 
         {isRevisionMode && <DevScenarioSelector />}
@@ -368,6 +375,7 @@ export function InventoryDashboardPage() {
               : "Los indicadores y la distribución admiten categoría, marca y ubicación."}
           </Text>
           <DashboardKpiGrid
+            preferences={preferences}
             kpis={kpis}
             loading={aggregateLoading}
             error={sections.kpis.error}
@@ -464,9 +472,8 @@ export function InventoryDashboardPage() {
               state={tableState}
               empty={{
                 title: "No se encontraron saldos de stock",
-                description:
-                  "No se encontraron SKUs para los criterios seleccionados.",
-                action: (
+                description: hasAlertFilters ? "No se encontraron SKUs para los criterios seleccionados." : "Todavía no hay saldos registrados en inventario.",
+                action: hasAlertFilters && (
                   <Button variant="outline" size="xs" onClick={handleResetFilters}>
                     Limpiar filtros
                   </Button>

@@ -449,8 +449,9 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
       page.getByText("Sin ubicaciones para los filtros aplicados"),
     ).toBeVisible();
     await expect(
-      page.getByText("No se encontraron SKUs para los criterios seleccionados"),
+      page.getByText("Todavía no hay saldos registrados en inventario."),
     ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Limpiar filtros", exact: true })).toHaveCount(0);
   });
 
   test("UX-P0-07: SKU y estado filtran las alertas y la tabla, conservando los agregados", async ({ page }) => {

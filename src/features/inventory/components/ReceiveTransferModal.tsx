@@ -1,3 +1,5 @@
+import { FormErrorSummary, UnsavedChangesModal } from "../../../components/shared";
+import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
 import { useRef, useState } from "react";
 import {
   Alert,
@@ -93,6 +95,19 @@ function TransferFormInner({
     !isLocked && finalReceipt && numQty < transfer.quantityPending;
   const missingCount = transfer.quantityPending - numQty;
 
+  const quantityRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const [invalidField, setInvalidField] = useState<"quantity" | "note" | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const dirty = !isLocked && (String(quantity) !== String(transfer.quantityPending)
+    || disposition !== "REINGRESAR_DISPONIBLE" || !finalReceipt || note !== "");
+  const guard = useUnsavedChangesGuard(dirty, submitting);
+  function closeForm() {
+    if (submitting || submitLockRef.current) return;
+    if (dirty) setConfirmClose(true);
+    else onClose();
+  }
+
   const submitLockRef = useRef(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -109,18 +124,24 @@ function TransferFormInner({
       return;
     }
     if (isNaN(numQty) || !Number.isInteger(numQty) || numQty <= 0) {
+      setInvalidField("quantity");
+      quantityRef.current?.focus();
       setErrorValidation(
         "La cantidad recibida debe ser un número entero mayor que cero.",
       );
       return;
     }
     if (!isUncertainLocked && numQty > transfer.quantityPending) {
+      setInvalidField("quantity");
+      quantityRef.current?.focus();
       setErrorValidation(
         `La cantidad recibida (${numQty}) no puede ser mayor que la cantidad pendiente (${transfer.quantityPending}).`,
       );
       return;
     }
     if (note.trim().length > 500) {
+      setInvalidField("note");
+      noteRef.current?.focus();
       setErrorValidation(
         "La nota de recepción no puede superar los 500 caracteres.",
       );
@@ -128,6 +149,7 @@ function TransferFormInner({
     }
 
     setErrorValidation(null);
+    setInvalidField(null);
 
     let payload: Readonly<ReceiveTransferPayload>;
     try {
@@ -177,7 +199,10 @@ function TransferFormInner({
   };
 
   return (
-    <form onSubmit={handleSubmit}>
+    <>
+    <Modal opened onClose={closeForm} title={`Registrar recepción — ${transfer.transferCode}`} size="lg"
+      aria-label="Registrar recepción de traslado" closeButtonProps={{ "aria-label": "Cerrar recepción" }}>
+    <form noValidate onSubmit={handleSubmit}>
       <Stack gap="md">
         <div
           style={{
@@ -253,7 +278,15 @@ function TransferFormInner({
           </Alert>
         )}
 
+        {invalidField && errorValidation && (
+          <FormErrorSummary errors={{ [invalidField]: errorValidation }}
+            fieldLabels={{ quantity: "Cantidad recibida", note: "Nota" }}
+            onSelectField={() => (invalidField === "quantity" ? quantityRef : noteRef).current?.focus()} />
+        )}
         <NumberInput
+          ref={quantityRef}
+          clampBehavior="none"
+          error={invalidField === "quantity" && errorValidation}
           label="Cantidad recibida físicamente"
           description={`Máximo pendiente: ${transfer.quantityPending} unidades.`}
           min={1}
@@ -321,7 +354,7 @@ function TransferFormInner({
           </Alert>
         )}
 
-        {errorValidation && (
+        {!invalidField && errorValidation && (
           <Alert color="red" title="Error de validación">
             {errorValidation}
           </Alert>
@@ -338,6 +371,8 @@ function TransferFormInner({
         )}
 
         <Textarea
+          ref={noteRef}
+          error={invalidField === "note" && errorValidation}
           label="Nota u observación de recepción (opcional, max. 500 caracteres)"
           placeholder="Ej: Embalaje exterior en buen estado, 2 unidades con empaque deteriorado..."
           value={note}
@@ -351,7 +386,7 @@ function TransferFormInner({
           <Button
             variant="outline"
             color="gray"
-            onClick={onClose}
+            onClick={closeForm}
             disabled={submitting}
           >
             Cancelar
@@ -370,6 +405,12 @@ function TransferFormInner({
         </Group>
       </Stack>
     </form>
+    </Modal>
+    <UnsavedChangesModal opened={confirmClose || guard.blocked} submitting={submitting}
+      description="Si descartas el borrador, se perderán los datos de esta recepción."
+      onStay={() => { setConfirmClose(false); guard.stay(); }}
+      onDiscard={() => { if (guard.blocked) guard.discard(); else onClose(); }} />
+    </>
   );
 }
 
@@ -381,16 +422,9 @@ export function ReceiveTransferModal({
   onClose,
   onConfirm,
 }: ReceiveTransferModalProps) {
-  if (!transfer) return null;
+  if (!transfer || !opened) return null;
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={`Registrar recepción — ${transfer.transferCode}`}
-      size="lg"
-      aria-label="Registrar recepción de traslado"
-    >
       <TransferFormInner
         key={transfer.id}
         transfer={transfer}
@@ -399,6 +433,5 @@ export function ReceiveTransferModal({
         onClose={onClose}
         onConfirm={onConfirm}
       />
-    </Modal>
   );
 }

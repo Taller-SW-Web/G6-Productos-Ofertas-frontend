@@ -1,3 +1,4 @@
+import { readPreferences } from "../services/dashboardPreferences";
 import { useContext } from "react";
 import { Box, Group, Paper, Skeleton, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
 import { DataModeContext } from "../../../app/config/DataModeContext";
@@ -37,7 +38,7 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
             <Box mb="sm" h={42} aria-hidden="true">
               <Skeleton height={16} width="80%" />
             </Box>
-            <DashboardKpiGrid kpis={null} loading />
+            <DashboardKpiGrid preferences={readPreferences()} kpis={null} loading />
           </div>
           <LocationDistributionTable distribution={[]} loading />
           <DashboardStockLoading />

@@ -1,3 +1,4 @@
+import { InventoryError } from "../../src/features/inventory/services/inventoryErrors";
 import { createRoot } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
@@ -27,6 +28,9 @@ declare global {
 const params = new URLSearchParams(window.location.search);
 const repository = new AlternateInventoryRepository();
 window.inventoryAudit = repository.audit;
+if (params.has("deny-transfers")) {
+  repository.getTransfers = async () => { throw new InventoryError("SIN_PERMISO", "Acceso denegado"); };
+}
 repository.audit.failRead = params.get("fail-read") === "1";
 repository.audit.failReceive = params.get("fail-receive") === "1";
 repository.audit.empty = params.get("empty") === "1";

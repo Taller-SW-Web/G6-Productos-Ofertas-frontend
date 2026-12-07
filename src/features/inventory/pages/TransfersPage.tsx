@@ -47,6 +47,7 @@ export function TransfersPage() {
     transfers,
     loading,
     submitting,
+    forbidden,
     error,
     submitError,
     presentationError,
@@ -262,8 +263,8 @@ export function TransfersPage() {
     : error
       ? {
           status: "error" as const,
-          message: error,
-          action: (
+          message: forbidden ? "Tu sesión no tiene acceso a la lista de traslados. Solicita que se compruebe tu permiso de lectura de traslados." : error,
+          action: !forbidden && (
             <Button
               size="xs"
               variant="outline"

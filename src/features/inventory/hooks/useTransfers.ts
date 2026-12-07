@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isInventoryPresentationFailure } from "../services/inventoryErrors";
+import { InventoryError, isInventoryPresentationFailure } from "../services/inventoryErrors";
 import { notifyInventoryChanged } from "../services/inventoryEvents";
 import { getInventoryRepository } from "../services/inventoryProvider";
 import { useInventoryChangeSignal } from "./useInventoryChangeSignal";
@@ -25,6 +25,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     requestKey: string;
     transfers: TransferItem[];
     error: string | null;
+    forbidden: boolean;
   }>();
 
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -41,7 +42,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
       .getTransfers({ targetLocationId, status })
       .then((data) => {
         if (!cancelled) {
-          setResponse({ requestKey, transfers: data, error: null });
+          setResponse({ requestKey, transfers: data, error: null, forbidden: false });
         }
       })
       .catch((err: Error) => {
@@ -49,6 +50,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
           setResponse({
             requestKey,
             transfers: [],
+            forbidden: err instanceof InventoryError && err.code === "SIN_PERMISO",
             error: err.message || "Error al cargar traslados.",
           });
         }
@@ -113,6 +115,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     loading,
     submitting,
     error,
+    forbidden: isCurrent && response.forbidden,
     submitError,
     presentationError,
     successMessage,
