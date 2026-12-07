@@ -3,6 +3,7 @@ import { MockCatalogRepository } from "../src/features/catalog/adapters/mockCata
 import { mockTaxonomyRepository } from "../src/features/catalog/adapters/mockTaxonomyRepository";
 import { createCatalogMockPromotionServices } from "../src/features/promotions/services/promotionServices";
 import { createCatalogPromotionRepository } from "../src/features/promotions/adapters/catalogPromotionRepository";
+import { VERIFIED_VARIANT_IMAGE } from "./fixtures/catalogImage";
 
 const signal = () => new AbortController().signal;
 function setup() {
@@ -117,17 +118,12 @@ test("CUE-04: altas en borrador no son elegibles; un SKU nuevo aparece tras acti
   });
   expect(product.status).toBe("BORRADOR");
   expect((await services.catalog.products(signal())).some(row => row.id === product.id)).toBe(false);
-  const uploaded = await catalog.uploadProductImage(
-    new File([new Uint8Array([137, 80, 78, 71])], "variante.png", {
-      type: "image/png",
-    }),
-  );
   const variant = await catalog.createVariant("PROD-RUN-001", {
     sku: "CUEVA-NUEVA-VARIANTE",
     identifyingAttributes: [{ caracteristicaId: "CAR-COLOR", nombre: "Color principal", tipo: "LISTA", valor: "Rojo Carmesí", valorId: "COL-ROJ" }],
     nonIdentifyingAttributes: [{ caracteristicaId: "CAR-MAT", nombre: "Material principal", tipo: "TEXTO", valor: "Algodón" }],
-    imageId: uploaded.imageId,
-    imageUrl: uploaded.url, physicalProfile: { pesoKg: 1, largoCm: 2, anchoCm: 3, altoCm: 4 },
+    ...VERIFIED_VARIANT_IMAGE,
+    physicalProfile: { pesoKg: 1, largoCm: 2, anchoCm: 3, altoCm: 4 },
   });
   const skus = async () => (await services.catalog.products(signal())).flatMap(row => row.skus.map(sku => sku.sku));
   expect(await skus()).not.toContain(variant.sku);

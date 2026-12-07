@@ -7,6 +7,7 @@ import {
   assertRealStackPreflight,
   issueTokenFromTrustedG7,
   loginViaReactUi,
+  reloadVerifySameSession,
   verifyGatewayAndServicesReady,
 } from "./realStackPreflight.ts";
 
@@ -1193,13 +1194,16 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     });
 
     const sentKeys: string[] = [];
-    let postAttempt = 0;
+    let firstAdmission: { status: number; batchId?: string } | undefined;
     await page.route("**/api/v1/precios/importaciones", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
-      postAttempt += 1;
       sentKeys.push(route.request().headers()["idempotency-key"] ?? "");
-      if (postAttempt === 1) {
-        await route.fetch();
+      if (sentKeys.length === 1) {
+        const response = await route.fetch();
+        firstAdmission = {
+          status: response.status(),
+          batchId: ((await response.json()) as { batch_id?: string }).batch_id,
+        };
         await route.abort("timedout");
         return;
       }
@@ -1217,14 +1221,20 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     await expect(page.getByText(/Total publicado: 1 filas/)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Confirmar importación" }).click();
 
+    await expect(page.getByText("No se pudo confirmar el lote", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.getByText("Importación previa pendiente de verificación")).toBeVisible({
       timeout: 15_000,
     });
     expect(sentKeys).toHaveLength(1);
 
-    // Recargar página y restaurar sesión: el bloqueo y la clave K1 deben persistir.
-    await page.reload();
-    await loginViaReactUi(page, "gestor@example.test");
+    expect(sentKeys[0]).toBeTruthy();
+    expect(firstAdmission?.status).toBe(202);
+    const batchId = firstAdmission?.batchId;
+    expect(batchId).toBeTruthy();
+
+    await reloadVerifySameSession(page);
     await expect(page.getByText("Importación previa pendiente de verificación")).toBeVisible({
       timeout: 15_000,
     });
@@ -1236,14 +1246,22 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       buffer: Buffer.from(uiCsv, "utf8"),
     });
     await page.getByRole("radio", { name: "Permitir resultados parciales" }).check();
-    await page.getByRole("button", { name: "Recuperar lote con el mismo archivo" }).click();
-    await expect(page.getByText(/Referencia del lote:/)).toBeVisible({ timeout: 15_000 });
+    const [replay] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/v1/precios/importaciones",
+      ),
+      page.getByRole("button", { name: "Recuperar lote con el mismo archivo" }).click(),
+    ]);
+    expect(replay.status()).toBe(202);
+    expect(await replay.json()).toMatchObject({ batch_id: batchId });
+    await expect(page.getByText(`Referencia del lote: ${batchId}`, { exact: false })).toBeVisible();
 
     expect(sentKeys).toHaveLength(2);
     expect(sentKeys[1]).toBe(sentKeys[0]);
     await expect(page.getByRole("button", { name: "Descartar bloqueo tras verificar" })).toHaveCount(0);
     await page.getByRole("link", { name: "Consultar estado del lote" }).click();
-    await expect(page).toHaveURL(/\/precios\/importaciones\//);
+    await expect(page).toHaveURL(`${env.viteOrigin}/precios/importaciones/${batchId}`);
     await expect(async () => {
       await page.getByRole("button", { name: "Consultar estado", exact: true }).click();
       await expect(page.getByText("Completado", { exact: true })).toBeVisible();
@@ -1255,8 +1273,11 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     const multipart = { archivo: { name: "firma.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) } };
     const anonymous = await request.post(endpoint, { multipart });
     expect(anonymous.status()).toBe(401);
-    for (const [email, status] of [["sinrol@example.test", 403], ["gestor@example.test", 422]] as const) {
-      const token = await issueTokenFromTrustedG7(env.g7ApiBase, email);
+    for (const [email, password, status] of [
+      ["sinrol@example.test", "isolated-sinrol-password", 403],
+      ["gestor@example.test", "isolated-g7-password", 422],
+    ] as const) {
+      const token = await issueTokenFromTrustedG7(env.g7ApiBase, email, password);
       const response = await request.post(endpoint, { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() }, multipart });
       expect(response.status()).toBe(status);
       if (status === 422) expect(await response.json()).toMatchObject({ code: "IMAGEN_INVALIDA" });

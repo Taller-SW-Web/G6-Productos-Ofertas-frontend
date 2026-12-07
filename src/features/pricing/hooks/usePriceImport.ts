@@ -21,6 +21,7 @@ export interface PendingPriceImportIntent {
 const INTENT_STORAGE_PREFIX = "g6:pricing:import-intent:v1:";
 const RECOVERY_ERROR =
   "No se puede verificar o conservar la intención de importación. No se enviará otro lote hasta recuperar el almacenamiento de esta sesión; conserva el archivo y la política originales.";
+const FILE_FINGERPRINT_SUFFIX = /^\d+:[0-9a-f]{64}$/;
 
 function intentStorageKey(userId: string): string {
   return `${INTENT_STORAGE_PREFIX}${encodeURIComponent(userId)}`;
@@ -35,7 +36,10 @@ function readPendingIntent(userId: string): PendingPriceImportIntent | null {
       parsed.userId !== userId ||
       typeof parsed.fileName !== "string" ||
       typeof parsed.fileFingerprint !== "string" ||
-      !parsed.fileFingerprint ||
+      !parsed.fileFingerprint.startsWith(`${parsed.fileName}:`) ||
+      !FILE_FINGERPRINT_SUFFIX.test(
+        parsed.fileFingerprint.slice(parsed.fileName.length + 1),
+      ) ||
       (parsed.policy !== "all" && parsed.policy !== "partial") ||
       typeof parsed.idempotencyKey !== "string" ||
       !parsed.idempotencyKey ||
@@ -74,24 +78,14 @@ function clearStoredIntent(userId: string): void {
 
 async function computeFileFingerprint(file: File): Promise<string> {
   try {
-    if (
-      typeof crypto !== "undefined" &&
-      crypto.subtle &&
-      typeof file.arrayBuffer === "function"
-    ) {
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        await file.arrayBuffer(),
-      );
-      const hex = Array.from(new Uint8Array(digest), (b) =>
-        b.toString(16).padStart(2, "0"),
-      ).join("");
-      return `${file.name}:${file.size}:${hex}`;
-    }
+    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    const hex = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    return `${file.name}:${file.size}:${hex}`;
   } catch {
-    // fallback if subtle digest is unavailable
+    throw new PricingFailure("unknown", RECOVERY_ERROR);
   }
-  return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
 export function usePriceImport() {
@@ -191,8 +185,15 @@ export function usePriceImport() {
             "El archivo supera el límite máximo permitido de 1 MiB.",
           );
         }
-        const fileFingerprint = await computeFileFingerprint(file);
-        const existing = readPendingIntent(userId);
+        let fileFingerprint: string;
+        let existing: PendingPriceImportIntent | null;
+        try {
+          fileFingerprint = await computeFileFingerprint(file);
+          existing = readPendingIntent(userId);
+        } catch (error) {
+          setStorageError(RECOVERY_ERROR);
+          throw error;
+        }
         let keyToUse = idempotencyKey;
         if (existing) {
           if (
