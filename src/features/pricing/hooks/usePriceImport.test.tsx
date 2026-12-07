@@ -99,7 +99,7 @@ describe("usePriceImport (P1-02)", () => {
       fileName: "precios.csv",
       fileFingerprint: "precios.csv:3:1700000000000",
       policy: "partial",
-      idempotencyKey: "79af8058-b472-4359-a9bb-1f3bc056318b",
+      idempotencyKey: webcrypto.randomUUID(),
       phase: "uncertain",
     }),
   ])("conserva y bloquea un marcador corrupto/incompatible: %s", async (raw) => {
