@@ -933,18 +933,22 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     expect(terminalBatch?.failed_rows).toBe(1);
 
     const updatedPriceRes = await request.get(
-      `${env.gatewayUrl}/api/v1/precios/skus/${encodeURIComponent(sku)}`,
+      `${env.gatewayUrl}/api/v1/precios/administracion/skus/${encodeURIComponent(sku)}`,
       { headers: authHeaders() },
     );
     expect(updatedPriceRes.status()).toBe(200);
     const updatedPrice = (await updatedPriceRes.json()) as {
-      precio_regular: number;
-      precio_oferta: number | null;
-      price_version: number;
+      sku: string;
+      priceVersion: number;
+      vigenciaActual: {
+        precioRegular: number;
+        precioOferta: number | null;
+      } | null;
     };
-    expect(updatedPrice.precio_regular).toBe(145.5);
-    expect(updatedPrice.precio_oferta).toBe(129.9);
-    expect(updatedPrice.price_version).toBeGreaterThan(initialPrice.price_version);
+    expect(updatedPrice.sku).toBe(sku);
+    expect(updatedPrice.vigenciaActual?.precioRegular).toBe(145.5);
+    expect(updatedPrice.vigenciaActual?.precioOferta).toBe(129.9);
+    expect(updatedPrice.priceVersion).toBeGreaterThan(initialPrice.price_version);
 
     await expect
       .poll(
