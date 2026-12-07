@@ -40,8 +40,8 @@ export function StockControlPage() {
   const {
     locations,
     loading: catalogLoading,
-    errors: catalogErrors,
-    reload: reloadCatalogOptions,
+    errors: { locations: locationsError },
+    reload: reloadLocations,
   } = useInventoryFilterOptions();
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
@@ -224,37 +224,19 @@ export function StockControlPage() {
       <Stack gap="lg">
         {isRevisionMode && <DevScenarioSelector />}
 
-        {(catalogErrors.categories ||
-          catalogErrors.brands ||
-          catalogErrors.locations) && (
+        {locationsError && (
           <FeedbackAlert
             semantic="warning"
-            title="No se pudieron cargar algunas opciones de filtro"
+            title="No se pudo cargar el filtro de ubicación"
             actions={
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={reloadCatalogOptions}
-              >
+              <Button size="xs" variant="outline" onClick={reloadLocations}>
                 Reintentar filtros
               </Button>
             }
           >
-            {catalogErrors.categories && (
-              <Text size="sm">Categorías: {catalogErrors.categories}</Text>
-            )}
-            {catalogErrors.brands && (
-              <Text size="sm">Marcas: {catalogErrors.brands}</Text>
-            )}
-            {catalogErrors.locations && (
-              <Text size="sm">Ubicaciones: {catalogErrors.locations}</Text>
-            )}
-            <Text size="sm" mt={4}>
-              Los filtros que sí cargaron siguen operativos.
-            </Text>
+            {locationsError} Puedes seguir buscando por SKU y filtrando por estado.
           </FeedbackAlert>
         )}
-
         <StockFilters
           filters={filters}
           locations={locations}

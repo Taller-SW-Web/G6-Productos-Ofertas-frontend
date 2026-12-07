@@ -67,6 +67,30 @@ test("Umbrales conservan un negativo visible, restauran el valor y solo escriben
   ]);
 });
 
+test("Control de stock recupera el filtro de ubicación sin perder la búsqueda", async ({ page }) => {
+  await page.goto(
+    "/tests/harness/inventory-adapter.html?path=/inventario&fail-locations=1&fail-categories=1&fail-brands=1",
+    { waitUntil: "commit" },
+  );
+  const notice = page.getByText("No se pudo cargar el filtro de ubicación", { exact: true });
+  const search = page.getByRole("textbox", { name: "Buscar SKU o producto" });
+  const table = page.getByRole("table", { name: "Tabla de inventario por SKU y ubicación física" });
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Filtrar por estado" })).toBeEnabled();
+  await search.fill("ALT-RUN-41-BLU");
+  await expect(page).toHaveURL(/search=ALT-RUN-41-BLU/);
+  await expect(table.getByRole("cell", { name: "ALT-RUN-41-BLU", exact: true })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "ALT-POL-M-RED", exact: true })).toHaveCount(0);
+
+  await page.evaluate(() => { window.inventoryAudit.failLocations = false; });
+  await page.getByRole("button", { name: "Reintentar filtros" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reintentar filtros" })).toHaveCount(0);
+  await expect(search).toHaveValue("ALT-RUN-41-BLU");
+  await page.getByRole("combobox", { name: "Filtrar por ubicación" }).click();
+  await expect(page.getByRole("option", { name: "Tienda Cusco Imperial", exact: true })).toBeVisible();
+});
+
 test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () => {
   test("Lectura de stock autoritativo desde repositorio alternativo (sin mocks)", async ({
     page,
