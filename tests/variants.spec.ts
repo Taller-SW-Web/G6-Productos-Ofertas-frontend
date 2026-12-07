@@ -1,3 +1,4 @@
+import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test, type Page } from "@playwright/test";
 import { evidencePath } from "./support/evidence";
 
@@ -100,7 +101,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
       .setInputFiles({
         name: "camiseta-roja.png",
         mimeType: "image/png",
-        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        buffer: PNG_IMAGE,
       });
     await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
@@ -271,7 +272,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
       .setInputFiles({
         name: "camiseta-negra.png",
         mimeType: "image/png",
-        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        buffer: PNG_IMAGE,
       });
     await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
@@ -302,7 +303,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
       .setInputFiles({
         name: "camiseta-blanca.png",
         mimeType: "image/png",
-        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        buffer: PNG_IMAGE,
       });
     await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
@@ -323,7 +324,7 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
       .setInputFiles({
         name: "foto.png",
         mimeType: "image/png",
-        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        buffer: PNG_IMAGE,
       });
     await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0");
@@ -483,7 +484,7 @@ for (const variant of variantRoutes) {
         .setInputFiles({
           name: "variante.png",
           mimeType: "image/png",
-          buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+          buffer: PNG_IMAGE,
         });
       await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     } else {
@@ -504,3 +505,11 @@ for (const variant of variantRoutes) {
     await expectSaveDisabled();
   });
 }
+
+ test("rechaza firma PNG sin imagen decodificable", async ({ page }) => {
+  await page.goto("/productos/PROD-RUN-001/variantes/nueva");
+  const input = page.locator('[data-field="imageUrl"] input[type="file"]');
+  await input.setInputFiles({ name: "firma.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
+  await expect(page.getByText("No se pudo decodificar la imagen seleccionada.")).toBeVisible();
+  await expect(page.getByText(/Archivo validado/)).toHaveCount(0);
+ });

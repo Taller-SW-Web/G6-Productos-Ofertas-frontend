@@ -19,6 +19,8 @@ export interface PendingPriceImportIntent {
 }
 
 const INTENT_STORAGE_PREFIX = "g6:pricing:import-intent:v1:";
+const RECOVERY_ERROR =
+  "No se puede verificar o conservar la intención de importación. No se enviará otro lote hasta recuperar el almacenamiento de esta sesión; conserva el archivo y la política originales.";
 
 function intentStorageKey(userId: string): string {
   return `${INTENT_STORAGE_PREFIX}${encodeURIComponent(userId)}`;
@@ -26,33 +28,38 @@ function intentStorageKey(userId: string): string {
 
 function readPendingIntent(userId: string): PendingPriceImportIntent | null {
   try {
-    if (typeof sessionStorage === "undefined") return null;
     const raw = sessionStorage.getItem(intentStorageKey(userId));
-    if (!raw) return null;
+    if (raw === null) return null;
     const parsed = JSON.parse(raw) as Partial<PendingPriceImportIntent>;
     if (
       parsed.userId !== userId ||
       typeof parsed.fileName !== "string" ||
       typeof parsed.fileFingerprint !== "string" ||
+      !parsed.fileFingerprint ||
       (parsed.policy !== "all" && parsed.policy !== "partial") ||
       typeof parsed.idempotencyKey !== "string" ||
       !parsed.idempotencyKey ||
       (parsed.phase !== "in_flight" && parsed.phase !== "uncertain")
     ) {
-      return null;
+      throw new Error("Marcador incompatible");
     }
     return parsed as PendingPriceImportIntent;
   } catch {
-    return null;
+    throw new PricingFailure("unknown", RECOVERY_ERROR);
   }
 }
 
 function writePendingIntent(intent: PendingPriceImportIntent): void {
   try {
-    if (typeof sessionStorage === "undefined") return;
-    sessionStorage.setItem(intentStorageKey(intent.userId), JSON.stringify(intent));
+    const serialized = JSON.stringify(intent);
+    sessionStorage.setItem(intentStorageKey(intent.userId), serialized);
+    if (
+      sessionStorage.getItem(intentStorageKey(intent.userId)) !== serialized
+    ) {
+      throw new Error("No se conservó el marcador");
+    }
   } catch {
-    // Si sessionStorage no está disponible, se continúa en memoria.
+    throw new PricingFailure("unknown", RECOVERY_ERROR);
   }
 }
 
@@ -67,9 +74,18 @@ function clearStoredIntent(userId: string): void {
 
 async function computeFileFingerprint(file: File): Promise<string> {
   try {
-    if (typeof crypto !== "undefined" && crypto.subtle && typeof file.arrayBuffer === "function") {
-      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    if (
+      typeof crypto !== "undefined" &&
+      crypto.subtle &&
+      typeof file.arrayBuffer === "function"
+    ) {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        await file.arrayBuffer(),
+      );
+      const hex = Array.from(new Uint8Array(digest), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
       return `${file.name}:${file.size}:${hex}`;
     }
   } catch {
@@ -86,11 +102,18 @@ export function usePriceImport() {
   const [file, setFile] = useState<File | null>(null);
   const [policy, setPolicy] = useState<"all" | "partial" | "">("");
   const [step, setStep] = useState(0);
-  const [pendingIntent, setPendingIntent] = useState<PendingPriceImportIntent | null>(() =>
-    readPendingIntent(userId),
-  );
+  const [initial] = useState(() => {
+    try {
+      return { intent: readPendingIntent(userId), error: "" };
+    } catch {
+      return { intent: null, error: RECOVERY_ERROR };
+    }
+  });
+  const [storageError, setStorageError] = useState(initial.error);
+  const [pendingIntent, setPendingIntent] =
+    useState<PendingPriceImportIntent | null>(initial.intent);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(
-    () => readPendingIntent(userId)?.idempotencyKey ?? crypto.randomUUID(),
+    () => initial.intent?.idempotencyKey ?? crypto.randomUUID(),
   );
   const preview = usePricingAction<PrevalidationView>();
   const admit = usePricingAction<ImportAdmissionView>();
@@ -98,9 +121,13 @@ export function usePriceImport() {
   function invalidate() {
     preview.clear();
     admit.clear();
-    const stored = readPendingIntent(userId);
-    setPendingIntent(stored);
-    setIdempotencyKey(stored ? stored.idempotencyKey : crypto.randomUUID());
+    try {
+      const stored = readPendingIntent(userId);
+      setPendingIntent(stored);
+      if (stored) setIdempotencyKey(stored.idempotencyKey);
+    } catch {
+      setStorageError(RECOVERY_ERROR);
+    }
     setStep(0);
   }
   const busy = preview.busy || admit.busy;
@@ -111,15 +138,10 @@ export function usePriceImport() {
     busy,
     idempotencyKey,
     pendingIntent,
+    storageError,
     canImport: typeof service.importPrices === "function",
     preview,
     admit,
-    discardPendingIntent: () => {
-      clearStoredIntent(userId);
-      setPendingIntent(null);
-      setIdempotencyKey(crypto.randomUUID());
-      admit.clear();
-    },
     changeFile: (value: File | null) => {
       if (!busy) {
         setFile(value);
@@ -154,7 +176,9 @@ export function usePriceImport() {
     },
     confirmImport: async () => {
       if (!file || !policy) return null;
+      if (admit.result) return admit.result;
       return admit.run(async (signal) => {
+        if (storageError) throw new PricingFailure("unknown", storageError);
         if (!service.importPrices) {
           throw new PricingFailure(
             "configuration",
@@ -177,7 +201,7 @@ export function usePriceImport() {
           ) {
             throw new PricingFailure(
               "unknown",
-              `Existe una admisión previa incierta para «${existing.fileName}». Revisa el historial de lotes o vuelve a seleccionar ese mismo archivo y política antes de iniciar otra importación.`,
+              `Existe una admisión previa incierta para «${existing.fileName}». Vuelve a seleccionar ese mismo archivo y política para recuperar el lote con su clave original.`,
             );
           }
           keyToUse = existing.idempotencyKey;
@@ -190,7 +214,12 @@ export function usePriceImport() {
           idempotencyKey: keyToUse,
           phase: "in_flight",
         };
-        writePendingIntent(inFlight);
+        try {
+          writePendingIntent(inFlight);
+        } catch (error) {
+          setStorageError(RECOVERY_ERROR);
+          throw error;
+        }
         setPendingIntent(inFlight);
         try {
           const admitted = await service.importPrices(
@@ -203,22 +232,20 @@ export function usePriceImport() {
           );
           clearStoredIntent(userId);
           setPendingIntent(null);
+          setIdempotencyKey(crypto.randomUUID());
           return admitted;
         } catch (error) {
-          const isUncertain =
-            !(error instanceof PricingFailure) || error.kind === "unknown";
-          if (isUncertain) {
-            const uncertain: PendingPriceImportIntent = {
-              ...inFlight,
-              phase: "uncertain",
-            };
+          // Un fallo de replay tampoco demuestra que la admisión original no exista.
+          const uncertain: PendingPriceImportIntent = {
+            ...inFlight,
+            phase: "uncertain",
+          };
+          try {
             writePendingIntent(uncertain);
-            setPendingIntent(uncertain);
-          } else {
-            clearStoredIntent(userId);
-            setPendingIntent(null);
-            setIdempotencyKey(crypto.randomUUID());
+          } catch {
+            setStorageError(RECOVERY_ERROR);
           }
+          setPendingIntent(uncertain);
           throw error;
         }
       });

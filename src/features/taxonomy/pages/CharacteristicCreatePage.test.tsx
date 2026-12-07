@@ -99,6 +99,13 @@ describe("CharacteristicCreatePage (G6-16 / P1-03 / P2-01)", () => {
     fireEvent.click(addBtn);
     expect(screen.getByText("Ese valor ya está en la lista inicial.")).toBeTruthy();
 
+    fireEvent.change(input, { target: { value: "Ázul   claro" } });
+    fireEvent.click(addBtn);
+    fireEvent.change(input, { target: { value: "AZUL claro" } });
+    fireEvent.click(addBtn);
+    expect(screen.getByText("Ese valor ya está en la lista inicial.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Ázul claro" }));
+
     // Reordena: sube "Azul" (de índice 1 a 0) y sube "Rojo" (de índice 2 a 1).
     fireEvent.click(screen.getByRole("button", { name: "Subir Azul" }));
     fireEvent.click(screen.getByRole("button", { name: "Subir Rojo" }));

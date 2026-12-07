@@ -59,6 +59,43 @@ describe("usePriceImport (P1-02)", () => {
     vi.restoreAllMocks();
   });
 
+  it.each(["throws", "silently-lost"])("bloquea el POST si persistir falla: %s", async (mode) => {
+    const importPrices = vi.fn();
+    const hook = renderHook(() => usePriceImport(), { wrapper: makeWrapper(importPrices) });
+    act(() => {
+      hook.result.current.changeFile(new File(["csv"], "precios.csv"));
+      hook.result.current.changePolicy("partial");
+    });
+    const key = hook.result.current.idempotencyKey;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      if (mode === "throws") throw new Error("Storage bloqueado");
+    });
+    await act(async () => { await hook.result.current.confirmImport(); });
+    expect(importPrices).not.toHaveBeenCalled();
+    expect(hook.result.current.admit.error?.message).toContain("intención de importación");
+    act(() => { hook.result.current.changePolicy("all"); });
+    await act(async () => { await hook.result.current.confirmImport(); });
+    expect(importPrices).not.toHaveBeenCalled();
+    expect(hook.result.current.idempotencyKey).toBe(key);
+    hook.unmount();
+  });
+
+  it.each(["{roto", "{}", "null", ""])("conserva y bloquea un marcador corrupto/incompatible: %s", async (raw) => {
+    const storageKey = "g6:pricing:import-intent:v1:gestor-p1-02";
+    sessionStorage.setItem(storageKey, raw);
+    const importPrices = vi.fn();
+    const hook = renderHook(() => usePriceImport(), { wrapper: makeWrapper(importPrices) });
+    expect(hook.result.current.storageError).toContain("intención de importación");
+    act(() => {
+      hook.result.current.changeFile(new File(["csv"], "precios.csv"));
+      hook.result.current.changePolicy("partial");
+    });
+    await act(async () => { await hook.result.current.confirmImport(); });
+    expect(importPrices).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(storageKey)).toBe(raw);
+    hook.unmount();
+  });
+
   it("conserva la clave de idempotencia tras respuesta incierta y recarga, bloquea otro archivo y recupera la intención", async () => {
     const sentKeys: string[] = [];
     const importPrices = vi.fn(async (input: { idempotencyKey: string }) => {
@@ -106,6 +143,7 @@ describe("usePriceImport (P1-02)", () => {
     });
     expect(reloaded.result.current.pendingIntent?.idempotencyKey).toBe(k1);
     expect(reloaded.result.current.idempotencyKey).toBe(k1);
+    expect(reloaded.result.current).not.toHaveProperty("discardPendingIntent");
 
     // 3. Intentar confirmar otro archivo distinto queda bloqueado sin generar nueva admisión
     act(() => {

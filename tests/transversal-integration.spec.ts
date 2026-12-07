@@ -1,3 +1,4 @@
+import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test } from "@playwright/test";
 
 test.describe("P0 — Integración transversal completa de módulos con persistencia F5", () => {
@@ -89,7 +90,7 @@ test.describe("P0 — Integración transversal completa de módulos con persiste
       .setInputFiles({
         name: "camiseta-azul-xl.png",
         mimeType: "image/png",
-        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        buffer: PNG_IMAGE,
       });
     await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 

@@ -1,6 +1,7 @@
+import { parseCsvSafely, BULK_TEMPLATE_V2_HEADERS } from "../../src/features/bulk/utils/localFileCheck";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, unlinkSync } from "node:fs";
+import { resolve, sep } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   assertRealStackPreflight,
@@ -37,6 +38,7 @@ async function uploadManagedImage(
   expect(res.status()).toBe(201);
   const dto = (await res.json()) as {
     imageId: string;
+    objectPath: string;
     url: string;
     verified: boolean;
   };
@@ -975,8 +977,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       .toBe(true);
   });
 
-  test("P1-02 / P2-05 UI real /precios/importar y descarga/prevalidación de plantilla Bulk ejemplo con maestros reales", async ({
-    page,
+  test("G6-06 plantilla Bulk oficial con maestros reales hasta COMPLETED", async ({
     request,
   }) => {
     const env = assertRealStackPreflight();
@@ -1038,14 +1039,17 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     );
     expect(tplRes.status()).toBe(200);
     const tplCsv = await tplRes.text();
-    const tplLines = tplCsv.trim().split(/\r?\n/);
-    expect(tplLines.length).toBeGreaterThanOrEqual(2);
-    const tplHeaders = tplLines[0]!.replace(/^\uFEFF/, "").split(",");
+    const parsed = parseCsvSafely(tplCsv.replace(/^\uFEFF/, ""));
+    expect(parsed.error).toBeUndefined();
+    const [tplHeaders, example] = parsed.rows;
+    expect(tplHeaders).toEqual([...BULK_TEMPLATE_V2_HEADERS]);
+    expect(example).toHaveLength(16);
+    const cols = [...example!];
     const bulkSku = `TPL-${randomUUID().slice(0, 8).toUpperCase()}`;
-    const cols = tplLines[1]!.split(",");
     const setCol = (name: string, val: string) => {
-      const idx = tplHeaders.indexOf(name);
-      if (idx >= 0) cols[idx] = val;
+      const idx = tplHeaders!.indexOf(name);
+      expect(idx).toBeGreaterThanOrEqual(0);
+      cols[idx] = val;
     };
     setCol("operacion", "ALTA");
     setCol("sku_base", bulkSku);
@@ -1061,7 +1065,8 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     setCol("atributos_variante", "");
     setCol("imagen_url", managedImageUrl);
     setCol("stock_inicial", "5");
-    const readyBulkCsv = [tplLines[0], cols.join(",")].join("\r\n") + "\r\n";
+    const escapeCell = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    const readyBulkCsv = [tplHeaders!, cols].map((row) => row.map(escapeCell).join(",")).join("\r\n") + "\r\n";
 
     const bulkAdmit = await request.post(
       `${env.gatewayUrl}/api/v1/carga-masiva/productos/importaciones`,
@@ -1090,6 +1095,62 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
         { timeout: 35_000, intervals: [500, 1000, 1500] },
       )
       .toBe("COMPLETED");
+
+    const products = await request.get(`${env.gatewayUrl}/api/v1/productos/administracion?q=${bulkSku}`, { headers: authHeaders() });
+    expect(products.status()).toBe(200);
+    const list = await products.json() as { items: Array<{ productId: string; skuBase: string }> };
+    const product = list.items.find((item) => item.skuBase === bulkSku);
+    expect(product).toBeDefined();
+    const detail = await request.get(`${env.gatewayUrl}/api/v1/productos/administracion/${product!.productId}`, { headers: authHeaders() });
+    expect(detail.status()).toBe(200);
+    const persisted = await detail.text();
+    for (const value of [bulkSku, categoriaId, marcaId, tipoProductoId, managedImageUrl]) expect(persisted).toContain(value);
+  });
+
+  test("G6-09 UI real: recuperación tras respuesta perdida con replay y estado terminal", async ({ page, request }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+    const authHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+    });
+    const jsonHeaders = () => ({
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    });
+
+    // 1. P2-05 (G6-06): descargar plantilla ejemplo v2, inyectar maestros e imagen reales y someter a importación Bulk.
+    const slug = `cat-tpl-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat Tpl ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: authHeaders(),
+      multipart: {
+        nombre: `Marca Tpl ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo Tpl ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
 
     // 2. P1-02: Recorrido UI /precios/importar con pérdida de respuesta 202, recarga y recuperación con misma Idempotency-Key.
     const priceSku = `UIP-${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -1175,12 +1236,109 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       buffer: Buffer.from(uiCsv, "utf8"),
     });
     await page.getByRole("radio", { name: "Permitir resultados parciales" }).check();
-    await page.getByRole("button", { name: "Prevalidar archivo" }).click();
-    await expect(page.getByText(/Total publicado: 1 filas/)).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: "Confirmar importación" }).click();
+    await page.getByRole("button", { name: "Recuperar lote con el mismo archivo" }).click();
     await expect(page.getByText(/Referencia del lote:/)).toBeVisible({ timeout: 15_000 });
 
     expect(sentKeys).toHaveLength(2);
     expect(sentKeys[1]).toBe(sentKeys[0]);
+    await expect(page.getByRole("button", { name: "Descartar bloqueo tras verificar" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Consultar estado del lote" }).click();
+    await expect(page).toHaveURL(/\/precios\/importaciones\//);
+    await expect(async () => {
+      await page.getByRole("button", { name: "Consultar estado", exact: true }).click();
+      await expect(page.getByText("Completado", { exact: true })).toBeVisible();
+    }).toPass({ timeout: 35_000, intervals: [1000] });
   });
+  test("G6-18 HTTP real: PNG corrupto 422, sin JWT 401 y sin rol 403 por Gateway", async ({ request }) => {
+    const env = assertRealStackPreflight();
+    const endpoint = `${env.gatewayUrl}/api/v1/productos/imagenes`;
+    const multipart = { archivo: { name: "firma.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) } };
+    const anonymous = await request.post(endpoint, { multipart });
+    expect(anonymous.status()).toBe(401);
+    for (const [email, status] of [["sinrol@example.test", 403], ["gestor@example.test", 422]] as const) {
+      const token = await issueTokenFromTrustedG7(env.g7ApiBase, email);
+      const response = await request.post(endpoint, { headers: { Authorization: `Bearer ${token}`, "X-Correlation-Id": randomUUID() }, multipart });
+      expect(response.status()).toBe(status);
+      if (status === 422) expect(await response.json()).toMatchObject({ code: "IMAGEN_INVALIDA" });
+    }
+  });
+
+  test("G6-04 HTTP real: imagen asociada eliminada físicamente impide reactivación", async ({ request }) => {
+    const env = assertRealStackPreflight();
+    const token = await issueTokenFromTrustedG7(
+      env.g7ApiBase,
+      "gestor@example.test",
+    );
+    const authHeaders = () => ({
+      Authorization: `Bearer ${token}`,
+      "X-Correlation-Id": randomUUID(),
+    });
+    const jsonHeaders = () => ({
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    });
+
+    // 1. P2-05 (G6-06): descargar plantilla ejemplo v2, inyectar maestros e imagen reales y someter a importación Bulk.
+    const slug = `cat-tpl-${randomUUID().slice(0, 6)}`;
+    const catRes = await request.post(`${env.gatewayUrl}/api/v1/categorias`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Cat Tpl ${slug}`, slugConfirmado: slug, categoriaPadreId: null },
+    });
+    expect([200, 201]).toContain(catRes.status());
+    const { categoriaId } = (await catRes.json()) as { categoriaId: string };
+
+    const logoPath = resolve(
+      process.env.G6_BACKEND_ROOT ?? resolve(process.cwd(), "../backend"),
+      "apps/taxonomy-svc/test/fixtures/logo.png",
+    );
+    const brandRes = await request.post(`${env.gatewayUrl}/api/v1/marcas`, {
+      headers: authHeaders(),
+      multipart: {
+        nombre: `Marca Tpl ${randomUUID().slice(0, 6)}`,
+        logo: { name: "logo.png", mimeType: "image/png", buffer: readFileSync(logoPath) },
+      },
+    });
+    expect([200, 201]).toContain(brandRes.status());
+    const { marcaId } = (await brandRes.json()) as { marcaId: string };
+
+    const typeRes = await request.post(`${env.gatewayUrl}/api/v1/tipos-producto`, {
+      headers: jsonHeaders(),
+      data: { nombre: `Tipo Tpl ${randomUUID().slice(0, 6)}` },
+    });
+    expect([200, 201]).toContain(typeRes.status());
+    const { tipoProductoId } = (await typeRes.json()) as { tipoProductoId: string };
+
+
+    const image = await uploadManagedImage(request, env.gatewayUrl, token, "missing-object");
+    const created = await request.post(`${env.gatewayUrl}/api/v1/productos`, {
+      headers: jsonHeaders(), data: {
+        nombre: "Producto con imagen eliminada", descripcion: "Regresión de disponibilidad física",
+        categoriaId, marcaId, tipoProductoId, skuBase: `MISSING-${randomUUID().slice(0, 8)}`,
+        tieneVariantes: false, precioBaseInicial: 50,
+        imagenes: [{ imageId: image.imageId, principal: true }],
+        perfilFisico: { pesoKg: 1, dimensionesCm: { largo: 10, ancho: 10, alto: 10 } },
+      },
+    });
+    expect(created.status()).toBe(201);
+    const { product_id: productId } = await created.json() as { product_id: string };
+    const state = async (action: string) => {
+      const detail = await request.get(`${env.gatewayUrl}/api/v1/productos/administracion/${productId}`, { headers: authHeaders() });
+      expect(detail.status()).toBe(200);
+      const dto = await detail.json() as { catalogVersion: number };
+      return request.post(`${env.gatewayUrl}/api/v1/productos/${productId}/${action}`, { headers: jsonHeaders(), data: { catalogVersion: dto.catalogVersion } });
+    };
+    await expect.poll(async () => (await state("activar")).status(), { timeout: 35_000, intervals: [1000] }).toBe(200);
+    expect((await state("desactivar")).status()).toBe(200);
+    // Delete only the fixture created by this test, in the runner's isolated temp directory.
+    expect(env.catalogImageDir).toBeTruthy();
+    const root = resolve(env.catalogImageDir!);
+    expect(root).toMatch(/g6-e2e-catalog-images-/);
+    const target = resolve(root, image.objectPath);
+    expect(target.startsWith(root + sep)).toBe(true);
+    unlinkSync(target);
+    const rejected = await state("reactivar");
+    expect(rejected.status()).toBe(422);
+    expect(await rejected.json()).toMatchObject({ code: "DATOS_INCOMPLETOS" });
+  });
+
 });

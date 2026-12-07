@@ -1,3 +1,4 @@
+import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test } from "@playwright/test";
 
 test("same pages consume alternate adapters in API mode, preserve IDs and accept negative numbers", async ({ page }) => {
@@ -13,7 +14,7 @@ test("same pages consume alternate adapters in API mode, preserve IDs and accept
     .setInputFiles({
       name: "variante.png",
       mimeType: "image/png",
-      buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      buffer: PNG_IMAGE,
     });
   await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
   await expect(page.getByText(/Precio inicial registrado del padre: No disponible/)).toBeVisible();

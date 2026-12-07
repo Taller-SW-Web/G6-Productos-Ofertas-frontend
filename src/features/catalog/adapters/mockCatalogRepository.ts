@@ -709,26 +709,25 @@ export class MockCatalogRepository implements CatalogRepository {
         { code: "ARCHIVO_EXCEDE_LIMITE" },
       );
     }
-    const dataUrl = await new Promise<string>((resolve) => {
-      if (typeof FileReader !== "undefined") {
-        const reader = new FileReader();
-        reader.onload = () =>
-          resolve(
-            typeof reader.result === "string"
-              ? reader.result
-              : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-          );
-        reader.onerror = () =>
-          resolve(
-            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-          );
-        reader.readAsDataURL(file);
-      } else {
-        resolve(
-          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-        );
-      }
+    const invalidImage = () => new CatalogError(
+      "invalid_image", "No se pudo decodificar la imagen seleccionada.",
+      { code: "IMAGEN_INVALIDA" },
+    );
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result) : reject(invalidImage());
+      reader.onerror = () => reject(invalidImage());
+      reader.readAsDataURL(file);
     });
+    const decoded = new Image();
+    decoded.src = dataUrl;
+    try {
+      await decoded.decode();
+      if (!decoded.naturalWidth || !decoded.naturalHeight ||
+          decoded.naturalWidth * decoded.naturalHeight > 40_000_000) throw invalidImage();
+    } catch { throw invalidImage(); }
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const imageId = crypto.randomUUID();
     const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
     return {

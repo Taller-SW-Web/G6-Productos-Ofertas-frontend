@@ -73,26 +73,49 @@ function ImportPricesPreview() {
           semantic="warning"
           title="Importación previa pendiente de verificación"
           actions={
-            <Group gap="sm">
-              <Button
-                variant="outline"
-                size="xs"
-                component={Link}
-                to="/precios/lotes"
-              >
-                Consultar lotes
-              </Button>
-              <Button
-                variant="subtle"
-                size="xs"
-                onClick={form.discardPendingIntent}
-              >
-                Descartar bloqueo tras verificar
-              </Button>
-            </Group>
+            <Button
+              variant="outline"
+              disabled={
+                !form.file || !form.policy || form.busy || !!form.storageError
+              }
+              loading={form.admit.busy}
+              onClick={() => void form.confirmImport()}
+            >
+              Recuperar lote con el mismo archivo
+            </Button>
           }
         >
-          {`La admisión para «${form.pendingIntent.fileName}» conserva su clave de idempotencia protegida. Vuelve a seleccionar el mismo archivo y política para reintentar sin duplicar el lote, o verifica el estado en el monitor de lotes.`}
+          {`La admisión para «${form.pendingIntent.fileName}» conserva su clave de idempotencia protegida. Vuelve a seleccionar el mismo archivo y política para reintentar sin duplicar el lote. Al confirmar la recuperación podrás consultar el estado mediante la referencia devuelta.`}
+        </FeedbackAlert>
+      )}
+      {form.storageError && (
+        <FeedbackAlert
+          semantic="error"
+          title="Recuperación de importación bloqueada"
+        >
+          {form.storageError}
+        </FeedbackAlert>
+      )}
+      {form.admit.error && (
+        <FeedbackAlert semantic="error" title="No se pudo confirmar el lote">
+          {form.admit.error.message}
+        </FeedbackAlert>
+      )}
+      {form.admit.result && (
+        <FeedbackAlert
+          semantic="success"
+          title="Lote de importación admitido"
+          actions={
+            <Button
+              component={Link}
+              to={`/precios/importaciones/${encodeURIComponent(form.admit.result.id)}${context.suffix}`}
+            >
+              Consultar estado del lote
+            </Button>
+          }
+        >
+          Referencia del lote: {form.admit.result.id} · Estado inicial:{" "}
+          {form.admit.result.status}.
         </FeedbackAlert>
       )}
       <Stepper active={form.admit.result ? 2 : form.step}>
@@ -173,7 +196,8 @@ function ImportPricesPreview() {
           </Stack>
         </Radio.Group>
         <Text size="sm">
-          Cambiar de política exige una nueva revisión antes de confirmar la importación.
+          Cambiar de política exige una nueva revisión antes de confirmar la
+          importación.
         </Text>
         <Button
           style={{ alignSelf: "flex-start" }}
@@ -186,7 +210,8 @@ function ImportPricesPreview() {
         </Button>
         {(!form.file || !form.policy) && (
           <Text size="sm">
-            Selecciona un archivo CSV y una política para solicitar la prevalidación.
+            Selecciona un archivo CSV y una política para solicitar la
+            prevalidación.
           </Text>
         )}
         {form.preview.error && (
@@ -233,34 +258,17 @@ function ImportPricesPreview() {
               rows={previewResult.errors}
             />
           )}
-          {form.admit.error && (
-            <FeedbackAlert semantic="error" title="No se pudo confirmar el lote">
-              {form.admit.error.message}
-            </FeedbackAlert>
-          )}
-          {form.admit.result && (
-            <FeedbackAlert
-              semantic="success"
-              title="Lote de importación admitido"
-              actions={
-                <Button
-                  component={Link}
-                  to={`/precios/importaciones/${encodeURIComponent(form.admit.result.id)}${context.suffix}`}
-                >
-                  Consultar estado del lote
-                </Button>
-              }
-            >
-              Referencia del lote: {form.admit.result.id} · Estado inicial:{" "}
-              {form.admit.result.status}.
-            </FeedbackAlert>
-          )}
           <Group justify="space-between">
             <Button variant="outline" disabled={form.busy} onClick={form.back}>
               Volver al archivo
             </Button>
             <Button
-              disabled={!canConfirm || form.busy || !!form.admit.result}
+              disabled={
+                !canConfirm ||
+                form.busy ||
+                !!form.admit.result ||
+                !!form.storageError
+              }
               loading={form.admit.busy}
               onClick={() => void form.confirmImport()}
             >

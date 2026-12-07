@@ -40,6 +40,7 @@ export function CharacteristicCreatePage() {
   const normalizarValor = (texto: string) =>
     texto
       .trim()
+      .replace(/\s+/g, " ")
       .toLocaleLowerCase("es")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");

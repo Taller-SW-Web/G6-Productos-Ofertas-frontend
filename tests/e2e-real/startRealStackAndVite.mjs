@@ -2142,6 +2142,7 @@ async function main() {
       JSON.stringify(
         {
           gatewayUrl,
+          catalogImageDir,
           catalogServiceUrl: serviceUrls["catalog-svc"],
           serviceUrls,
           isolatedBusUrl: isolatedBus.baseUrl,
