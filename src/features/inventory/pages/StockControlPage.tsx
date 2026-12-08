@@ -85,12 +85,15 @@ export function StockControlPage() {
     if (cleaned) setParams(cleaned, { replace: true });
   }, [catalogLoading, params, locationState, statusState, setParams]);
 
+  const blockedByCatalogError =
+    !locationState.pendingValidation && locationState.blockedByError;
+
   const requestedPage = Number(params.get("pagina"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(
     effectiveFilters,
     isApi ? page : undefined,
-    !locationState.pendingValidation,
+    !locationState.pendingValidation && !locationState.blockedByError,
   );
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
@@ -123,6 +126,15 @@ export function StockControlPage() {
 
   const handleResetFilters = () => {
     setParams(new URLSearchParams());
+  };
+
+  const handleClearBlockedLocation = () => {
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      nextParams.delete("locationId");
+      nextParams.delete("pagina");
+      return nextParams;
+    });
   };
 
   const columns: TableColumn<StockItem>[] = [
@@ -214,7 +226,7 @@ export function StockControlPage() {
     {
       key: "status",
       header: "Estado",
-      width: 130,
+      width: 140,
       render: (row) => {
         const semantic =
           row.status === "DISPONIBLE"
@@ -224,7 +236,9 @@ export function StockControlPage() {
               : "error";
         return (
           <StatusBadge semantic={semantic} size="sm">
-            {row.status}
+            <span style={{ whiteSpace: "nowrap" }}>
+              {row.status === "STOCK_BAJO" ? "Stock bajo" : row.status}
+            </span>
           </StatusBadge>
         );
       },
@@ -248,23 +262,38 @@ export function StockControlPage() {
     },
   ];
 
-  const tableState = loading
-    ? { status: "loading" as const, ...stockLoadingTable, rows: expectedPageRows }
-    : error
-      ? {
-          status: "error" as const,
-          message: error,
-          action: (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={refetch}
-            >
-              Reintentar consulta
+  const tableState = blockedByCatalogError
+    ? {
+        status: "error" as const,
+        message: "No se consultaron saldos porque la ubicación solicitada no pudo validarse.",
+        action: (
+          <Group gap="xs">
+            <Button size="xs" variant="outline" onClick={reloadLocations}>
+              Reintentar filtros
             </Button>
-          ),
-        }
-      : { status: "success" as const };
+            <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
+              Retirar filtro de ubicación
+            </Button>
+          </Group>
+        ),
+      }
+    : loading
+      ? { status: "loading" as const, ...stockLoadingTable, rows: expectedPageRows }
+      : error
+        ? {
+            status: "error" as const,
+            message: error,
+            action: (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={refetch}
+              >
+                Reintentar consulta
+              </Button>
+            ),
+          }
+        : { status: "success" as const };
 
   return (
     <>
@@ -278,12 +307,22 @@ export function StockControlPage() {
             semantic="warning"
             title="No se pudo cargar el filtro de ubicación"
             actions={
-              <Button size="xs" variant="outline" onClick={reloadLocations}>
-                Reintentar filtros
-              </Button>
+              <Group gap="xs">
+                <Button size="xs" variant="outline" onClick={reloadLocations}>
+                  Reintentar filtros
+                </Button>
+                {blockedByCatalogError && (
+                  <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
+                    Retirar filtro de ubicación
+                  </Button>
+                )}
+              </Group>
             }
           >
-            {locationsError} Puedes seguir buscando por SKU y filtrando por estado.
+            {locationsError}{" "}
+            {blockedByCatalogError
+              ? "La consulta de saldos quedó en pausa hasta validar o retirar la ubicación pendiente."
+              : "Puedes seguir buscando por SKU y filtrando por estado."}
           </FeedbackAlert>
         )}
         <StockFilters
@@ -298,7 +337,7 @@ export function StockControlPage() {
         <EntityTable
           caption="Tabla de inventario por SKU y ubicación física"
           columns={columns}
-          rows={items}
+          rows={blockedByCatalogError ? [] : items}
           rowKey={(row) => JSON.stringify([row.sku, row.locationId])}
           state={tableState}
           empty={{

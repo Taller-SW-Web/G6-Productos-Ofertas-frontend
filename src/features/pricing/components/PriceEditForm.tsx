@@ -30,6 +30,15 @@ import { priceChannelLabel } from "../services/pricePresentation";
 import { UnsavedPriceGuard } from "./UnsavedPriceGuard";
 import { useUnsavedPriceNavigation } from "../hooks/useUnsavedPriceNavigation";
 
+function focusPriceControl(target: HTMLElement | null) {
+  if (!target) return;
+  const radio = target.matches('[role="group"]')
+    ? target.querySelector<HTMLElement>('input[type="radio"]:checked') ??
+      target.querySelector<HTMLElement>('input[type="radio"]')
+    : null;
+  (radio ?? target).focus();
+}
+
 export function PriceEditForm({
   target,
   initial,
@@ -77,16 +86,16 @@ export function PriceEditForm({
             else {
               const element = event.currentTarget;
               requestAnimationFrame(() =>
-                element
-                  .querySelector<HTMLElement>('[aria-invalid="true"]')
-                  ?.focus(),
+                focusPriceControl(
+                  element.querySelector<HTMLElement>('[aria-invalid="true"]'),
+                ),
               );
             }
           }}
         >
           <FormErrorSummary errors={edit.errors}
             fieldLabels={{ regular: "Precio regular", currency: "Moneda", offer: "Oferta", reason: "Motivo" }}
-            onSelectField={key => formRef.current?.querySelector<HTMLElement>(`[data-field="${key}"]`)?.focus()} />
+            onSelectField={key => focusPriceControl(formRef.current?.querySelector<HTMLElement>(`[data-field="${key}"]`) ?? null)} />
           <SectionCard
             title="Propuesta de nuevos valores"
             description={`Objetivo fijo: ${product ? "precio del producto; lo heredan variantes sin override" : "precio específico del SKU seleccionado"}. Versión leída: ${edit.readPrice.version}.`}

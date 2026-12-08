@@ -3,6 +3,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { Button, Group, Select, TextInput } from "@mantine/core";
 import { IconSearch, IconX } from "@tabler/icons-react";
 import { FilterBar } from "../../../components/shared";
+import { withPendingSelectOption } from "../services/filterUrlValidation";
 import type { StockFiltersQuery } from "../services/inventoryTypes";
 import type { InventoryLocationOption } from "../services/inventoryCatalogRepository";
 
@@ -46,13 +47,16 @@ export function StockFilters({
     commitSearch(debouncedSearch);
   }, [debouncedSearch, searchText]);
 
-  const locationData = [
-    { value: "all", label: "Todas las ubicaciones" },
-    ...locations.map((loc) => ({
-      value: loc.id,
-      label: loc.name,
-    })),
-  ];
+  const locationData = withPendingSelectOption(
+    [
+      { value: "all", label: "Todas las ubicaciones" },
+      ...locations.map((loc) => ({
+        value: loc.id,
+        label: loc.name,
+      })),
+    ],
+    filters.locationId,
+  );
 
   return (
     <FilterBar>

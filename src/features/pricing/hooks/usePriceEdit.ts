@@ -34,6 +34,7 @@ export function usePriceEdit(target: WriteTarget, initial: EditablePrice) {
     reason: "",
   });
   const [errors, setErrors] = useState<ReturnType<typeof validatePrice>>({});
+  const [validatedOnce, setValidatedOnce] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [resolved, setResolved] = useState(false);
   const mutation = usePricingAction<EditablePrice>();
@@ -43,9 +44,13 @@ export function usePriceEdit(target: WriteTarget, initial: EditablePrice) {
   const change = (next: PriceDraft) => {
     setDraft(next);
     setDirty(true);
+    if (validatedOnce) {
+      setErrors(validatePrice(next, readPrice));
+    }
   };
   const validate = () => {
     const next = validatePrice(draft, readPrice);
+    setValidatedOnce(true);
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -76,6 +81,9 @@ export function usePriceEdit(target: WriteTarget, initial: EditablePrice) {
     setReadPrice(current);
     setResolved(true);
     mutation.clear();
+    if (validatedOnce) {
+      setErrors(validatePrice(draft, current));
+    }
     setCurrent(undefined);
   }
   return {

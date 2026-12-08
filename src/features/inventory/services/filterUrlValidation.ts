@@ -1,10 +1,12 @@
 export interface EvaluatedUrlFilter {
   /** Valor mostrado en controles/URL; conserva criterios pendientes si hay fallo transitorio. */
   displayValue: string;
-  /** Valor validado para enviar al repositorio; nunca envía identificadores sin comprobar. */
+  /** Valor evaluado; cuando existe error o carga pendiente del catálogo no se usa para consultar "all". */
   effectiveValue: string;
   /** True mientras hay un parámetro de catálogo en URL esperando a que carguen sus opciones. */
   pendingValidation: boolean;
+  /** True cuando hay un parámetro activo en URL cuyo catálogo falló al cargarse. */
+  blockedByError: boolean;
   /** True cuando el parámetro debe eliminarse o normalizarse en la URL. */
   shouldPrune: boolean;
   /** True si el valor quedó confirmado contra opciones vigentes (o es "all"). */
@@ -27,6 +29,7 @@ export function evaluateUrlFilter(
       displayValue: "all",
       effectiveValue: "all",
       pendingValidation: false,
+      blockedByError: false,
       shouldPrune: raw === "all",
       valid: true,
     };
@@ -38,6 +41,7 @@ export function evaluateUrlFilter(
       displayValue: "all",
       effectiveValue: "all",
       pendingValidation: false,
+      blockedByError: false,
       shouldPrune: true,
       valid: false,
     };
@@ -48,6 +52,7 @@ export function evaluateUrlFilter(
       displayValue: normalized,
       effectiveValue: "all",
       pendingValidation: true,
+      blockedByError: false,
       shouldPrune: false,
       valid: false,
     };
@@ -56,8 +61,9 @@ export function evaluateUrlFilter(
   if (loadError) {
     return {
       displayValue: normalized,
-      effectiveValue: "all",
+      effectiveValue: normalized,
       pendingValidation: false,
+      blockedByError: true,
       shouldPrune: false,
       valid: false,
     };
@@ -69,6 +75,7 @@ export function evaluateUrlFilter(
         displayValue: normalized,
         effectiveValue: normalized,
         pendingValidation: false,
+        blockedByError: false,
         shouldPrune: raw !== normalized,
         valid: true,
       }
@@ -76,9 +83,21 @@ export function evaluateUrlFilter(
         displayValue: "all",
         effectiveValue: "all",
         pendingValidation: false,
+        blockedByError: false,
         shouldPrune: true,
         valid: false,
       };
+}
+
+/** Conserva en el selector el valor activo de la URL mientras su catálogo está pendiente o falló. */
+export function withPendingSelectOption(
+  options: readonly { value: string; label: string }[],
+  value?: string,
+): { value: string; label: string }[] {
+  if (!value || value === "all" || options.some((opt) => opt.value === value)) {
+    return [...options];
+  }
+  return [...options, { value, label: value }];
 }
 
 /** Limpia o normaliza en URLSearchParams únicamente los filtros marcados con `shouldPrune`. */

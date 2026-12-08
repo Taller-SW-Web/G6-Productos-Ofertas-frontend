@@ -39,7 +39,7 @@ test.describe("MK-015: Control de stock, umbrales y traslados (Issue #17)", () =
     await expect(page.getByText("CAM-RUN-BLA-M")).toBeVisible();
 
     await expect(page.getByRole("cell", { name: "DISPONIBLE" }).first()).toBeVisible();
-    await expect(page.getByRole("cell", { name: "STOCK_BAJO" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: /Stock bajo/i }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "AGOTADO" }).first()).toBeVisible();
 
     const searchInput = page.getByRole("textbox", {

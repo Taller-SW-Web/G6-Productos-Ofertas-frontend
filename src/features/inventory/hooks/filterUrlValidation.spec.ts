@@ -3,6 +3,7 @@ import { normalizeCategoryId } from "../mappings/catalogMappings";
 import {
   evaluateUrlFilter,
   pruneEvaluatedFilterParams,
+  withPendingSelectOption,
 } from "../services/filterUrlValidation";
 
 describe("UX-P2-04: evaluación y aislamiento de filtros restaurados desde URL", () => {
@@ -12,6 +13,7 @@ describe("UX-P2-04: evaluación y aislamiento de filtros restaurados desde URL",
       displayValue: "categoria-arbitraria",
       effectiveValue: "all",
       pendingValidation: true,
+      blockedByError: false,
       shouldPrune: false,
       valid: false,
     });
@@ -25,11 +27,22 @@ describe("UX-P2-04: evaluación y aislamiento de filtros restaurados desde URL",
     );
     expect(errorState).toMatchObject({
       displayValue: "CALZADO",
-      effectiveValue: "all",
+      effectiveValue: "CALZADO",
       pendingValidation: false,
+      blockedByError: true,
       shouldPrune: false,
       valid: false,
     });
+    expect(errorState.effectiveValue).not.toBe("all");
+  });
+
+  it("conserva opciones pendientes en los selectores sin duplicarlas cuando ya existen", () => {
+    const base = [{ value: "all", label: "Todas" }, { value: "ALM-CEN", label: "Central" }];
+    expect(withPendingSelectOption(base, "ALM-CEN")).toEqual(base);
+    expect(withPendingSelectOption(base, "ALT-LOC-01")).toEqual([
+      ...base,
+      { value: "ALT-LOC-01", label: "ALT-LOC-01" },
+    ]);
   });
 
   it("acepta opciones vigentes, normaliza alias válidos y marca obsoletos para limpieza", () => {

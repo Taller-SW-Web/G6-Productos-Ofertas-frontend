@@ -140,6 +140,57 @@ test("Pricing dirige el foco por teclado al control correcto y conserva asociaci
   }
 });
 
+test("Pricing limpia y recalcula errores al corregir campos dependientes y enfoca el radio de oferta", async ({ page }) => {
+  await gotoPricingReview(page, "/precios/editar?target=base");
+
+  const regularInput = page.getByRole("textbox", { name: "Nuevo precio regular", exact: true });
+  const keepOfferRadio = page.getByRole("radio", { name: "Conservar oferta", exact: true });
+  const setOfferRadio = page.getByRole("radio", { name: "Establecer oferta", exact: true });
+  const reasonInput = page.getByRole("textbox", { name: "Motivo del cambio", exact: true });
+  const saveButton = page.getByRole("button", { name: "Guardar cambios", exact: true });
+
+  // Conservar oferta actual (219.90) con precio regular 100 provoca error dependiente sobre la acción de oferta
+  await regularInput.fill("100");
+  await reasonInput.fill("");
+  await saveButton.click();
+
+  const summary = page.getByRole("alert");
+  await expect(summary).toBeVisible();
+  const offerJump = summary.getByRole("button", { name: "Oferta", exact: true });
+  await expect(offerJump).toBeVisible();
+  await offerJump.focus();
+  await page.keyboard.press("Enter");
+  await expect(keepOfferRadio).toBeFocused();
+
+  // Corregir el precio regular por encima de 219.90 limpia el error dependiente de Oferta sin reenviar
+  await regularInput.fill("250.00");
+  await expect(summary.getByRole("button", { name: "Oferta", exact: true })).toHaveCount(0);
+  await expect(page.getByText("La oferta debe ser positiva y menor que el precio regular. Revisa la acción de oferta.")).toHaveCount(0);
+
+  // Cambiar a Establecer oferta con 0 vuelve a mostrar error de oferta y corregirlo lo limpia en campo y resumen
+  await setOfferRadio.check();
+  const offerInput = page.getByRole("textbox", { name: "Nuevo importe de oferta", exact: true });
+  await offerInput.fill("0");
+  await saveButton.click();
+  await expect(summary.getByRole("button", { name: "Oferta", exact: true })).toBeVisible();
+
+  await offerInput.fill("200.00");
+  await expect(summary.getByRole("button", { name: "Oferta", exact: true })).toHaveCount(0);
+  await expect(offerInput).not.toHaveAttribute("aria-invalid", "true");
+
+  // Completar motivo elimina por completo el resumen y preserva los valores válidos para guardar una sola vez
+  await reasonInput.fill("Corrección verificada");
+  await expect(summary).toHaveCount(0);
+  await expect(regularInput).toHaveValue("250.00");
+  await expect(offerInput).toHaveValue("200.00");
+
+  await saveButton.click();
+  const confirmDialog = page.getByRole("dialog", { name: "Confirmar cambio de precio" });
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Confirmar cambio de precio", exact: true }).click();
+  await expect(page.getByText("Precio actualizado", { exact: true })).toBeVisible();
+});
+
 test("favorito hacia Traslados sin permiso G7 advierte dependencia y recupera explícitamente", async ({ page }) => {
   await page.goto("/tests/harness/inventory-adapter.html?path=/inventario/dashboard&api-admin=1&deny-transfers=1");
   const personalize = page.getByRole("button", { name: "Personalizar panel" });
@@ -339,6 +390,122 @@ test("Catálogo consulta solo el texto final al escribir rápidamente", async ({
 test("Traslados explica el permiso de lectura ante un 403 y conserva la navegación", async ({ page }) => {
   await page.goto("/tests/harness/inventory-adapter.html?path=/inventario/traslados&deny-transfers=1");
   await expect(page.getByText(/compruebe tu permiso de lectura de traslados/)).toBeVisible();
+  await expect(page.getByText("Acceso denegado Tu sesión")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reintentar", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Volver a Control de stock" })).toBeVisible();
+});
+
+test("Dashboard, Stock y Traslados pausan consultas ante fallo de catálogo y recuperan al reintentar o retirar el filtro", async ({ page }) => {
+  // 1. Dashboard: URL con categoría CALZADO y catálogo de categorías con fallo -> cero consultas generales a "all"
+  const dashboardUrl = encodeURIComponent("/inventario/dashboard?category=CALZADO&search=Alternate");
+  await page.goto(
+    `/tests/harness/inventory-adapter.html?path=${dashboardUrl}&fail-categories=1`,
+  );
+  await expect(page.getByRole("button", { name: "Reintentar filtros" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retirar filtros pendientes" }).first()).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Filtrar por categoría" })).toHaveValue("CALZADO");
+
+  const pausedDashboardCalls = await page.evaluate(() =>
+    window.inventoryAudit.calls.filter((c) =>
+      ["getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems"].includes(c.operation),
+    ),
+  );
+  expect(pausedDashboardCalls).toEqual([]);
+
+  // Recuperar catálogo de categorías y reintentar -> consulta con category="CALZADO" validada
+  await page.evaluate(() => {
+    window.inventoryAudit.failCategories = false;
+  });
+  await page.getByRole("button", { name: "Reintentar filtros" }).first().click();
+  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+  await expect(page).toHaveURL(/category=CALZADO/);
+
+  // 2. Dashboard con ubicación fallida -> retirar expresamente el filtro pendiente permite continuar
+  const dashLocationUrl = encodeURIComponent("/inventario/dashboard?locationId=ALT-LOC-01&search=Alternate");
+  await page.goto(
+    `/tests/harness/inventory-adapter.html?path=${dashLocationUrl}&fail-locations=1`,
+  );
+  await expect(page.getByRole("button", { name: "Retirar filtros pendientes" }).first()).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.inventoryAudit.calls.filter((c) =>
+          ["getDashboardKpis", "getStockItems"].includes(c.operation),
+        ).length,
+      ),
+    )
+    .toBe(0);
+  await page.getByRole("button", { name: "Retirar filtros pendientes" }).first().click();
+  await expect(page).not.toHaveURL(/locationId=/);
+  await expect(page).toHaveURL(/search=Alternate/);
+  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+
+  // 3. Control de stock con locationId activo y fallo de ubicaciones -> pausa y recupera
+  const stockUrl = encodeURIComponent("/inventario?locationId=ALT-LOC-01");
+  await page.goto(
+    `/tests/harness/inventory-adapter.html?path=${stockUrl}&fail-locations=1`,
+  );
+  await expect(page.getByRole("button", { name: "Retirar filtro de ubicación" }).first()).toBeVisible();
+  const pausedStockCalls = await page.evaluate(() =>
+    window.inventoryAudit.calls.filter((c) => c.operation === "getStockItems"),
+  );
+  expect(pausedStockCalls).toEqual([]);
+
+  await page.evaluate(() => {
+    window.inventoryAudit.failLocations = false;
+  });
+  await page.getByRole("button", { name: "Reintentar filtros" }).first().click();
+  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+  await expect(page.getByText("ALT-GOR-U-BLK")).toHaveCount(0);
+
+  // 4. Traslados con targetLocationId activo y fallo de ubicaciones -> pausa y recupera
+  const transfersUrl = encodeURIComponent("/inventario/traslados?targetLocationId=ALT-LOC-02");
+  await page.goto(
+    `/tests/harness/inventory-adapter.html?path=${transfersUrl}&fail-locations=1`,
+  );
+  await expect(page.getByRole("button", { name: "Retirar filtro de destino" }).first()).toBeVisible();
+  const pausedTransferCalls = await page.evaluate(() =>
+    window.inventoryAudit.calls.filter((c) => c.operation === "getTransfers"),
+  );
+  expect(pausedTransferCalls).toEqual([]);
+
+  await page.evaluate(() => {
+    window.inventoryAudit.failLocations = false;
+  });
+  await page.getByRole("button", { name: "Reintentar filtros" }).first().click();
+  await expect(page.getByText("TR-ALT-901", { exact: true })).toBeVisible();
+});
+
+test("Dashboard sincroniza búsquedas en navegación Atrás y Adelante sin sobrescribir por debounce", async ({ page }) => {
+  await page.goto("/inventario/dashboard");
+  const searchBox = page.getByRole("textbox", { name: "Buscar en inventario" });
+
+  await searchBox.fill("Medias");
+  await expect(page).toHaveURL(/search=Medias/);
+  await expect(page.getByText("MED-CP-U-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toHaveCount(0);
+
+  await searchBox.fill("Zapatilla");
+  await expect(page).toHaveURL(/search=Zapatilla/);
+  await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByText("MED-CP-U-BLK", { exact: true })).toHaveCount(0);
+
+  // Volver atrás -> debe restaurar URL, input y resultados de "Medias" sin rebote hacia "Zapatilla"
+  await page.goBack();
+  await expect(page).toHaveURL(/search=Medias/);
+  await expect(searchBox).toHaveValue("Medias");
+  await expect(page.getByText("MED-CP-U-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toHaveCount(0);
+  await page.waitForTimeout(350);
+  await expect(page).toHaveURL(/search=Medias/);
+  await expect(searchBox).toHaveValue("Medias");
+
+  // Avanzar -> debe restaurar "Zapatilla" limpiamente
+  await page.goForward();
+  await expect(page).toHaveURL(/search=Zapatilla/);
+  await expect(searchBox).toHaveValue("Zapatilla");
+  await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toBeVisible();
+  await page.waitForTimeout(350);
+  await expect(page).toHaveURL(/search=Zapatilla/);
+  await expect(searchBox).toHaveValue("Zapatilla");
 });

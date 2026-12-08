@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Button,
+  Group,
   Select,
   Stack,
   Text,
@@ -21,7 +22,11 @@ import { ReceiveTransferModal } from "../components/ReceiveTransferModal";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useTransfers } from "../hooks/useTransfers";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
-import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
+import {
+  evaluateUrlFilter,
+  pruneEvaluatedFilterParams,
+  withPendingSelectOption,
+} from "../services/filterUrlValidation";
 import {
   getConfirmedTransferReceptionAwaitingRefresh,
   getUncertainTransferReception,
@@ -39,6 +44,7 @@ export function TransfersPage() {
     locations,
     loading: catalogLoading,
     errors: catalogErrors,
+    reload: reloadCatalogOptions,
   } = useInventoryFilterOptions();
 
   const targetLocationState = useMemo(
@@ -87,6 +93,9 @@ export function TransfersPage() {
     if (cleaned) setParams(cleaned, { replace: true });
   }, [catalogLoading, params, targetLocationState, statusState, setParams]);
 
+  const blockedByCatalogError =
+    !targetLocationState.pendingValidation && targetLocationState.blockedByError;
+
   const {
     transfers,
     loading,
@@ -101,7 +110,10 @@ export function TransfersPage() {
     clearSubmitError,
     clearPresentationError,
     clearFeedback,
-  } = useTransfers(effectiveFilters, !targetLocationState.pendingValidation);
+  } = useTransfers(
+    effectiveFilters,
+    !targetLocationState.pendingValidation && !targetLocationState.blockedByError,
+  );
   const [activeTransfer, setActiveTransfer] = useState<TransferItem | null>(null);
 
   const isRevisionMode =
@@ -112,6 +124,14 @@ export function TransfersPage() {
       const nextParams = new URLSearchParams(prev);
       if (val && val !== "all") nextParams.set(key, val);
       else nextParams.delete(key);
+      return nextParams;
+    });
+  };
+
+  const handleClearBlockedLocation = () => {
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      nextParams.delete("targetLocationId");
       return nextParams;
     });
   };
@@ -133,10 +153,13 @@ export function TransfersPage() {
     setActiveTransfer(null);
   };
 
-  const locationOptions = [
-    { value: "all", label: "Todos los almacenes destino" },
-    ...locations.map((l) => ({ value: l.id, label: l.name })),
-  ];
+  const locationOptions = withPendingSelectOption(
+    [
+      { value: "all", label: "Todos los almacenes destino" },
+      ...locations.map((l) => ({ value: l.id, label: l.name })),
+    ],
+    filters.targetLocationId,
+  );
 
   const columns: TableColumn<TransferItem>[] = [
     {
@@ -300,23 +323,38 @@ export function TransfersPage() {
     },
   ];
 
-  const tableState = loading
-    ? { status: "loading" as const }
-    : error
-      ? {
-          status: "error" as const,
-          message: error,
-          action: (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={refetch}
-            >
-              Reintentar
+  const tableState = blockedByCatalogError
+    ? {
+        status: "error" as const,
+        message: "No se consultaron traslados porque el destino solicitado no pudo validarse.",
+        action: (
+          <Group gap="xs">
+            <Button size="xs" variant="outline" onClick={reloadCatalogOptions}>
+              Reintentar filtros
             </Button>
-          ),
-        }
-      : { status: "success" as const };
+            <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
+              Retirar filtro de destino
+            </Button>
+          </Group>
+        ),
+      }
+    : loading
+      ? { status: "loading" as const }
+      : error
+        ? {
+            status: "error" as const,
+            message: error,
+            action: (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={refetch}
+              >
+                Reintentar
+              </Button>
+            ),
+          }
+        : { status: "success" as const };
 
   return (
     <>
@@ -369,10 +407,43 @@ export function TransfersPage() {
               </Button>
             }
           >
-            {error ? `${error} ` : ""}Tu sesión no tiene acceso a la lista de traslados. Solicita que se compruebe tu permiso de lectura de traslados.
+            {(() => {
+              const normalizedError = error?.trim();
+              const hasSpecificReason = Boolean(
+                normalizedError && normalizedError.toLowerCase() !== "acceso denegado",
+              );
+              return `${
+                hasSpecificReason
+                  ? `${normalizedError} `
+                  : "Tu sesión no tiene acceso a la lista de traslados. "
+              }Solicita que se compruebe tu permiso de lectura de traslados.`;
+            })()}
           </FeedbackAlert>
         ) : (
           <>
+        {catalogErrors.locations && (
+          <FeedbackAlert
+            semantic="warning"
+            title="No se pudo cargar el filtro de destino"
+            actions={
+              <Group gap="xs">
+                <Button size="xs" variant="outline" onClick={reloadCatalogOptions}>
+                  Reintentar filtros
+                </Button>
+                {blockedByCatalogError && (
+                  <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
+                    Retirar filtro de destino
+                  </Button>
+                )}
+              </Group>
+            }
+          >
+            {catalogErrors.locations}{" "}
+            {blockedByCatalogError
+              ? "La consulta de traslados quedó en pausa hasta validar o retirar el destino pendiente."
+              : "Puedes filtrar por estado o reintentar la carga de almacenes."}
+          </FeedbackAlert>
+        )}
         <FilterBar>
           <Select
             placeholder="Destino"
@@ -405,7 +476,7 @@ export function TransfersPage() {
         <EntityTable
           caption="Bandeja de traslados interprovinciales e inter-tienda"
           columns={columns}
-          rows={transfers}
+          rows={blockedByCatalogError ? [] : transfers}
           rowKey={(row) => row.id}
           state={tableState}
           empty={{
