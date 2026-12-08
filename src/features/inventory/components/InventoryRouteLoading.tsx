@@ -24,7 +24,10 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
         <ThresholdsLoading />
       ) : view === "dashboard" ? (
         <Stack gap="xl" aria-busy="true">
-          <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600}>Panel de solo lectura</Text>
+          <Group justify="space-between" gap="xs">
+            <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600} truncate>Panel de solo lectura</Text>
+            <Skeleton height={40} width={142} radius="sm" aria-hidden="true" />
+          </Group>
           <div>
             <Title order={2} size="h3" mb="sm">Alertas operativas de inventario</Title>
             <DashboardAlerts alerts={[]} filtered={false} loading />

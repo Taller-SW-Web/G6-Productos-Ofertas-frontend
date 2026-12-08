@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoPricingReview } from "./support/pricingReview";
 
 declare global { interface Window { recordSearch(q: string): Promise<void> } }
 
@@ -62,6 +63,126 @@ test("dashboard recuerda los grupos y favoritos válidos en la pestaña y permit
   await page.reload();
   await expect(personalize).toBeVisible();
   await expect(page.locator('a[href*="example.invalid"]')).toHaveCount(0);
+});
+
+test("recepción limpia el error obsoleto al editar la cantidad sin perder el borrador", async ({ page }) => {
+  await page.goto("/inventario/traslados");
+  const row = page.getByRole("row", { name: /TR-2026-091/ });
+  await row.getByRole("button", { name: "Recepcionar" }).click();
+  const editor = page.getByRole("dialog", { name: /Registrar recepción/ });
+  const quantity = editor.getByLabel("Cantidad recibida físicamente");
+  const note = editor.getByRole("textbox", { name: /Nota u observación de recepción/ });
+
+  await note.fill("Empaque revisado en rampa");
+  await quantity.fill("99");
+  await editor.getByRole("button", { name: /^Confirmar recepción/ }).click();
+
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+  const describedBy = await quantity.getAttribute("aria-describedby");
+  expect(describedBy).toBeTruthy();
+  await expect(editor.getByRole("alert")).toContainText("Cantidad recibida");
+  await expect(editor.locator(`#${describedBy!.split(/\s+/)[0]}`)).toContainText(
+    /no puede ser mayor que la cantidad pendiente/,
+  );
+
+  // Corregir la cantidad debe retirar el feedback obsoleto conservando el borrador de la nota
+  await quantity.fill("5");
+  await expect(
+    editor.getByRole("alert").filter({ hasText: "Cantidad recibida" }),
+  ).toHaveCount(0);
+  await expect(
+    editor.getByRole("button", { name: "Cantidad recibida", exact: true }),
+  ).toHaveCount(0);
+  await expect(editor.locator(`#${describedBy!.split(/\s+/)[0]}`)).toHaveCount(0);
+  await expect(quantity).not.toHaveAttribute("aria-invalid", "true");
+  await expect(note).toHaveValue("Empaque revisado en rampa");
+});
+
+test("Pricing dirige el foco por teclado al control correcto y conserva asociaciones accesibles", async ({ page }) => {
+  await gotoPricingReview(page, "/precios/editar?target=base");
+
+  const regularInput = page.getByRole("textbox", { name: "Nuevo precio regular", exact: true });
+  const offerAction = page.getByRole("radio", { name: "Establecer oferta", exact: true });
+  const reasonInput = page.getByRole("textbox", { name: "Motivo del cambio", exact: true });
+
+  await regularInput.fill("0");
+  await offerAction.check();
+  const offerInput = page.getByRole("textbox", { name: "Nuevo importe de oferta", exact: true });
+  await offerInput.fill("0");
+  await reasonInput.fill("");
+
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+
+  const summary = page.getByRole("alert");
+  await expect(summary).toBeVisible();
+
+  for (const [buttonName, control, errorText] of [
+    ["Precio regular", regularInput, "El precio regular debe ser mayor que cero."],
+    ["Oferta", offerInput, "La oferta debe ser positiva y menor que el precio regular. Revisa la acción de oferta."],
+    ["Motivo", reasonInput, "Indica el motivo del cambio."],
+  ] as const) {
+    const jump = summary.getByRole("button", { name: buttonName, exact: true });
+    await jump.focus();
+    await page.keyboard.press("Enter");
+    await expect(control).toBeFocused();
+    await expect(control).toHaveAttribute("aria-invalid", "true");
+    const errorId = await control.getAttribute("aria-describedby");
+    expect(errorId).toBeTruthy();
+    await expect(page.locator(`#${errorId!.split(/\s+/)[0]}`)).toContainText(errorText);
+  }
+});
+
+test("favorito hacia Traslados sin permiso G7 advierte dependencia y recupera explícitamente", async ({ page }) => {
+  await page.goto("/tests/harness/inventory-adapter.html?path=/inventario/dashboard&api-admin=1&deny-transfers=1");
+  const personalize = page.getByRole("button", { name: "Personalizar panel" });
+  await personalize.click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  await expect(dialog.getByText(/tu sesión G7 valida los permisos efectivos al abrir cada vista/)).toBeVisible();
+  await dialog
+    .getByRole("group", { name: "Favoritos de acceso rápido" })
+    .getByLabel("Traslados", { exact: true })
+    .check();
+  await dialog.getByRole("button", { name: "Listo" }).click();
+
+  await page.getByRole("main").getByRole("link", { name: "Traslados", exact: true }).click();
+  await expect(page).toHaveURL(/\/inventario\/traslados$/);
+  await expect(page.getByText("Traslados sin permiso de lectura")).toBeVisible();
+  await expect(page.getByText(/compruebe tu permiso de lectura de traslados/)).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Recepcionar" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Volver al Dashboard de Inventario" }).click();
+  await expect(page).toHaveURL(/\/inventario\/dashboard$/);
+});
+
+test("restauración de filtros valida opciones vigentes, descarta obsoletos y limpia completamente", async ({ page }) => {
+  await page.goto("/inventario/dashboard?category=categoria-obsoleta&brand=marca-fantasma&locationId=LOC-404&status=ESTADO_INVALIDO&search=Medias");
+
+  await expect(page.getByRole("combobox", { name: "Filtrar por categoría" })).toHaveValue("Todas las categorías");
+  await expect(page.getByRole("combobox", { name: "Filtrar por marca" })).toHaveValue("Todas las marcas");
+  await expect(page.getByRole("combobox", { name: "Filtrar por ubicación" })).toHaveValue("Todas las ubicaciones");
+  await expect(page.getByRole("combobox", { name: "Filtrar por estado" })).toHaveValue("Todos los estados");
+  await expect(page.getByRole("textbox", { name: "Buscar en inventario" })).toHaveValue("Medias");
+
+  await expect(page).not.toHaveURL(/category=|brand=|locationId=|status=/);
+  await expect(page).toHaveURL(/search=Medias/);
+
+  await page.getByRole("combobox", { name: "Filtrar por categoría" }).click();
+  await page.getByRole("option", { name: "Calzado", exact: true }).click();
+  await page.getByRole("combobox", { name: "Filtrar por ubicación" }).click();
+  await page.getByRole("option", { name: "Almacén Central Lima", exact: true }).click();
+  await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/inventario\/dashboard$/);
+  await expect(page.getByRole("textbox", { name: "Buscar en inventario" })).toHaveValue("");
+
+  // También en Control de stock se descartan parámetros obsoletos en URL
+  await page.goto("/inventario?locationId=NO-EXISTE&status=RARO&search=MED-CP-U-BLK");
+  await expect(page.getByRole("combobox", { name: "Filtrar por ubicación" })).toHaveValue("Todas las ubicaciones");
+  await expect(page.getByRole("combobox", { name: "Filtrar por estado" })).toHaveValue("Todos los estados");
+  await expect(page).not.toHaveURL(/locationId=|status=/);
+  await expect(page.getByText("MED-CP-U-BLK")).toBeVisible();
 });
 
 test("filtro sin coincidencias sobrevive a recarga y se limpia desde la tabla", async ({ page }) => {

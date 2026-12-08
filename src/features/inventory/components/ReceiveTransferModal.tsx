@@ -85,7 +85,7 @@ function TransferFormInner({
     () => initialAttempt?.finalReceipt ?? true,
   );
   const [note, setNote] = useState<string>(() => initialAttempt?.note ?? "");
-  const [errorValidation, setErrorValidation] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
 
   const isUncertainLocked = uncertainAttempt !== null;
   const isConfirmedLocked = confirmedAttempt !== null;
@@ -98,6 +98,15 @@ function TransferFormInner({
   const quantityRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const [invalidField, setInvalidField] = useState<"quantity" | "note" | null>(null);
+  const quantityError = !Number.isInteger(numQty) || numQty <= 0
+    ? "La cantidad recibida debe ser un número entero mayor que cero."
+    : !isUncertainLocked && numQty > transfer.quantityPending
+      ? `La cantidad recibida (${numQty}) no puede ser mayor que la cantidad pendiente (${transfer.quantityPending}).`
+      : null;
+  const noteError = note.trim().length > 500
+    ? "La nota de recepción no puede superar los 500 caracteres."
+    : null;
+  const fieldError = invalidField === "quantity" ? quantityError : invalidField === "note" ? noteError : null;
   const [confirmClose, setConfirmClose] = useState(false);
   const dirty = !isLocked && (String(quantity) !== String(transfer.quantityPending)
     || disposition !== "REINGRESAR_DISPONIBLE" || !finalReceipt || note !== "");
@@ -123,32 +132,18 @@ function TransferFormInner({
       submitLockRef.current = false;
       return;
     }
-    if (isNaN(numQty) || !Number.isInteger(numQty) || numQty <= 0) {
+    if (quantityError) {
       setInvalidField("quantity");
       quantityRef.current?.focus();
-      setErrorValidation(
-        "La cantidad recibida debe ser un número entero mayor que cero.",
-      );
       return;
     }
-    if (!isUncertainLocked && numQty > transfer.quantityPending) {
-      setInvalidField("quantity");
-      quantityRef.current?.focus();
-      setErrorValidation(
-        `La cantidad recibida (${numQty}) no puede ser mayor que la cantidad pendiente (${transfer.quantityPending}).`,
-      );
-      return;
-    }
-    if (note.trim().length > 500) {
+    if (noteError) {
       setInvalidField("note");
       noteRef.current?.focus();
-      setErrorValidation(
-        "La nota de recepción no puede superar los 500 caracteres.",
-      );
       return;
     }
 
-    setErrorValidation(null);
+    setSubmissionError(null);
     setInvalidField(null);
 
     let payload: Readonly<ReceiveTransferPayload>;
@@ -160,7 +155,7 @@ function TransferFormInner({
         note,
       });
     } catch (err) {
-      setErrorValidation(
+      setSubmissionError(
         err instanceof Error
           ? err.message
           : "No se puede modificar una recepción con resultado incierto.",
@@ -278,15 +273,15 @@ function TransferFormInner({
           </Alert>
         )}
 
-        {invalidField && errorValidation && (
-          <FormErrorSummary errors={{ [invalidField]: errorValidation }}
+        {invalidField && fieldError && (
+          <FormErrorSummary errors={{ [invalidField]: fieldError }}
             fieldLabels={{ quantity: "Cantidad recibida", note: "Nota" }}
             onSelectField={() => (invalidField === "quantity" ? quantityRef : noteRef).current?.focus()} />
         )}
         <NumberInput
           ref={quantityRef}
           clampBehavior="none"
-          error={invalidField === "quantity" && errorValidation}
+          error={invalidField === "quantity" && fieldError}
           label="Cantidad recibida físicamente"
           description={`Máximo pendiente: ${transfer.quantityPending} unidades.`}
           min={1}
@@ -301,7 +296,11 @@ function TransferFormInner({
           allowDecimal={false}
           allowNegative={false}
           value={quantity}
-          onChange={setQuantity}
+          onChange={(value) => {
+            setQuantity(value);
+            if (invalidField === "quantity") setInvalidField(null);
+            setSubmissionError(null);
+          }}
           required
           disabled={submitting || isLocked}
           aria-label="Cantidad recibida físicamente"
@@ -354,9 +353,9 @@ function TransferFormInner({
           </Alert>
         )}
 
-        {!invalidField && errorValidation && (
+        {submissionError && (
           <Alert color="red" title="Error de validación">
-            {errorValidation}
+            {submissionError}
           </Alert>
         )}
 
@@ -372,12 +371,16 @@ function TransferFormInner({
 
         <Textarea
           ref={noteRef}
-          error={invalidField === "note" && errorValidation}
+          error={invalidField === "note" && fieldError}
           label="Nota u observación de recepción (opcional, max. 500 caracteres)"
           placeholder="Ej: Embalaje exterior en buen estado, 2 unidades con empaque deteriorado..."
           value={note}
           maxLength={500}
-          onChange={(e) => setNote(e.currentTarget.value)}
+          onChange={(e) => {
+            setNote(e.currentTarget.value);
+            if (invalidField === "note") setInvalidField(null);
+            setSubmissionError(null);
+          }}
           disabled={submitting || isLocked}
           rows={2}
         />

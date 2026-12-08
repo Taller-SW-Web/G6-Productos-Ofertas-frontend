@@ -1,8 +1,10 @@
-import { Button, Checkbox, Fieldset, Group, Modal, NativeSelect, Stack } from "@mantine/core";
+import { Button, Checkbox, Fieldset, Group, Modal, NativeSelect, Stack, Text } from "@mantine/core";
 import { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import { AdminApiContext } from "../../../app/config/AdminApiContext";
 import { DataModeContext } from "../../../app/config/DataModeContext";
+import { useAuthSession } from "../../../app/config/useAuthSession";
+import { canAdminister } from "../../auth/authorization";
 import {
   defaultPreferences, destinations, groupLabels, kpiGroups,
   type DashboardPreferences, type InventoryDestination,
@@ -12,14 +14,19 @@ interface Props { value: DashboardPreferences; onChange: (next: DashboardPrefere
 
 export function DashboardPersonalization({ value, onChange }: Props) {
   const [opened, setOpened] = useState(false);
-  const admin = useContext(AdminApiContext);
+  const { session, view } = useAuthSession();
+  const adminApiEnabled = useContext(AdminApiContext);
   const mode = useContext(DataModeContext);
-  const routes = (Object.keys(destinations) as InventoryDestination[]).filter(
-    path => mode === "mock" || admin || path === "/inventario/umbrales",
-  );
+  const sessionAuthorized = mode === "mock" || !session || canAdminister(view.user);
+  // AdminApiContext habilita rutas compatibles en el runtime; la autorización real se valida por sesión/endpoint.
+  const supportedRoutes = sessionAuthorized
+    ? (Object.keys(destinations) as InventoryDestination[]).filter(
+        (path) => mode === "mock" || adminApiEnabled || path === "/inventario/umbrales",
+      )
+    : [];
   return (
     <Group gap="xs">
-      {routes.filter(path => value.favorites.includes(path)).map(path => (
+      {supportedRoutes.filter(path => value.favorites.includes(path)).map(path => (
         <Button key={path} component={Link} to={path} size="compact-sm" variant="subtle">{destinations[path]}</Button>
       ))}
       <Button size="compact-sm" variant="outline" onClick={() => setOpened(true)}>Personalizar panel</Button>
@@ -38,13 +45,18 @@ export function DashboardPersonalization({ value, onChange }: Props) {
                   ? value.hidden.filter(item => item !== group) : [...value.hidden, group] })} />
             ))}</Stack>
           </Fieldset>
-          <Fieldset legend="Favoritos de acceso rápido">
-            <Stack gap="xs">{routes.map(path => (
-              <Checkbox key={path} label={destinations[path]} checked={value.favorites.includes(path)}
-                onChange={event => onChange({ ...value, favorites: event.currentTarget.checked
-                  ? [...value.favorites, path] : value.favorites.filter(item => item !== path) })} />
-            ))}</Stack>
-          </Fieldset>
+          {supportedRoutes.length > 0 && (
+            <Fieldset legend="Favoritos de acceso rápido">
+              <Text size="sm" c="dimmed" mb="xs">
+                Atajos de navegación; tu sesión G7 valida los permisos efectivos al abrir cada vista (Traslados requiere permiso de lectura).
+              </Text>
+              <Stack gap="xs">{supportedRoutes.map(path => (
+                <Checkbox key={path} label={destinations[path]} checked={value.favorites.includes(path)}
+                  onChange={event => onChange({ ...value, favorites: event.currentTarget.checked
+                    ? [...value.favorites, path] : value.favorites.filter(item => item !== path) })} />
+              ))}</Stack>
+            </Fieldset>
+          )}
           <Group justify="space-between">
             <Button variant="subtle" onClick={() => onChange(defaultPreferences)}>Restablecer vista</Button>
             <Button onClick={() => setOpened(false)}>Listo</Button>

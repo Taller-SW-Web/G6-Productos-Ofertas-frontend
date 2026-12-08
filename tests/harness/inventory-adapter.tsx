@@ -38,6 +38,7 @@ repository.audit.failCategories = params.get("fail-categories") === "1";
 repository.audit.failBrands = params.get("fail-brands") === "1";
 repository.audit.failLocations = params.get("fail-locations") === "1";
 const paginatedStock = params.get("stock-pagination") === "1";
+const apiAdmin = params.get("api-admin") === "1";
 if (paginatedStock) {
   const response = new Promise<void>((resolve) => { window.releaseInventoryPage = resolve; });
   Object.assign(repository, {
@@ -72,8 +73,8 @@ createRoot(document.getElementById("root")!).render(
     cssVariablesResolver={cssVariablesResolver}
     forceColorScheme="light"
   >
-    <DataModeContext.Provider value={paginatedStock ? "api" : "mock"}>
-      <AdminApiContext.Provider value={paginatedStock}>
+    <DataModeContext.Provider value={paginatedStock || apiAdmin ? "api" : "mock"}>
+      <AdminApiContext.Provider value={paginatedStock || apiAdmin}>
         <App />
       </AdminApiContext.Provider>
     </DataModeContext.Provider>

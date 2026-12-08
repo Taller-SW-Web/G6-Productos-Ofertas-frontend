@@ -1,6 +1,6 @@
 import { InventoryPageHeader } from "../components/InventoryPageHeader";
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Button,
   Select,
@@ -21,6 +21,7 @@ import { ReceiveTransferModal } from "../components/ReceiveTransferModal";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useTransfers } from "../hooks/useTransfers";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
+import { pruneInvalidFilterParams, resolveUrlFilterOption } from "../services/filterUrlValidation";
 import {
   getConfirmedTransferReceptionAwaitingRefresh,
   getUncertainTransferReception,
@@ -34,14 +35,37 @@ import {
 
 export function TransfersPage() {
   const [params, setParams] = useSearchParams();
+  const {
+    locations,
+    loading: catalogLoading,
+    errors: catalogErrors,
+  } = useInventoryFilterOptions();
 
   const filters: TransferFiltersQuery = useMemo(
     () => ({
-      targetLocationId: params.get("targetLocationId") ?? "all",
-      status: params.get("status") ?? "all",
+      targetLocationId: resolveUrlFilterOption(
+        params.get("targetLocationId"),
+        locations.map((l) => l.id),
+        catalogLoading,
+        catalogErrors.locations,
+      ),
+      status: resolveUrlFilterOption(
+        params.get("status"),
+        ["EN_TRANSITO", "RECIBIDO_PARCIAL", "COMPLETADO", "COMPLETADO_CON_DISCREPANCIA"],
+        false,
+      ),
     }),
-    [params],
+    [params, locations, catalogLoading, catalogErrors.locations],
   );
+
+  useEffect(() => {
+    if (catalogLoading) return;
+    const cleaned = pruneInvalidFilterParams(params, {
+      targetLocationId: filters.targetLocationId ?? "all",
+      status: filters.status ?? "all",
+    });
+    if (cleaned) setParams(cleaned, { replace: true });
+  }, [catalogLoading, params, filters.targetLocationId, filters.status, setParams]);
 
   const {
     transfers,
@@ -58,8 +82,6 @@ export function TransfersPage() {
     clearPresentationError,
     clearFeedback,
   } = useTransfers(filters);
-
-  const { locations, loading: catalogLoading } = useInventoryFilterOptions();
   const [activeTransfer, setActiveTransfer] = useState<TransferItem | null>(null);
 
   const isRevisionMode =
@@ -263,8 +285,8 @@ export function TransfersPage() {
     : error
       ? {
           status: "error" as const,
-          message: forbidden ? "Tu sesión no tiene acceso a la lista de traslados. Solicita que se compruebe tu permiso de lectura de traslados." : error,
-          action: !forbidden && (
+          message: error,
+          action: (
             <Button
               size="xs"
               variant="outline"
@@ -317,6 +339,20 @@ export function TransfersPage() {
 
         {isRevisionMode && <DevScenarioSelector />}
 
+        {forbidden ? (
+          <FeedbackAlert
+            semantic="error"
+            title="Traslados sin permiso de lectura"
+            actions={
+              <Button component={Link} to="/inventario/dashboard" variant="outline" size="xs">
+                Volver al Dashboard de Inventario
+              </Button>
+            }
+          >
+            Tu sesión no tiene acceso a la lista de traslados. Solicita que se compruebe tu permiso de lectura de traslados.
+          </FeedbackAlert>
+        ) : (
+          <>
         <FilterBar>
           <Select
             placeholder="Destino"
@@ -367,6 +403,8 @@ export function TransfersPage() {
             ),
           }}
         />
+          </>
+        )}
       </Stack>
 
       <ReceiveTransferModal

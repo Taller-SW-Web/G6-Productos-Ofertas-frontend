@@ -34,6 +34,8 @@ import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryDashboard } from "../hooks/useInventoryDashboard";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
+import { normalizeBrandId, normalizeCategoryId } from "../mappings/catalogMappings";
+import { pruneInvalidFilterParams, resolveUrlFilterOption } from "../services/filterUrlValidation";
 import type {
   DashboardFiltersQuery,
   StockItem,
@@ -69,16 +71,76 @@ export function InventoryDashboardPage() {
     });
   }, [debouncedSearch, searchText, setParams]);
 
+  const {
+    categories,
+    brands,
+    locations,
+    loading: catalogLoading,
+    errors: catalogErrors,
+    reload: reloadCatalogOptions,
+  } = useInventoryFilterOptions();
+
   const filters: DashboardFiltersQuery = useMemo(
     () => ({
       search: urlSearch,
-      category: params.get("category") ?? "all",
-      brand: params.get("brand") ?? "all",
-      locationId: params.get("locationId") ?? "all",
-      status: ["AGOTADO", "STOCK_BAJO", "DISPONIBLE"].find(status => status === params.get("status")) ?? "all",
+      category: resolveUrlFilterOption(
+        params.get("category"),
+        categories.map((c) => c.id),
+        catalogLoading,
+        catalogErrors.categories,
+        normalizeCategoryId,
+      ),
+      brand: resolveUrlFilterOption(
+        params.get("brand"),
+        brands.map((b) => b.id),
+        catalogLoading,
+        catalogErrors.brands,
+        normalizeBrandId,
+      ),
+      locationId: resolveUrlFilterOption(
+        params.get("locationId"),
+        locations.map((l) => l.id),
+        catalogLoading,
+        catalogErrors.locations,
+      ),
+      status: resolveUrlFilterOption(
+        params.get("status"),
+        ["AGOTADO", "STOCK_BAJO", "DISPONIBLE"],
+        false,
+      ),
     }),
-    [params, urlSearch],
+    [
+      params,
+      urlSearch,
+      categories,
+      brands,
+      locations,
+      catalogLoading,
+      catalogErrors.categories,
+      catalogErrors.brands,
+      catalogErrors.locations,
+    ],
   );
+
+  useEffect(() => {
+    if (catalogLoading) return;
+    const cleaned = pruneInvalidFilterParams(params, {
+      category: filters.category ?? "all",
+      brand: filters.brand ?? "all",
+      locationId: filters.locationId ?? "all",
+      status: filters.status ?? "all",
+    });
+    if (cleaned) setParams(cleaned, { replace: true });
+  }, [
+    catalogLoading,
+    params,
+    filters.category,
+    filters.brand,
+    filters.locationId,
+    filters.status,
+    setParams,
+  ]);
+
   const hasAlertFilters = Boolean(
     filters.search?.trim() ||
     [filters.category, filters.brand, filters.locationId, filters.status].some(
@@ -99,15 +161,6 @@ export function InventoryDashboardPage() {
     sections,
     refetch,
   } = useInventoryDashboard(filters);
-
-  const {
-    categories,
-    brands,
-    locations,
-    loading: catalogLoading,
-    errors: catalogErrors,
-    reload: reloadCatalogOptions,
-  } = useInventoryFilterOptions();
 
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
 
