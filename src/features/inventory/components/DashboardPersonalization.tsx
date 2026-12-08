@@ -6,8 +6,8 @@ import { DataModeContext } from "../../../app/config/DataModeContext";
 import { useAuthSession } from "../../../app/config/useAuthSession";
 import { canAdminister } from "../../auth/authorization";
 import {
-  defaultPreferences, destinations, groupLabels, kpiGroups,
-  type DashboardPreferences, type InventoryDestination,
+  defaultPreferences, destinations, getSupportedFavoriteRoutes, groupLabels, kpiGroups,
+  type DashboardPreferences,
 } from "../services/dashboardPreferences";
 
 interface Props { value: DashboardPreferences; onChange: (next: DashboardPreferences) => void }
@@ -19,11 +19,7 @@ export function DashboardPersonalization({ value, onChange }: Props) {
   const mode = useContext(DataModeContext);
   const sessionAuthorized = mode === "mock" || !session || canAdminister(view.user);
   // AdminApiContext habilita rutas compatibles en el runtime; la autorización real se valida por sesión/endpoint.
-  const supportedRoutes = sessionAuthorized
-    ? (Object.keys(destinations) as InventoryDestination[]).filter(
-        (path) => mode === "mock" || adminApiEnabled || path === "/inventario/umbrales",
-      )
-    : [];
+  const supportedRoutes = getSupportedFavoriteRoutes(mode, adminApiEnabled, sessionAuthorized);
   return (
     <Group gap="xs">
       {supportedRoutes.filter(path => value.favorites.includes(path)).map(path => (

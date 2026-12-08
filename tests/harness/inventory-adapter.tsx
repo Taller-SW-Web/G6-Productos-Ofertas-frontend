@@ -22,6 +22,8 @@ declare global {
   interface Window {
     inventoryAudit: AlternateInventoryAudit;
     releaseInventoryPage?: () => void;
+    releaseFilterOptions?: () => void;
+    filterOptionsRequested?: boolean;
   }
 }
 
@@ -39,6 +41,30 @@ repository.audit.failBrands = params.get("fail-brands") === "1";
 repository.audit.failLocations = params.get("fail-locations") === "1";
 const paginatedStock = params.get("stock-pagination") === "1";
 const apiAdmin = params.get("api-admin") === "1";
+if (params.get("defer-options") === "1") {
+  window.filterOptionsRequested = false;
+  const optionsGate = new Promise<void>((resolve) => {
+    window.releaseFilterOptions = resolve;
+  });
+  const baseCategories = repository.getCategories?.bind(repository);
+  const baseBrands = repository.getBrands?.bind(repository);
+  const baseLocations = repository.getLocations?.bind(repository);
+  repository.getCategories = async () => {
+    window.filterOptionsRequested = true;
+    await optionsGate;
+    return baseCategories ? baseCategories() : [];
+  };
+  repository.getBrands = async () => {
+    window.filterOptionsRequested = true;
+    await optionsGate;
+    return baseBrands ? baseBrands() : [];
+  };
+  repository.getLocations = async () => {
+    window.filterOptionsRequested = true;
+    await optionsGate;
+    return baseLocations ? baseLocations() : [];
+  };
+}
 if (paginatedStock) {
   const response = new Promise<void>((resolve) => { window.releaseInventoryPage = resolve; });
   Object.assign(repository, {

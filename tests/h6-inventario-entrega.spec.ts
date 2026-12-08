@@ -1,7 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { gotoPricingReview } from "./support/pricingReview";
 
-declare global { interface Window { recordSearch(q: string): Promise<void> } }
+declare global {
+  interface Window {
+    recordSearch(q: string): Promise<void>;
+    releaseFilterOptions?: () => void;
+    releaseInventoryPage?: () => void;
+    filterOptionsRequested?: boolean;
+  }
+}
 
 test("recepción conserva el borrador, enfoca la cantidad inválida y admite descartar sin escribir", async ({ page }) => {
   await page.goto("/inventario/traslados");
@@ -183,6 +190,108 @@ test("restauración de filtros valida opciones vigentes, descarta obsoletos y li
   await expect(page.getByRole("combobox", { name: "Filtrar por estado" })).toHaveValue("Todos los estados");
   await expect(page).not.toHaveURL(/locationId=|status=/);
   await expect(page.getByText("MED-CP-U-BLK")).toBeVisible();
+});
+
+test("no consulta el repositorio con filtros sin validar mientras cargan las opciones y reinicia pagina en Stock", async ({ page }) => {
+  const dashboardPath = encodeURIComponent(
+    "/inventario/dashboard?category=cat-invalida&brand=br-invalida&locationId=LOC-404&search=Alternate",
+  );
+  await page.goto(
+    `/tests/harness/inventory-adapter.html?path=${dashboardPath}&defer-options=1`,
+  );
+
+  await expect.poll(async () => page.evaluate(() => window.filterOptionsRequested)).toBe(true);
+
+  // Mientras las opciones siguen pendientes, NO deben haberse disparado consultas de datos con filtros inválidos
+  const pendingCalls = await page.evaluate(() => window.inventoryAudit.calls);
+  expect(
+    pendingCalls.filter((c) =>
+      ["getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems"].includes(c.operation),
+    ),
+  ).toEqual([]);
+
+  await page.evaluate(() => window.releaseFilterOptions?.());
+
+  await expect(page).not.toHaveURL(/category=|brand=|locationId=/);
+  await expect(page).toHaveURL(/search=Alternate/);
+  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+
+  const resolvedCalls = await page.evaluate(() => window.inventoryAudit.calls);
+  const dataCalls = resolvedCalls.filter((c) =>
+    ["getDashboardKpis", "getLocationDistribution", "getDashboardAlerts", "getStockItems"].includes(c.operation),
+  );
+  expect(dataCalls.length).toBeGreaterThan(0);
+  for (const call of dataCalls) {
+    const serialized = JSON.stringify(call.args ?? {});
+    expect(serialized).not.toContain("cat-invalida");
+    expect(serialized).not.toContain("br-invalida");
+    expect(serialized).not.toContain("LOC-404");
+  }
+
+  // En Control de stock paginado, eliminar una ubicación inválida también debe reiniciar `pagina` a 1
+  const stockPath = encodeURIComponent("/inventario?locationId=LOC-404&pagina=2");
+  await page.goto(
+    `/tests/harness/inventory-adapter.html?path=${stockPath}&stock-pagination=1&defer-options=1`,
+  );
+  await expect.poll(async () => page.evaluate(() => window.filterOptionsRequested)).toBe(true);
+
+  const pendingStockCalls = await page.evaluate(() =>
+    window.inventoryAudit.calls.filter((c) => c.operation === "getStockItems"),
+  );
+  expect(pendingStockCalls).toEqual([]);
+
+  await page.evaluate(() => {
+    window.releaseFilterOptions?.();
+    window.releaseInventoryPage?.();
+  });
+
+  await expect(page).toHaveURL(/\/inventario$/);
+  await expect(page.getByText("PAG-STOCK-1", { exact: true })).toBeVisible();
+  await expect(page.getByText("PAG-STOCK-21", { exact: true })).toHaveCount(0);
+});
+
+test("skeleton frío del Dashboard reserva favoritos en viewport estrecho sin salto de geometría", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      "g6:inventario:vista:v1",
+      JSON.stringify({
+        version: 1,
+        first: "traslados",
+        hidden: [],
+        favorites: ["/inventario", "/inventario/umbrales"],
+      }),
+    );
+  });
+
+  let releaseModule!: () => void;
+  const moduleGate = new Promise<void>((resolve) => {
+    releaseModule = resolve;
+  });
+  await page.route(/\/InventoryDashboardPage\.tsx(?:\?.*)?$/, async (route) => {
+    await moduleGate;
+    await route.continue();
+  });
+
+  await page.goto("/productos", { waitUntil: "commit" });
+  await expect(page.getByRole("heading", { name: "Gestión de productos" })).toBeVisible({ timeout: 25_000 });
+
+  await page.getByRole("button", { name: "Abrir menú de navegación" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Dashboard analítico", exact: true }).click();
+
+  const moduleLoading = page.locator('[data-inventory-route-loading="dashboard"]');
+  await expect(moduleLoading).toBeVisible();
+  // Debe reservar espacio tanto para los 2 favoritos como para Personalizar panel
+  await expect(moduleLoading.getByText("Control de stock", { exact: true })).toBeVisible();
+  await expect(moduleLoading.getByText("Umbrales", { exact: true })).toBeVisible();
+  await expect(moduleLoading.getByText("Personalizar panel", { exact: true })).toBeVisible();
+  const coldKpiY = (await page.getByRole("heading", { name: "Resumen de indicadores clave" }).boundingBox())!.y;
+
+  releaseModule();
+  await expect(moduleLoading).toHaveCount(0);
+  const liveKpiY = (await page.getByRole("heading", { name: "Resumen de indicadores clave" }).boundingBox())!.y;
+  expect(Math.abs(liveKpiY - coldKpiY)).toBeLessThanOrEqual(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("filtro sin coincidencias sobrevive a recarga y se limpia desde la tabla", async ({ page }) => {

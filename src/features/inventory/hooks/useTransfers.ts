@@ -9,7 +9,7 @@ import type {
   TransferItem,
 } from "../services/inventoryTypes";
 
-export function useTransfers(filters: TransferFiltersQuery) {
+export function useTransfers(filters: TransferFiltersQuery, enabled = true) {
   const revision = useInventoryChangeSignal();
   const { targetLocationId, status } = filters;
   // Token de recarga explícito para reintentos reales sin alterar los filtros.
@@ -36,6 +36,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
 
     getInventoryRepository()
@@ -59,7 +60,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     return () => {
       cancelled = true;
     };
-  }, [targetLocationId, status, requestKey]);
+  }, [enabled, targetLocationId, status, requestKey]);
 
   const receive = async (payload: ReceiveTransferPayload) => {
     setSubmitting(true);
@@ -105,7 +106,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     }
   };
 
-  const isCurrent = response?.requestKey === requestKey;
+  const isCurrent = enabled && response?.requestKey === requestKey;
   const loading = !isCurrent;
   const transfers = isCurrent ? response.transfers : [];
   const error = isCurrent ? response.error : null;

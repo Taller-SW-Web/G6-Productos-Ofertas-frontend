@@ -21,7 +21,7 @@ import { ReceiveTransferModal } from "../components/ReceiveTransferModal";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useTransfers } from "../hooks/useTransfers";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
-import { pruneInvalidFilterParams, resolveUrlFilterOption } from "../services/filterUrlValidation";
+import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
 import {
   getConfirmedTransferReceptionAwaitingRefresh,
   getUncertainTransferReception,
@@ -41,31 +41,51 @@ export function TransfersPage() {
     errors: catalogErrors,
   } = useInventoryFilterOptions();
 
-  const filters: TransferFiltersQuery = useMemo(
-    () => ({
-      targetLocationId: resolveUrlFilterOption(
+  const targetLocationState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("targetLocationId"),
         locations.map((l) => l.id),
         catalogLoading,
         catalogErrors.locations,
       ),
-      status: resolveUrlFilterOption(
+    [params, locations, catalogLoading, catalogErrors.locations],
+  );
+
+  const statusState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("status"),
         ["EN_TRANSITO", "RECIBIDO_PARCIAL", "COMPLETADO", "COMPLETADO_CON_DISCREPANCIA"],
         false,
       ),
+    [params],
+  );
+
+  const filters: TransferFiltersQuery = useMemo(
+    () => ({
+      targetLocationId: targetLocationState.displayValue,
+      status: statusState.displayValue,
     }),
-    [params, locations, catalogLoading, catalogErrors.locations],
+    [targetLocationState.displayValue, statusState.displayValue],
+  );
+
+  const effectiveFilters: TransferFiltersQuery = useMemo(
+    () => ({
+      targetLocationId: targetLocationState.effectiveValue,
+      status: statusState.effectiveValue,
+    }),
+    [targetLocationState.effectiveValue, statusState.effectiveValue],
   );
 
   useEffect(() => {
     if (catalogLoading) return;
-    const cleaned = pruneInvalidFilterParams(params, {
-      targetLocationId: filters.targetLocationId ?? "all",
-      status: filters.status ?? "all",
+    const cleaned = pruneEvaluatedFilterParams(params, {
+      targetLocationId: targetLocationState,
+      status: statusState,
     });
     if (cleaned) setParams(cleaned, { replace: true });
-  }, [catalogLoading, params, filters.targetLocationId, filters.status, setParams]);
+  }, [catalogLoading, params, targetLocationState, statusState, setParams]);
 
   const {
     transfers,
@@ -81,7 +101,7 @@ export function TransfersPage() {
     clearSubmitError,
     clearPresentationError,
     clearFeedback,
-  } = useTransfers(filters);
+  } = useTransfers(effectiveFilters, !targetLocationState.pendingValidation);
   const [activeTransfer, setActiveTransfer] = useState<TransferItem | null>(null);
 
   const isRevisionMode =
@@ -349,7 +369,7 @@ export function TransfersPage() {
               </Button>
             }
           >
-            Tu sesión no tiene acceso a la lista de traslados. Solicita que se compruebe tu permiso de lectura de traslados.
+            {error ? `${error} ` : ""}Tu sesión no tiene acceso a la lista de traslados. Solicita que se compruebe tu permiso de lectura de traslados.
           </FeedbackAlert>
         ) : (
           <>

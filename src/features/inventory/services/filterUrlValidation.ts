@@ -1,35 +1,108 @@
-/** Resuelve un parámetro de filtro restaurado desde URL validándolo contra las opciones vigentes. */
-export function resolveUrlFilterOption(
+export interface EvaluatedUrlFilter {
+  /** Valor mostrado en controles/URL; conserva criterios pendientes si hay fallo transitorio. */
+  displayValue: string;
+  /** Valor validado para enviar al repositorio; nunca envía identificadores sin comprobar. */
+  effectiveValue: string;
+  /** True mientras hay un parámetro de catálogo en URL esperando a que carguen sus opciones. */
+  pendingValidation: boolean;
+  /** True cuando el parámetro debe eliminarse o normalizarse en la URL. */
+  shouldPrune: boolean;
+  /** True si el valor quedó confirmado contra opciones vigentes (o es "all"). */
+  valid: boolean;
+}
+
+/**
+ * Evalúa un parámetro de filtro de URL separando la espera/presentación del valor
+ * efectivo autorizado para consultar al repositorio.
+ */
+export function evaluateUrlFilter(
   raw: string | null,
   validIds: readonly string[],
   loading: boolean,
   loadError?: string,
   normalize?: (value: string) => string,
-): string {
-  if (!raw || raw === "all") return "all";
-  const normalized = normalize ? normalize(raw) : raw;
-  if (loading || Boolean(loadError)) return normalized;
-  return validIds.includes(normalized) ? normalized : "all";
+): EvaluatedUrlFilter {
+  if (!raw || raw === "all") {
+    return {
+      displayValue: "all",
+      effectiveValue: "all",
+      pendingValidation: false,
+      shouldPrune: raw === "all",
+      valid: true,
+    };
+  }
+
+  const normalized = normalize ? normalize(raw.trim()) : raw.trim();
+  if (!normalized) {
+    return {
+      displayValue: "all",
+      effectiveValue: "all",
+      pendingValidation: false,
+      shouldPrune: true,
+      valid: false,
+    };
+  }
+
+  if (loading) {
+    return {
+      displayValue: normalized,
+      effectiveValue: "all",
+      pendingValidation: true,
+      shouldPrune: false,
+      valid: false,
+    };
+  }
+
+  if (loadError) {
+    return {
+      displayValue: normalized,
+      effectiveValue: "all",
+      pendingValidation: false,
+      shouldPrune: false,
+      valid: false,
+    };
+  }
+
+  const exists = validIds.includes(normalized);
+  return exists
+    ? {
+        displayValue: normalized,
+        effectiveValue: normalized,
+        pendingValidation: false,
+        shouldPrune: raw !== normalized,
+        valid: true,
+      }
+    : {
+        displayValue: "all",
+        effectiveValue: "all",
+        pendingValidation: false,
+        shouldPrune: true,
+        valid: false,
+      };
 }
 
-/** Limpia de URLSearchParams los filtros inválidos u obsoletos ya resueltos. */
-export function pruneInvalidFilterParams(
+/** Limpia o normaliza en URLSearchParams únicamente los filtros marcados con `shouldPrune`. */
+export function pruneEvaluatedFilterParams(
   current: URLSearchParams,
-  resolved: Record<string, string>,
+  evaluated: Record<string, EvaluatedUrlFilter>,
+  options?: { resetPageOnChange?: boolean },
 ): URLSearchParams | null {
   let changed = false;
   const next = new URLSearchParams(current);
 
-  for (const [key, value] of Object.entries(resolved)) {
+  for (const [key, state] of Object.entries(evaluated)) {
     const raw = current.get(key);
-    if (raw === null) continue;
-    if (value === "all" || value === "") {
+    if (raw === null || !state.shouldPrune) continue;
+    if (state.effectiveValue === "all") {
       next.delete(key);
-      changed = true;
-    } else if (raw !== value) {
-      next.set(key, value);
-      changed = true;
+    } else {
+      next.set(key, state.effectiveValue);
     }
+    changed = true;
+  }
+
+  if (changed && options?.resetPageOnChange) {
+    next.delete("pagina");
   }
 
   return changed ? next : null;

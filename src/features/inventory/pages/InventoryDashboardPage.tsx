@@ -1,9 +1,11 @@
 import { DashboardPersonalization } from "../components/DashboardPersonalization";
-import { readPreferences, writePreferences } from "../services/dashboardPreferences";
+import { clearDashboardPreferences, defaultPreferences, readPreferences, writePreferences } from "../services/dashboardPreferences";
 import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
 import { DataModeContext } from "../../../app/config/DataModeContext";
+import { useAuthSession } from "../../../app/config/useAuthSession";
+import { canAdminister } from "../../auth/authorization";
 import { useSearchParams } from "react-router-dom";
 import {
   ActionIcon,
@@ -35,7 +37,7 @@ import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryDashboard } from "../hooks/useInventoryDashboard";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
 import { normalizeBrandId, normalizeCategoryId } from "../mappings/catalogMappings";
-import { pruneInvalidFilterParams, resolveUrlFilterOption } from "../services/filterUrlValidation";
+import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
 import type {
   DashboardFiltersQuery,
   StockItem,
@@ -43,8 +45,20 @@ import type {
 
 export function InventoryDashboardPage() {
   const [preferences, setPreferences] = useState(readPreferences);
+  const { session, view } = useAuthSession();
   const mode = useContext(DataModeContext);
   const [params, setParams] = useSearchParams();
+  const prevIdentityRef = useRef<string | null>(view.user?.id ?? null);
+
+  useEffect(() => {
+    if (!session) return;
+    const currentId = view.user && canAdminister(view.user) ? view.user.id : null;
+    if (prevIdentityRef.current !== currentId) {
+      prevIdentityRef.current = currentId;
+      clearDashboardPreferences();
+      setPreferences(defaultPreferences);
+    }
+  }, [session, view.user]);
 
   const urlSearch = params.get("search") ?? "";
   const [searchText, setSearchText] = useState(urlSearch);
@@ -80,70 +94,112 @@ export function InventoryDashboardPage() {
     reload: reloadCatalogOptions,
   } = useInventoryFilterOptions();
 
-  const filters: DashboardFiltersQuery = useMemo(
-    () => ({
-      search: urlSearch,
-      category: resolveUrlFilterOption(
+  const categoryState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("category"),
         categories.map((c) => c.id),
         catalogLoading,
         catalogErrors.categories,
         normalizeCategoryId,
       ),
-      brand: resolveUrlFilterOption(
+    [params, categories, catalogLoading, catalogErrors.categories],
+  );
+
+  const brandState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("brand"),
         brands.map((b) => b.id),
         catalogLoading,
         catalogErrors.brands,
         normalizeBrandId,
       ),
-      locationId: resolveUrlFilterOption(
+    [params, brands, catalogLoading, catalogErrors.brands],
+  );
+
+  const locationState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("locationId"),
         locations.map((l) => l.id),
         catalogLoading,
         catalogErrors.locations,
       ),
-      status: resolveUrlFilterOption(
+    [params, locations, catalogLoading, catalogErrors.locations],
+  );
+
+  const statusState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("status"),
         ["AGOTADO", "STOCK_BAJO", "DISPONIBLE"],
         false,
       ),
+    [params],
+  );
+
+  const pendingFilterValidation =
+    categoryState.pendingValidation ||
+    brandState.pendingValidation ||
+    locationState.pendingValidation;
+
+  const filters: DashboardFiltersQuery = useMemo(
+    () => ({
+      search: urlSearch,
+      category: categoryState.displayValue,
+      brand: brandState.displayValue,
+      locationId: locationState.displayValue,
+      status: statusState.displayValue,
     }),
     [
-      params,
       urlSearch,
-      categories,
-      brands,
-      locations,
-      catalogLoading,
-      catalogErrors.categories,
-      catalogErrors.brands,
-      catalogErrors.locations,
+      categoryState.displayValue,
+      brandState.displayValue,
+      locationState.displayValue,
+      statusState.displayValue,
+    ],
+  );
+
+  const effectiveFilters: DashboardFiltersQuery = useMemo(
+    () => ({
+      search: urlSearch,
+      category: categoryState.effectiveValue,
+      brand: brandState.effectiveValue,
+      locationId: locationState.effectiveValue,
+      status: statusState.effectiveValue,
+    }),
+    [
+      urlSearch,
+      categoryState.effectiveValue,
+      brandState.effectiveValue,
+      locationState.effectiveValue,
+      statusState.effectiveValue,
     ],
   );
 
   useEffect(() => {
     if (catalogLoading) return;
-    const cleaned = pruneInvalidFilterParams(params, {
-      category: filters.category ?? "all",
-      brand: filters.brand ?? "all",
-      locationId: filters.locationId ?? "all",
-      status: filters.status ?? "all",
+    const cleaned = pruneEvaluatedFilterParams(params, {
+      category: categoryState,
+      brand: brandState,
+      locationId: locationState,
+      status: statusState,
     });
     if (cleaned) setParams(cleaned, { replace: true });
   }, [
     catalogLoading,
     params,
-    filters.category,
-    filters.brand,
-    filters.locationId,
-    filters.status,
+    categoryState,
+    brandState,
+    locationState,
+    statusState,
     setParams,
   ]);
 
   const hasAlertFilters = Boolean(
-    filters.search?.trim() ||
-    [filters.category, filters.brand, filters.locationId, filters.status].some(
+    effectiveFilters.search?.trim() ||
+    [effectiveFilters.category, effectiveFilters.brand, effectiveFilters.locationId, effectiveFilters.status].some(
       (value) => value && value !== "all",
     ),
   );
@@ -160,7 +216,7 @@ export function InventoryDashboardPage() {
     refreshing,
     sections,
     refetch,
-  } = useInventoryDashboard(filters);
+  } = useInventoryDashboard(effectiveFilters, !pendingFilterValidation);
 
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
 

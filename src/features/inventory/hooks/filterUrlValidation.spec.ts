@@ -1,49 +1,93 @@
 import { describe, expect, it } from "vitest";
 import { normalizeCategoryId } from "../mappings/catalogMappings";
 import {
-  pruneInvalidFilterParams,
-  resolveUrlFilterOption,
+  evaluateUrlFilter,
+  pruneEvaluatedFilterParams,
 } from "../services/filterUrlValidation";
 
-describe("UX-P2-04: validación de filtros restaurados desde URL", () => {
-  it("acepta opciones vigentes, normaliza alias válidos y descarta parámetros desconocidos u obsoletos", () => {
+describe("UX-P2-04: evaluación y aislamiento de filtros restaurados desde URL", () => {
+  it("nunca envía al repositorio un identificador no comprobado durante carga o fallo del catálogo", () => {
+    const loadingState = evaluateUrlFilter("categoria-arbitraria", [], true);
+    expect(loadingState).toMatchObject({
+      displayValue: "categoria-arbitraria",
+      effectiveValue: "all",
+      pendingValidation: true,
+      shouldPrune: false,
+      valid: false,
+    });
+
+    const errorState = evaluateUrlFilter(
+      "CALZADO",
+      [],
+      false,
+      "No se pudo cargar categorías",
+      normalizeCategoryId,
+    );
+    expect(errorState).toMatchObject({
+      displayValue: "CALZADO",
+      effectiveValue: "all",
+      pendingValidation: false,
+      shouldPrune: false,
+      valid: false,
+    });
+  });
+
+  it("acepta opciones vigentes, normaliza alias válidos y marca obsoletos para limpieza", () => {
     const validCategories = ["CALZADO", "ROPA_DEPORTIVA", "ACCESORIOS"];
 
     expect(
-      resolveUrlFilterOption("CALZADO", validCategories, false, undefined, normalizeCategoryId),
-    ).toBe("CALZADO");
-    expect(
-      resolveUrlFilterOption("Calzado", validCategories, false, undefined, normalizeCategoryId),
-    ).toBe("CALZADO");
-    expect(
-      resolveUrlFilterOption("categoria-obsoleta", validCategories, false, undefined, normalizeCategoryId),
-    ).toBe("all");
-  });
-
-  it("conserva el parámetro pendiente mientras el catálogo carga o si falló su lectura", () => {
-    expect(resolveUrlFilterOption("CALZADO", [], true)).toBe("CALZADO");
-    expect(resolveUrlFilterOption("CALZADO", [], false, "No se pudo cargar categorías")).toBe(
-      "CALZADO",
-    );
-  });
-
-  it("elimina de URLSearchParams solo los parámetros resueltos como inválidos y conserva el resto", () => {
-    const params = new URLSearchParams(
-      "category=obsoleta&brand=INKA_ATHLETICS&locationId=LOC-404&status=OTRO&search=Medias",
-    );
-
-    const next = pruneInvalidFilterParams(params, {
-      category: "all",
-      brand: "INKA_ATHLETICS",
-      locationId: "all",
-      status: "all",
+      evaluateUrlFilter("CALZADO", validCategories, false, undefined, normalizeCategoryId),
+    ).toMatchObject({
+      displayValue: "CALZADO",
+      effectiveValue: "CALZADO",
+      pendingValidation: false,
+      shouldPrune: false,
+      valid: true,
     });
 
-    expect(next?.toString()).toBe("brand=INKA_ATHLETICS&search=Medias");
     expect(
-      pruneInvalidFilterParams(new URLSearchParams("brand=INKA_ATHLETICS"), {
-        brand: "INKA_ATHLETICS",
-      }),
+      evaluateUrlFilter("Calzado", validCategories, false, undefined, normalizeCategoryId),
+    ).toMatchObject({
+      displayValue: "CALZADO",
+      effectiveValue: "CALZADO",
+      shouldPrune: true,
+      valid: true,
+    });
+
+    expect(
+      evaluateUrlFilter("categoria-obsoleta", validCategories, false, undefined, normalizeCategoryId),
+    ).toMatchObject({
+      displayValue: "all",
+      effectiveValue: "all",
+      shouldPrune: true,
+      valid: false,
+    });
+  });
+
+  it("limpia filtros inválidos y reinicia `pagina` solo cuando cambió el conjunto efectivo", () => {
+    const params = new URLSearchParams(
+      "locationId=LOC-404&status=OTRO&pagina=3&search=Medias",
+    );
+
+    const next = pruneEvaluatedFilterParams(
+      params,
+      {
+        locationId: evaluateUrlFilter("LOC-404", ["ALM-CEN"], false),
+        status: evaluateUrlFilter("OTRO", ["DISPONIBLE"], false),
+      },
+      { resetPageOnChange: true },
+    );
+
+    expect(next?.toString()).toBe("search=Medias");
+
+    expect(
+      pruneEvaluatedFilterParams(
+        new URLSearchParams("locationId=ALM-CEN&pagina=2"),
+        {
+          locationId: evaluateUrlFilter("ALM-CEN", ["ALM-CEN"], false),
+        },
+        { resetPageOnChange: true },
+      ),
     ).toBeNull();
   });
 });

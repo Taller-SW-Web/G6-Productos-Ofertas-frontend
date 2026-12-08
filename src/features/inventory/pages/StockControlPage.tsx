@@ -18,7 +18,7 @@ import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
-import { pruneInvalidFilterParams, resolveUrlFilterOption } from "../services/filterUrlValidation";
+import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
 import type { StockFiltersQuery, StockItem } from "../services/inventoryTypes";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 
@@ -33,36 +33,65 @@ export function StockControlPage() {
     reload: reloadLocations,
   } = useInventoryFilterOptions();
 
-  const filters: StockFiltersQuery = useMemo(
-    () => ({
-      search: params.get("search") ?? params.get("sku") ?? "",
-      locationId: resolveUrlFilterOption(
+  const locationState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("locationId"),
         locations.map((l) => l.id),
         catalogLoading,
         locationsError,
       ),
-      status: resolveUrlFilterOption(
+    [params, locations, catalogLoading, locationsError],
+  );
+
+  const statusState = useMemo(
+    () =>
+      evaluateUrlFilter(
         params.get("status"),
         ["DISPONIBLE", "STOCK_BAJO", "AGOTADO"],
         false,
       ),
+    [params],
+  );
+
+  const filters: StockFiltersQuery = useMemo(
+    () => ({
+      search: params.get("search") ?? params.get("sku") ?? "",
+      locationId: locationState.displayValue,
+      status: statusState.displayValue,
     }),
-    [params, locations, catalogLoading, locationsError],
+    [params, locationState.displayValue, statusState.displayValue],
+  );
+
+  const effectiveFilters: StockFiltersQuery = useMemo(
+    () => ({
+      search: params.get("search") ?? params.get("sku") ?? "",
+      locationId: locationState.effectiveValue,
+      status: statusState.effectiveValue,
+    }),
+    [params, locationState.effectiveValue, statusState.effectiveValue],
   );
 
   useEffect(() => {
     if (catalogLoading) return;
-    const cleaned = pruneInvalidFilterParams(params, {
-      locationId: filters.locationId ?? "all",
-      status: filters.status ?? "all",
-    });
+    const cleaned = pruneEvaluatedFilterParams(
+      params,
+      {
+        locationId: locationState,
+        status: statusState,
+      },
+      { resetPageOnChange: true },
+    );
     if (cleaned) setParams(cleaned, { replace: true });
-  }, [catalogLoading, params, filters.locationId, filters.status, setParams]);
+  }, [catalogLoading, params, locationState, statusState, setParams]);
 
   const requestedPage = Number(params.get("pagina"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(filters, isApi ? page : undefined);
+  const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(
+    effectiveFilters,
+    isApi ? page : undefined,
+    !locationState.pendingValidation,
+  );
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
 

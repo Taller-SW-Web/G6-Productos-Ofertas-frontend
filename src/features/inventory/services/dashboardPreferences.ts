@@ -39,3 +39,15 @@ export function writePreferences({ first, hidden, favorites }: DashboardPreferen
 export function clearDashboardPreferences() {
   try { sessionStorage.removeItem(key); } catch { /* Storage may be unavailable. */ }
 }
+
+/** Rutas compatibles con el modo actual; nunca equivale a permiso efectivo de sesión G7. */
+export function getSupportedFavoriteRoutes(
+  mode: string | null | undefined,
+  adminApiEnabled: boolean,
+  sessionAuthorized: boolean,
+): InventoryDestination[] {
+  if (!sessionAuthorized) return [];
+  return (Object.keys(destinations) as InventoryDestination[]).filter(
+    (path) => mode === "mock" || adminApiEnabled || path === "/inventario/umbrales",
+  );
+}
