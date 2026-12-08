@@ -156,6 +156,22 @@ test("Pricing limpia y recalcula errores al corregir campos dependientes y enfoc
 
   const summary = page.getByRole("alert");
   await expect(summary).toBeVisible();
+
+  // Al enviar, el foco aterriza en el grupo de radios (no en un radio interno)
+  // y el grupo anuncia el error asociado al mensaje del resumen.
+  const offerGroup = page.getByRole("group", {
+    name: "Revisar acción para la oferta",
+    exact: true,
+  });
+  await expect(offerGroup).toBeFocused();
+  await expect(offerGroup).toHaveAttribute(
+    "aria-describedby",
+    "price-offer-error",
+  );
+  await expect(page.locator("#price-offer-error")).toContainText(
+    "La oferta debe ser positiva y menor que el precio regular. Revisa la acción de oferta.",
+  );
+
   const offerJump = summary.getByRole("button", { name: "Oferta", exact: true });
   await expect(offerJump).toBeVisible();
   await offerJump.focus();
@@ -472,7 +488,7 @@ test("Dashboard, Stock y Traslados pausan consultas ante fallo de catálogo y re
   await page.evaluate(() => {
     window.inventoryAudit.failLocations = false;
   });
-  await page.getByRole("button", { name: "Reintentar filtros" }).first().click();
+  await page.getByRole("button", { name: "Recargar destinos" }).first().click();
   await expect(page.getByText("TR-ALT-901", { exact: true })).toBeVisible();
 });
 

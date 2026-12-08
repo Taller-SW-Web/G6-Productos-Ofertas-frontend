@@ -330,7 +330,7 @@ export function TransfersPage() {
         action: (
           <Group gap="xs">
             <Button size="xs" variant="outline" onClick={reloadCatalogOptions}>
-              Reintentar filtros
+              Recargar destinos
             </Button>
             <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
               Retirar filtro de destino
@@ -428,7 +428,7 @@ export function TransfersPage() {
             actions={
               <Group gap="xs">
                 <Button size="xs" variant="outline" onClick={reloadCatalogOptions}>
-                  Reintentar filtros
+                  Recargar destinos
                 </Button>
                 {blockedByCatalogError && (
                   <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>

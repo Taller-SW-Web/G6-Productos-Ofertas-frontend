@@ -63,6 +63,8 @@ export function PriceEditForm({
     edit.change({ ...edit.draft, [field]: value });
   }
   const failure = edit.mutation.error;
+  const offerGroupError =
+    edit.draft.offerAction === "ESTABLECER" ? undefined : edit.errors.offer;
   return (
     <>
       <UnsavedPriceGuard
@@ -86,9 +88,9 @@ export function PriceEditForm({
             else {
               const element = event.currentTarget;
               requestAnimationFrame(() =>
-                focusPriceControl(
-                  element.querySelector<HTMLElement>('[aria-invalid="true"]'),
-                ),
+                element
+                  .querySelector<HTMLElement>('[aria-invalid="true"]')
+                  ?.focus(),
               );
             }
           }}
@@ -131,10 +133,10 @@ export function PriceEditForm({
                 role: "group",
                 "data-field": edit.draft.offerAction === "ESTABLECER" ? undefined : "offer",
                 "aria-label": "Revisar acción para la oferta",
-                "aria-invalid":
-                  edit.errors.offer && edit.draft.offerAction !== "ESTABLECER"
-                    ? true
-                    : undefined,
+                "aria-invalid": offerGroupError ? true : undefined,
+                "aria-describedby": offerGroupError
+                  ? "price-offer-error"
+                  : undefined,
                 tabIndex: -1,
               }}
               label="Acción para la oferta"
@@ -148,9 +150,9 @@ export function PriceEditForm({
                   change("offerAction", value);
               }}
               error={
-                edit.draft.offerAction === "ESTABLECER"
-                  ? undefined
-                  : edit.errors.offer
+                offerGroupError ? (
+                  <span id="price-offer-error">{offerGroupError}</span>
+                ) : undefined
               }
             >
               <Group mt="sm" gap="md">
