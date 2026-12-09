@@ -76,7 +76,7 @@ test("client navigation resets variant fields, hides previous parent during load
   const guard = page.getByRole("dialog", { name: "Cambios sin guardar" });
   await expect(guard).toBeVisible();
   await guard.getByRole("button", { name: "Descartar y salir" }).click();
-  await expect(page.getByRole("status", { name: "Cargando producto padre…" })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Cargando producto padre..." })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "SKU de la Variante" })).toHaveCount(0);
   await expect(page.getByText("Producto del adapter alternativo")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "SKU de la Variante" })).toHaveValue("");

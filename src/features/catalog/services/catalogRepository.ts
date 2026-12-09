@@ -29,8 +29,20 @@ export interface ProductAttributeValue {
 }
 
 export interface ProductImageRef {
+  imageId?: string;
   url: string;
   principal?: boolean;
+  verified?: boolean;
+}
+
+export interface CatalogUploadedImage {
+  imageId: string;
+  objectPath: string;
+  url: string;
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  sizeBytes: number;
+  status: "PENDIENTE" | "ASOCIADA";
+  verified: boolean;
 }
 
 export interface VariantPreparation {
@@ -235,6 +247,8 @@ export interface VariantDetailView {
   nonIdentifyingAttributes: ProductAttributeValue[];
   images: string[];
   imageUrl: string;
+  imageId?: string;
+  imageVerified?: boolean;
   physicalProfile: VariantPhysicalProfile | null | undefined;
   catalogVersion: number | null;
   inventoryPreparationStatus: PreparationStatus;
@@ -263,6 +277,7 @@ export interface VariantCreatePayload {
   atributosIdentificadores?: ProductAttributeValue[];
   nonIdentifyingAttributes?: ProductAttributeValue[];
   atributosNoIdentificadores?: ProductAttributeValue[];
+  imageId?: string;
   imageUrl?: string;
   imagenUrl?: string;
   physicalProfile?: VariantPhysicalProfile | null;
@@ -272,6 +287,7 @@ export interface VariantCreatePayload {
 export interface VariantUpdatePayload {
   nonIdentifyingAttributes?: ProductAttributeValue[];
   atributosNoIdentificadores?: ProductAttributeValue[];
+  imageId?: string;
   imageUrl?: string;
   imagenUrl?: string;
   physicalProfile?: VariantPhysicalProfile | null;
@@ -321,6 +337,11 @@ export interface CatalogRepository {
     scenario?: string,
     signal?: AbortSignal,
   ): Promise<ProductDetailView>;
+  uploadProductImage?(
+    file: File,
+    idempotencyKey?: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogUploadedImage>;
   activate(
     id: string,
     payload?: StateMutationPayload,

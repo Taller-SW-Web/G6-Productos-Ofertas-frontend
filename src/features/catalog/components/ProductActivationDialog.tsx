@@ -1,7 +1,11 @@
+import { useContext, useEffect, useState } from "react";
 import { Alert, Badge, Group, List, Stack, Text, ThemeIcon } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconX } from "@tabler/icons-react";
+import { IconAlertCircle, IconAlertTriangle, IconCheck, IconClock, IconX } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
+import { ImageAvailabilityError } from "./ImageAvailabilityError";
+import { DataModeContext } from "../../../app/config/DataModeContext";
 import type { ProductDetailView } from "../services/catalogRepository";
+import { useCatalogServices } from "../hooks/useCatalogServices";
 import { useProductStateMutation } from "../hooks/useProductStateMutation";
 
 interface ProductActivationDialogProps {
@@ -19,7 +23,60 @@ export function ProductActivationDialog({
   onSuccess,
   scenario,
 }: ProductActivationDialogProps) {
-  const isReactivation = product.status === "INACTIVO";
+  const dataMode = useContext(DataModeContext);
+  const { catalog } = useCatalogServices();
+  const [openCycle, setOpenCycle] = useState(0);
+  const [prevOpened, setPrevOpened] = useState(opened);
+  if (opened !== prevOpened) {
+    setPrevOpened(opened);
+    if (opened) setOpenCycle((c) => c + 1);
+  }
+
+  const refreshKey =
+    opened && dataMode === "api"
+      ? `${openCycle}:${product.id}:${scenario ?? ""}`
+      : null;
+  const [refreshState, setRefreshState] = useState<{
+    key: string;
+    product: ProductDetailView | null;
+    failed: boolean;
+  }>();
+
+  useEffect(() => {
+    if (!refreshKey) return;
+    const controller = new AbortController();
+    Promise.resolve(catalog.getById(product.id, scenario, controller.signal))
+      .then((fresh) => {
+        if (!controller.signal.aborted) {
+          setRefreshState({
+            key: refreshKey,
+            product: fresh ?? null,
+            failed: !fresh,
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setRefreshState({
+            key: refreshKey,
+            product: null,
+            failed: true,
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [refreshKey, product.id, scenario, catalog]);
+
+  const refreshing = Boolean(refreshKey && refreshState?.key !== refreshKey);
+  const refreshFailed = Boolean(
+    refreshKey && refreshState?.key === refreshKey && refreshState.failed,
+  );
+  const activeProduct =
+    refreshKey && refreshState?.key === refreshKey && refreshState.product
+      ? refreshState.product
+      : product;
+
+  const isReactivation = activeProduct.status === "INACTIVO";
   const actionTitle = isReactivation ? "Reactivar producto" : "Activar producto";
 
   const {
@@ -34,40 +91,47 @@ export function ProductActivationDialog({
     isUnknown,
   } = useProductStateMutation();
 
-  // Evaluate requirements locally for checklist preview
-  const hasImage = Boolean(product.images && product.images.length > 0);
-  const pricingCompleted = product.preparation.pricing.status === "COMPLETED";
+  // Evaluate requirements locally for checklist preview (G6-04 / P1: require >= 1 image and EVERY image verified === true)
+  const images = activeProduct.images ?? [];
+  const hasAnyImage = images.length > 0;
+  const allImagesVerified =
+    !refreshing &&
+    !refreshFailed &&
+    hasAnyImage &&
+    images.every((img) => Boolean(img.url?.trim()) && img.verified === true);
+  const hasImage = allImagesVerified;
+  const pricingCompleted = activeProduct.preparation.pricing.status === "COMPLETED";
 
-  const simpleInventoryCompleted = !product.hasVariants
-    ? product.preparation.inventario?.status === "COMPLETED"
+  const simpleInventoryCompleted = !activeProduct.hasVariants
+    ? activeProduct.preparation.inventario?.status === "COMPLETED"
     : true;
 
-  const simplePhysicalComplete = !product.hasVariants
+  const simplePhysicalComplete = !activeProduct.hasVariants
     ? Boolean(
-        product.physicalProfile &&
-          product.physicalProfile.pesoKg &&
-          product.physicalProfile.largoCm &&
-          product.physicalProfile.anchoCm &&
-          product.physicalProfile.altoCm,
+        activeProduct.physicalProfile &&
+          activeProduct.physicalProfile.pesoKg &&
+          activeProduct.physicalProfile.largoCm &&
+          activeProduct.physicalProfile.anchoCm &&
+          activeProduct.physicalProfile.altoCm,
       )
     : true;
 
-  const activeVariants = product.variants.filter((v) => v.status === "ACTIVA");
-  const parentVariantsReady = product.hasVariants
+  const activeVariants = activeProduct.variants.filter((v) => v.status === "ACTIVA");
+  const parentVariantsReady = activeProduct.hasVariants
     ? activeVariants.length > 0 &&
       activeVariants.every((v) => v.preparationStatus === "COMPLETED")
     : true;
 
   const handleConfirm = async () => {
-    if (isUnknownError || isUnknown(product.id)) {
-      const current = await reconcile(product.id, "ACTIVO");
+    if (isUnknownError || isUnknown(activeProduct.id)) {
+      const current = await reconcile(activeProduct.id, "ACTIVO");
       if (current) onSuccess(current);
       return;
     }
 
     const res = isReactivation
-      ? await reactivate(product.id, scenario)
-      : await activate(product.id, scenario);
+      ? await reactivate(activeProduct.id, scenario)
+      : await activate(activeProduct.id, scenario);
 
     if (res) {
       onSuccess(res);
@@ -83,25 +147,26 @@ export function ProductActivationDialog({
     <ConfirmDialog
       opened={opened}
       title={actionTitle}
-      confirmLabel={isUnknownError || isUnknown(product.id) ? "Consultar estado" : actionTitle}
+      confirmLabel={isUnknownError || isUnknown(activeProduct.id) ? "Consultar estado" : actionTitle}
       submitting={submitting || reconciling}
+      confirmDisabled={refreshing || (refreshFailed && !isUnknownError && !isUnknown(activeProduct.id))}
       onCancel={handleClose}
       onConfirm={handleConfirm}
     >
       <Stack gap="md">
         <div>
           <Text size="sm" fw={600}>
-            {product.name}
+            {activeProduct.name}
           </Text>
           <Group gap="xs" mt={2}>
             <Text size="xs" c="dimmed">
-              SKU Base: <strong>{product.skuBase ?? "Sin SKU base"}</strong>
+              SKU Base: <strong>{activeProduct.skuBase ?? "Sin SKU base"}</strong>
             </Text>
             <Badge size="xs" variant="outline" color="gray">
-              {product.hasVariants ? "Con variantes" : "Simple"}
+              {activeProduct.hasVariants ? "Con variantes" : "Simple"}
             </Badge>
             <Badge size="xs" color="gray">
-              Estado: {product.status}
+              Estado: {activeProduct.status}
             </Badge>
           </Group>
         </div>
@@ -123,12 +188,34 @@ export function ProductActivationDialog({
 
           <List.Item
             icon={
-              <ThemeIcon color={hasImage ? "green" : "red"} size={18} radius="xl">
-                {hasImage ? <IconCheck size={12} /> : <IconX size={12} />}
+              <ThemeIcon
+                color={refreshing ? "gray" : refreshFailed ? "orange" : hasImage ? "green" : "red"}
+                size={18}
+                radius="xl"
+              >
+                {refreshing ? (
+                  <IconClock size={12} />
+                ) : refreshFailed ? (
+                  <IconAlertCircle size={12} />
+                ) : hasImage ? (
+                  <IconCheck size={12} />
+                ) : (
+                  <IconX size={12} />
+                )}
               </ThemeIcon>
             }
           >
-            Imagen de publicación ({hasImage ? "Registrada" : "Pendiente"})
+            Imagen de publicación (
+            {refreshing
+              ? "Verificando disponibilidad..."
+              : refreshFailed
+                ? "Consulta fallida"
+                : hasImage
+                ? "Registrada y verificada"
+                : hasAnyImage
+                  ? "Sin verificar — reemplaza con imagen subida"
+                  : "Pendiente"}
+            )
           </List.Item>
 
           <List.Item
@@ -145,7 +232,7 @@ export function ProductActivationDialog({
             Preparación en Pricing ({pricingCompleted ? "Completada" : "Pendiente"})
           </List.Item>
 
-          {!product.hasVariants ? (
+          {!activeProduct.hasVariants ? (
             <>
               <List.Item
                 icon={
@@ -205,7 +292,7 @@ export function ProductActivationDialog({
           )}
         </List>
 
-        {product.hasVariants && (
+        {activeProduct.hasVariants && (
           <Alert icon={<IconAlertTriangle size={16} />} color="orange" variant="light" p="xs">
             <Text size="xs">
               {isReactivation
@@ -215,6 +302,7 @@ export function ProductActivationDialog({
           </Alert>
         )}
 
+        {refreshFailed && <ImageAvailabilityError onRetry={() => setOpenCycle((cycle) => cycle + 1)} />}
         {error && (
           <FeedbackAlert semantic="error" title="No se pudo activar el producto">
             {error}

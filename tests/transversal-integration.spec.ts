@@ -1,3 +1,4 @@
+import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test } from "@playwright/test";
 
 test.describe("P0 — Integración transversal completa de módulos con persistencia F5", () => {
@@ -85,8 +86,13 @@ test.describe("P0 — Integración transversal completa de módulos con persiste
     await page.getByRole("option", { name: "Regular Fit", exact: true }).click();
 
     await page
-      .getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg")
-      .fill("https://ejemplo.com/imagenes/camiseta-azul-xl.jpg");
+      .locator('[data-field="imageUrl"] input[type="file"]')
+      .setInputFiles({
+        name: "camiseta-azul-xl.png",
+        mimeType: "image/png",
+        buffer: PNG_IMAGE,
+      });
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.28");
     await page.getByRole("textbox", { name: "Largo (cm)" }).fill("32");

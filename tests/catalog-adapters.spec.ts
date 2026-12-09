@@ -8,6 +8,7 @@ import type { ProductAttributeValue } from "../src/features/catalog/services/cat
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { useCatalogServices } from "../src/features/catalog/hooks/useCatalogServices";
+import { VERIFIED_VARIANT_IMAGE } from "./fixtures/catalogImage";
 
 test("missing DataModeContext fails explicitly", () => {
   function Probe() { useCatalogServices(); return null; }
@@ -62,7 +63,8 @@ test("complete variant starts BORRADOR/PENDING, waits for confirmation and only 
   const variant = await catalog.createVariant("PROD-RUN-001", {
     sku: "TEST-COMPLETE", identifyingAttributes: attributes,
     nonIdentifyingAttributes: [{ caracteristicaId: "CAR-MAT", nombre: "Material principal", tipo: "TEXTO", valor: "Algodón" }],
-    imageUrl: "https://example.com/image.jpg", physicalProfile: { pesoKg: 1, largoCm: 2, anchoCm: 3, altoCm: 4 },
+    ...VERIFIED_VARIANT_IMAGE,
+    physicalProfile: { pesoKg: 1, largoCm: 2, anchoCm: 3, altoCm: 4 },
   });
   expect(variant.status).toBe("BORRADOR");
   expect(variant.inventoryPreparationStatus).toBe("PENDING");

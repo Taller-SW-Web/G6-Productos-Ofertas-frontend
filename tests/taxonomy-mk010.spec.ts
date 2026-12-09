@@ -180,7 +180,6 @@ test.describe("MK-010 Tipos de producto y esquemas de caracteristicas", () => {
       const c = await characteristicService.crear({
         nombre: `Caract Extra QA ${i}`,
         tipo: "TEXTO",
-        estado: "Activo",
       });
       await productTypeService.asociarCaracteristica({
         tipoProductoId: tipo.tipoProductoId,
@@ -192,7 +191,6 @@ test.describe("MK-010 Tipos de producto y esquemas de caracteristicas", () => {
     const c21 = await characteristicService.crear({
       nombre: "Caract 21 Rebasada QA",
       tipo: "TEXTO",
-      estado: "Activo",
     });
 
     await expect(
@@ -934,7 +932,7 @@ test.describe("MK-010 Tipos de producto y esquemas de caracteristicas", () => {
 
     await setProductTypeScenario(page, { verificacion: "clear" });
     await page.getByRole("button", { name: "Desactivar tipo" }).click();
-    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Confirmar desactivación" }).click();
     await expect(
       page
         .getByRole("status")
@@ -1079,7 +1077,7 @@ test.describe("MK-010 Tipos de producto y esquemas de caracteristicas", () => {
     await page.goto("/tipos-producto/calzado");
     await setProductTypeScenario(page, { verificacion: "default" });
     await page.getByRole("button", { name: "Desactivar tipo" }).click();
-    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Confirmar desactivación" }).click();
     await expect(
       page.getByRole("status").filter({ hasText: /Solicitud de desactivaci.n admitida/i }),
     ).toBeVisible();

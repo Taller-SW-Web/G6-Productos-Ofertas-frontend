@@ -8,7 +8,6 @@ import { canAdminister } from "../../auth/authorization";
 import { FilterBar, TableSkeleton } from "../../../components/shared";
 import { DashboardAlerts } from "./DashboardAlerts";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
-import { DashboardStockLoading } from "./DashboardStockPanel";
 import { InventoryPageHeader, type InventoryView } from "./InventoryPageHeader";
 import { LocationDistributionTable } from "./LocationDistributionTable";
 import { StockPaginationSkeleton } from "./StockLoading";
@@ -68,7 +67,6 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
             <DashboardKpiGrid preferences={preferences} kpis={null} loading />
           </div>
           <LocationDistributionTable distribution={[]} loading />
-          <DashboardStockLoading />
         </Stack>
       ) : (
         <Stack gap="lg" aria-busy="true">

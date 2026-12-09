@@ -15,11 +15,19 @@ interface DashboardAlertsProps {
   onRetry?: () => void;
 }
 
-const alertGroups = [
+const primaryAlertGroups = [
   { severity: "error", title: "Alertas críticas de inventario", description: "alertas críticas activas", Icon: IconAlertCircle },
   { severity: "warning", title: "Alertas de stock bajo y seguimiento", description: "alertas operativas activas", Icon: IconAlertTriangle },
-  { severity: "info", title: "Alertas informativas de inventario", description: "alertas informativas activas", Icon: IconInfoCircle },
 ] as const;
+
+const infoAlertGroup = {
+  severity: "info",
+  title: "Alertas informativas de inventario",
+  description: "alertas informativas activas",
+  Icon: IconInfoCircle,
+} as const;
+
+const alertGroups = [...primaryAlertGroups, infoAlertGroup] as const;
 
 export function DashboardAlerts(props: DashboardAlertsProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -172,13 +180,19 @@ function GroupedAlerts({ alerts, listRef }: { alerts: InventoryAlert[]; listRef:
     ...group,
     alerts: alerts.filter((alert) => alert.severity === group.severity),
   }));
-  const active = groups.find((group) => group.severity === openSeverity && group.alerts.length > 1);
+  const primaryGroups = groups.filter((group) => group.severity !== "info");
+  const infoGroup = groups.find((group) => group.severity === "info");
+  const active = groups.find(
+    (group) =>
+      group.severity === openSeverity &&
+      (group.severity === "info" ? group.alerts.length > 0 : group.alerts.length > 1),
+  );
   const close = () => setOpenSeverity(null);
 
   return (
     <>
       <Stack gap="sm" ref={listRef}>
-        {groups.map(({ severity, title, description, Icon, alerts: items }) => {
+        {primaryGroups.map(({ severity, title, description, Icon, alerts: items }) => {
           const [first] = items;
           if (!first) return null;
           if (items.length === 1) return <AlertCard key={severity} alert={first} />;
@@ -187,6 +201,7 @@ function GroupedAlerts({ alerts, listRef }: { alerts: InventoryAlert[]; listRef:
           return (
             <Paper
               key={severity}
+              data-alert-summary={severity}
               p="sm"
               style={{ background: colors.background, borderColor: colors.border }}
             >
@@ -208,6 +223,32 @@ function GroupedAlerts({ alerts, listRef }: { alerts: InventoryAlert[]; listRef:
             </Paper>
           );
         })}
+        {infoGroup && infoGroup.alerts.length > 0 && (
+          <Group
+            justify="space-between"
+            gap="xs"
+            px="xs"
+            py={4}
+            role="status"
+            aria-label="Avisos informativos secundarios"
+          >
+            <Group gap="xs" wrap="nowrap">
+              <IconInfoCircle size={16} aria-hidden="true" color={semanticTokens.info.text} />
+              <Text size="xs" c="dimmed">
+                {infoGroup.alerts.length} {infoGroup.alerts.length === 1 ? "aviso informativo adicional" : "avisos informativos adicionales"}
+              </Text>
+            </Group>
+            <Button
+              size="xs"
+              variant="subtle"
+              aria-haspopup="dialog"
+              aria-label={`Ver detalle informativo (${infoGroup.alerts.length})`}
+              onClick={() => setOpenSeverity("info")}
+            >
+              Ver detalle ({infoGroup.alerts.length})
+            </Button>
+          </Group>
+        )}
       </Stack>
       <Modal opened={Boolean(active)} onClose={close} title={active?.title} size="lg" closeButtonProps={{ "aria-label": "Cerrar alertas" }}>
         <Stack gap="sm">

@@ -2,7 +2,7 @@ import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ActionIcon, Avatar, Button, Group, Stack, Text } from "@mantine/core";
-import { IconEye, IconPlus } from "@tabler/icons-react";
+import { IconEye, IconFileSpreadsheet, IconPlus } from "@tabler/icons-react";
 import {
   EntityTable,
   FeedbackAlert,
@@ -12,7 +12,6 @@ import {
 } from "../../../components/shared";
 import { useProductList } from "../hooks/useProductList";
 import { ProductFilters } from "../components/ProductFilters";
-import { ProductsListHeader } from "../components/ProductsListLoading";
 import { catalogPageSize, catalogProductRowHeight } from "../services/catalogListLayout";
 import {
   productStatusLabel,
@@ -277,9 +276,59 @@ export function ProductsPage() {
     );
   }
 
+  const filteredExportParams = new URLSearchParams({
+    alcance: "RESULTADOS_FILTRADOS",
+  });
+  if (query.q) filteredExportParams.set("q", query.q);
+  if (query.status && query.status !== "all")
+    filteredExportParams.set("estado", query.status);
+  if (query.categoryId && query.categoryId !== "all")
+    filteredExportParams.set("categoriaId", query.categoryId);
+  if (query.typeId && query.typeId !== "all")
+    filteredExportParams.set("tipoId", query.typeId);
+  if (query.saleModel === "variants" || query.saleModel === "simple")
+    filteredExportParams.set(
+      "tieneVariantes",
+      query.saleModel === "variants" ? "true" : "false",
+    );
+
   return (
     <Stack gap="xl" data-skeleton-variant={state.status === "loading" ? "product-list" : undefined}>
-      <ProductsListHeader />
+      <PageHeader
+        title="Gestión de productos"
+        description="Administra productos simples y productos con variantes. Consulta el estado de catálogo y las preparaciones antes de publicar."
+        breadcrumbs={[
+          { label: "Inicio", to: "/productos" },
+          { label: "Catálogo", to: "/productos" },
+          { label: "Productos" },
+        ]}
+        actions={
+          <Group gap="xs" wrap="wrap">
+            <Button
+              component={Link}
+              to={`/carga-masiva/descargas?${filteredExportParams.toString()}`}
+              variant="outline"
+              leftSection={<IconFileSpreadsheet size={16} />}
+            >
+              Exportar resultados filtrados
+            </Button>
+            <Button
+              component={Link}
+              to="/carga-masiva/descargas?alcance=CATALOGO_COMPLETO_AUTORIZADO"
+              variant="subtle"
+            >
+              Exportar catálogo completo
+            </Button>
+            <Button
+              component={Link}
+              to="/productos/nuevo"
+              leftSection={<IconPlus size={16} />}
+            >
+              Crear producto
+            </Button>
+          </Group>
+        }
+      />
 
       {taxonomy.loading && <Text size="sm">Cargando filtros de Taxonomía...</Text>}
       {taxonomy.error && <FeedbackAlert semantic="error" title={mode === "api" ? "Categorías no disponibles" : "Error al cargar filtros"}

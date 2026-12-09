@@ -9,6 +9,7 @@ export const REAL_STACK_MANIFEST_PATH = resolve(
 
 export interface RealStackEnvironment {
   gatewayUrl: string;
+  catalogImageDir?: string;
   catalogServiceUrl: string;
   serviceUrls: Record<string, string>;
   isolatedBusUrl: string;
@@ -106,6 +107,7 @@ export function assertRealStackPreflight(): RealStackEnvironment {
   }
 
   return {
+    catalogImageDir: manifest.catalogImageDir,
     gatewayUrl: gatewayRaw.replace(/\/$/, ""),
     catalogServiceUrl: catalogServiceUrlRaw.replace(/\/$/, ""),
     serviceUrls: manifest.serviceUrls ?? {},

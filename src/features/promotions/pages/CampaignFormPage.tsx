@@ -44,6 +44,7 @@ export function CampaignFormPage() {
       type?: string;
       inputMode?: "decimal" | "numeric";
       description?: string;
+      rightSection?: string;
     } = {},
   ) => (
     <div data-field={name}>
@@ -190,15 +191,27 @@ export function CampaignFormPage() {
                 error={form.errors.discountType}
               />
             </div>
-            {field("benefit", "Valor del beneficio", {
-              inputMode: "decimal",
-              description:
-                draft.discountType === "percentage"
-                  ? "Mayor que cero y hasta 100 %."
-                  : draft.discountType === "amount"
-                    ? "Monto fijo positivo. Moneda no informada por esta consulta."
-                    : "Selecciona el tipo de beneficio.",
-            })}
+            {field(
+              "benefit",
+              draft.discountType === "percentage"
+                ? "Porcentaje de descuento (%)"
+                : "Valor del beneficio",
+              {
+                inputMode: "decimal",
+                rightSection:
+                  draft.discountType === "percentage"
+                    ? "%"
+                    : draft.discountType === "amount"
+                      ? "PEN"
+                      : undefined,
+                description:
+                  draft.discountType === "percentage"
+                    ? "Ej.: 15 o 0,8 (%). Mayor que cero y hasta 100 %."
+                    : draft.discountType === "amount"
+                      ? "Monto fijo positivo en soles (PEN / S/). Ej.: 25 o 12,50."
+                      : "Selecciona el tipo de beneficio.",
+              },
+            )}
             {field("validFrom", "Fecha y hora de inicio", {
               type: "datetime-local",
               description: "America/Lima (UTC−5).",

@@ -18,6 +18,7 @@ export function createUnavailableApiPricingRepository(): PricingRepository {
     schedule: unavailable,
     readHistorical: unavailable,
     prevalidate: unavailable,
+    importPrices: unavailable,
     readBatch: unavailable,
     report: unavailable,
   };

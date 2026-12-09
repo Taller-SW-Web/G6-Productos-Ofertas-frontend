@@ -8,6 +8,7 @@ import {
   Stack,
   Table,
   Text,
+  VisuallyHidden,
   type SimpleGridProps,
 } from "@mantine/core";
 import { tokens } from "../../theme/tokens";
@@ -854,6 +855,7 @@ export function PageSkeleton({
         </Stack>
       )}
       {((!productPage && !variantForm) || !withHeader) && <Text size="xs" c="dimmed">{label}</Text>}
+      {variantForm && withHeader && <VisuallyHidden>{label}</VisuallyHidden>}
       <Stack gap="xl" aria-hidden="true">
         <PageBody variant={variant} />
       </Stack>

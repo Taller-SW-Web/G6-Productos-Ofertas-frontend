@@ -535,12 +535,34 @@ export const mockExports: Record<string, BulkExportJob> = {
   },
 };
 
-// Sample demonstration CSV (not claimed as normative official template)
-export const MOCK_CSV_SAMPLE_DATA = `sku,nombre,descripcion,categoria,marca,tipo_producto,precio_regular,moneda,stock_inicial
-NK-RN-001-42,Zapatilla Running Air Sprint - Talla 42,Zapatilla deportiva para running,Calzado,Nike,Zapatilla,299.00,PEN,50
-AD-TR-002-M,Camiseta Entrenamiento DryFit - Talla M,Camiseta transpirable,Ropa,Adidas,Camiseta deportiva,89.00,PEN,30
-INK-FT-004-L,Short Futbol Pro - Talla L,Short de entrenamiento,Ropa,Inka Athletic,Ropa de entrenamiento,79.00,PEN,20
-`;
+export const BULK_V2_HEADERS = [
+  "operacion",
+  "producto_id",
+  "catalog_version",
+  "sku_base",
+  "sku_variante",
+  "nombre",
+  "descripcion",
+  "categoria_id",
+  "marca_id",
+  "tipo_producto_id",
+  "tiene_variantes",
+  "precio_regular",
+  "atributos_producto",
+  "atributos_variante",
+  "imagen_url",
+  "stock_inicial",
+] as const;
+
+export const MOCK_CSV_EMPTY_TEMPLATE = `${BULK_V2_HEADERS.join(",")}\r\n`;
+
+// Sample v2 demonstration CSV with all 16 canonical headers and three valid ALTA rows matching mock Taxonomy fixtures.
+export const MOCK_CSV_SAMPLE_DATA = [
+  BULK_V2_HEADERS.join(","),
+  "ALTA,,,NK-RN-001-42,,Zapatilla Running Air Sprint - Talla 42,Zapatilla deportiva para running,Calzado,Nike,Zapatilla,false,299.00,[],,,50",
+  "ALTA,,,AD-TR-002-M,,Camiseta Entrenamiento DryFit - Talla M,Camiseta transpirable,Ropa,Adidas,Camiseta deportiva,false,89.00,[],,,30",
+  "ALTA,,,INK-FT-004-L,,Short Futbol Pro - Talla L,Short de entrenamiento,Ropa,Inka Athletic,Ropa de entrenamiento,false,79.00,[],,,20",
+].join("\r\n") + "\r\n";
 
 export const MOCK_EXPORT_CSV_DATA = `sku,nombre,categoria,marca,precio_regular,precio_oferta,moneda,stock_disponible,estado
 NK-RN-001-42,Zapatilla Running Air Sprint - Talla 42,Calzado,Nike,299.00,249.00,PEN,50,ACTIVO

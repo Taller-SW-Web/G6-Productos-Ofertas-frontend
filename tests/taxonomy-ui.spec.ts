@@ -186,6 +186,9 @@ test("MK-009: characteristic creation form exposes the expected fields", async (
   await expect(page.getByRole("combobox", { name: "Tipo" })).toBeVisible();
   await expect(
     page.getByRole("combobox", { name: "Estado inicial" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/Toda característica se crea en estado Activo/i),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Crear característica", exact: true }),
@@ -308,7 +311,7 @@ test("MK-010: deactivation is rejected for types still referenced by active prod
 }) => {
   await page.goto("/tipos-producto/calzado");
   await page.getByRole("button", { name: "Desactivar tipo" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Confirmar desactivación" }).click();
   await expect(
     page.getByRole("status").filter({
       hasText: "Solicitud de desactivación admitida",
@@ -332,7 +335,7 @@ test("MK-010: deactivation accepts 202 and completes on poll", async ({
   await page.goto("/tipos-producto/ropa");
   await setProductTypeVerification(page, "clear");
   await page.getByRole("button", { name: "Desactivar tipo" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Confirmar desactivación" }).click();
   await expect(
     page.getByRole("status").filter({
       hasText: "Solicitud de desactivación admitida",

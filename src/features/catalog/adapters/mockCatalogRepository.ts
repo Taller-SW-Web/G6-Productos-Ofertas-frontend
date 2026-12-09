@@ -2,6 +2,7 @@ import type {
   CatalogPageResult,
   CatalogQuery,
   CatalogRepository,
+  CatalogUploadedImage,
   ProductStatus,
   ProductCreatePayload,
   ProductDetailView,
@@ -674,6 +675,72 @@ export class MockCatalogRepository implements CatalogRepository {
     return cloned;
   }
 
+  async uploadProductImage(
+    file: File,
+    _idempotencyKey?: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogUploadedImage> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const allowed: Record<string, CatalogUploadedImage["mimeType"]> = {
+      "image/png": "image/png",
+      "image/jpeg": "image/jpeg",
+      "image/jpg": "image/jpeg",
+      "image/webp": "image/webp",
+    };
+    const mimeType = allowed[file.type.toLowerCase()];
+    if (!mimeType) {
+      throw new CatalogError(
+        "invalid_image",
+        "Formato no soportado. Sube una imagen PNG, JPEG o WebP.",
+        { code: "TIPO_ARCHIVO_NO_SOPORTADO" },
+      );
+    }
+    if (file.size === 0) {
+      throw new CatalogError(
+        "invalid_image",
+        "El archivo seleccionado está vacío.",
+        { code: "IMAGEN_INVALIDA" },
+      );
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new CatalogError(
+        "invalid_image",
+        "La imagen supera el tamaño máximo permitido (5 MiB).",
+        { code: "ARCHIVO_EXCEDE_LIMITE" },
+      );
+    }
+    const invalidImage = () => new CatalogError(
+      "invalid_image", "No se pudo decodificar la imagen seleccionada.",
+      { code: "IMAGEN_INVALIDA" },
+    );
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result) : reject(invalidImage());
+      reader.onerror = () => reject(invalidImage());
+      reader.readAsDataURL(file);
+    });
+    const decoded = new Image();
+    decoded.src = dataUrl;
+    try {
+      await decoded.decode();
+      if (!decoded.naturalWidth || !decoded.naturalHeight ||
+          decoded.naturalWidth * decoded.naturalHeight > 40_000_000) throw invalidImage();
+    } catch { throw invalidImage(); }
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const imageId = crypto.randomUUID();
+    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+    return {
+      imageId,
+      objectPath: `products/mock/${imageId}.${ext}`,
+      url: dataUrl,
+      mimeType,
+      sizeBytes: file.size,
+      status: "PENDIENTE",
+      verified: true,
+    };
+  }
+
   async create(
     payload: ProductCreatePayload,
     scenario?: string,
@@ -769,6 +836,10 @@ export class MockCatalogRepository implements CatalogRepository {
       );
     }
 
+    const normalizedImages = (payload.imagenes || []).map((img) => ({
+      ...img,
+      verified: img.verified ?? Boolean(img.imageId || img.url?.startsWith("data:image/")),
+    }));
     const newId = `PROD-${crypto.randomUUID()}`;
     const newProduct: ProductDetailView = {
       id: newId,
@@ -784,11 +855,11 @@ export class MockCatalogRepository implements CatalogRepository {
       brandName: brand?.nombre || "Marca",
       status: "BORRADOR",
       preparationSummary: "PENDING",
-      imageUrl: payload.imagenes?.[0]?.url,
+      imageUrl: normalizedImages[0]?.url,
       catalogVersion: 1,
       priceInitial: payload.precioBaseInicial,
       publishedCommercially: false,
-      images: payload.imagenes || [],
+      images: normalizedImages,
       attributes: payload.atributos || [],
       physicalProfile: payload.tieneVariantes
         ? null
@@ -931,8 +1002,11 @@ export class MockCatalogRepository implements CatalogRepository {
     if (payload.atributos)
       current.attributes = structuredClone(payload.atributos);
     if (payload.imagenes) {
-      current.images = structuredClone(payload.imagenes);
-      current.imageUrl = payload.imagenes[0]?.url || undefined;
+      current.images = structuredClone(payload.imagenes).map((img) => ({
+        ...img,
+        verified: img.verified ?? Boolean(img.imageId || img.url?.startsWith("data:image/")),
+      }));
+      current.imageUrl = current.images[0]?.url || undefined;
     }
     if (!current.hasVariants && payload.perfilFisico !== undefined) {
       if (!hasValidPhysicalValues(payload.perfilFisico)) {
@@ -1388,13 +1462,13 @@ export class MockCatalogRepository implements CatalogRepository {
     if (imgUrl) {
       try {
         const u = new URL(imgUrl);
-        if (!["http:", "https:"].includes(u.protocol)) {
+        if (!["http:", "https:", "data:"].includes(u.protocol)) {
           throw new Error();
         }
       } catch {
         throw new CatalogError(
           "invalid_image",
-          "La URL de la imagen no es válida.",
+          "La imagen de la variante no es válida.",
         );
       }
     }
@@ -1486,6 +1560,8 @@ export class MockCatalogRepository implements CatalogRepository {
       nonIdentifyingAttributes: nonIdAttrs,
       images: imgUrl ? [imgUrl] : [],
       imageUrl: imgUrl,
+      ...(payload.imageId ? { imageId: payload.imageId } : {}),
+      imageVerified: Boolean(payload.imageId || imgUrl.startsWith("data:image/")),
       physicalProfile: physProf,
       catalogVersion: 1,
       inventoryPreparationStatus: "PENDING",
@@ -1618,6 +1694,12 @@ export class MockCatalogRepository implements CatalogRepository {
     ).trim();
     current.imageUrl = newImg;
     current.images = newImg ? [newImg] : [];
+    if (payload.imageId) {
+      current.imageId = payload.imageId;
+      current.imageVerified = true;
+    } else if (payload.imagenUrl || payload.imageUrl) {
+      current.imageVerified = newImg.startsWith("data:image/");
+    }
     if (
       payload.perfilFisico !== undefined ||
       payload.physicalProfile !== undefined
@@ -1663,10 +1745,10 @@ export class MockCatalogRepository implements CatalogRepository {
       throw new CatalogError("not_found", "Producto padre no encontrado.");
 
     // Validate activation conditions (CA-07)
-    if (!variant.imageUrl?.trim()) {
+    if (!variant.imageUrl?.trim() || variant.imageVerified === false) {
       throw new CatalogError(
         "activation_rejected",
-        "Se requiere una imagen válida.",
+        "Se requiere una imagen subida y verificada.",
       );
     }
     if (!isPhysicalProfileComplete(variant.physicalProfile)) {

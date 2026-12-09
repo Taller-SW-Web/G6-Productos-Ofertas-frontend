@@ -122,6 +122,15 @@ export function decorateDemoRepository(
       }
       return repository.prevalidate(input, signal);
     },
+    async importPrices(input, signal) {
+      await check("prevalidate", signal);
+      if (!repository.importPrices)
+        throw new PricingFailure(
+          "configuration",
+          "La admisión de importaciones no está disponible.",
+        );
+      return repository.importPrices(input, signal);
+    },
     async readBatch(id, signal) {
       const scenario = await check("readBatch", signal);
       const batch = await repository.readBatch(id, signal);

@@ -218,6 +218,19 @@ test("COM-F06: cancelar el diálogo de detalle devuelve foco y confirmar lo llev
   await expect(page.getByText("INACTIVO", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(edit).toBeFocused();
+
+  const reactivate = content.getByRole("button", { name: "Reactivar combo" });
+  await reactivate.click();
+  const reactivateDialog = page.getByRole("dialog", { name: "Reactivar combo" });
+  await expect(reactivateDialog.getByRole("button", { name: "Cancelar", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(reactivate).toBeFocused();
+  await reactivate.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar reactivación" }).click();
+  await expect(page.getByText("ACTIVO", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(edit).toBeFocused();
 });
 
 test("COM-F06: el diálogo de reconciliación devuelve foco al activador al cancelar", async ({ page }) => {

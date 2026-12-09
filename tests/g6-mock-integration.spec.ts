@@ -123,7 +123,7 @@ test("Catalog → Pricing → Inventory → Combos comparte identidad, precio y 
   await page.getByLabel("Prioridad", { exact: true }).fill("2");
   await page.getByRole("combobox", { name: "Tipo de beneficio", exact: true }).click();
   await page.getByRole("option", { name: "Porcentaje", exact: true }).click();
-  await page.getByLabel("Valor del beneficio", { exact: true }).fill("15");
+  await page.getByLabel("Porcentaje de descuento (%)", { exact: true }).fill("15");
   await page.getByLabel("Fecha y hora de inicio", { exact: true }).fill("2026-10-18T00:00");
   await page.getByLabel("Fecha y hora de fin", { exact: true }).fill("2026-11-10T00:00");
   await page.getByRole("checkbox", { name: "Marketplace", exact: true }).check();

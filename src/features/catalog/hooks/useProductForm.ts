@@ -27,8 +27,10 @@ export interface ProductFormData {
   marcaId: string;
   skuBase: string;
   tieneVariantes: boolean;
-  precioBaseInicial: number;
+  precioBaseInicial?: number;
+  imageId?: string;
   imageUrl: string;
+  imageVerified?: boolean;
   atributos: Record<string, string | number>;
   pesoKg?: number;
   largoCm?: number;
@@ -96,8 +98,10 @@ export function useProductForm({
         marcaId: initialProduct.brandId,
         skuBase: initialProduct.skuBase ?? "",
         tieneVariantes: initialProduct.hasVariants,
-        precioBaseInicial: initialProduct.priceInitial || 0,
+        precioBaseInicial: initialProduct.priceInitial,
+        imageId: initialProduct.images[0]?.imageId,
         imageUrl: initialProduct.imageUrl || "",
+        imageVerified: initialProduct.images[0]?.verified,
         atributos: attrs,
         pesoKg: initialProduct.physicalProfile?.pesoKg,
         largoCm: initialProduct.physicalProfile?.largoCm,
@@ -113,8 +117,10 @@ export function useProductForm({
       marcaId: "",
       skuBase: "",
       tieneVariantes: false,
-      precioBaseInicial: 0,
+      precioBaseInicial: undefined,
+      imageId: undefined,
       imageUrl: "",
+      imageVerified: undefined,
       atributos: {},
       pesoKg: undefined,
       largoCm: undefined,
@@ -284,7 +290,12 @@ export function useProductForm({
     if (!isEdit && !formData.skuBase.trim()) {
       newErrors.skuBase = "El SKU base es obligatorio.";
     }
-    if (!isEdit && (!formData.precioBaseInicial || formData.precioBaseInicial <= 0)) {
+    if (
+      !isEdit &&
+      (formData.precioBaseInicial === undefined ||
+        !Number.isFinite(formData.precioBaseInicial) ||
+        formData.precioBaseInicial <= 0)
+    ) {
       newErrors.precioBaseInicial = "El precio base inicial debe ser mayor que cero.";
     }
     if (!formData.categoriaId) {
@@ -380,9 +391,19 @@ export function useProductForm({
       }
     });
 
-    const images: ProductImageRef[] = formData.imageUrl.trim()
-      ? [{ url: formData.imageUrl.trim(), principal: true }]
-      : [];
+    const images: ProductImageRef[] =
+      formData.imageId || formData.imageUrl.trim()
+        ? [
+            {
+              ...(formData.imageId ? { imageId: formData.imageId } : {}),
+              url: formData.imageUrl.trim(),
+              principal: true,
+              ...(formData.imageVerified !== undefined
+                ? { verified: formData.imageVerified }
+                : {}),
+            },
+          ]
+        : [];
 
     const hasAnyPhysical =
       formData.pesoKg !== undefined ||
@@ -434,7 +455,7 @@ export function useProductForm({
           marcaId: formData.marcaId,
           skuBase: formData.skuBase,
           tieneVariantes: formData.tieneVariantes,
-          precioBaseInicial: formData.precioBaseInicial,
+          precioBaseInicial: formData.precioBaseInicial ?? 0,
           atributos: formattedAttributes,
           imagenes: images,
           perfilFisico: physicalProfile,

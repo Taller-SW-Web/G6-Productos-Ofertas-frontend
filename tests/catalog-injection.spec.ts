@@ -1,3 +1,4 @@
+import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test } from "@playwright/test";
 
 test("same pages consume alternate adapters in API mode, preserve IDs and accept negative numbers", async ({ page }) => {
@@ -8,7 +9,14 @@ test("same pages consume alternate adapters in API mode, preserve IDs and accept
   await page.getByRole("option", { name: "Etiqueta vigente" }).click();
   await page.getByRole("textbox", { name: "Temperatura", exact: true }).fill("-5");
   await page.getByRole("textbox", { name: "Descripción técnica", exact: true }).fill("Texto válido");
-  await page.getByRole("textbox", { name: "URL de Imagen de la Variante" }).fill("https://example.com/image.jpg");
+  await page
+    .locator('[data-field="imageUrl"] input[type="file"]')
+    .setInputFiles({
+      name: "variante.png",
+      mimeType: "image/png",
+      buffer: PNG_IMAGE,
+    });
+  await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
   await expect(page.getByText(/Precio inicial registrado del padre: No disponible/)).toBeVisible();
   await page.getByRole("button", { name: "Guardar Variante" }).first().click();
   await expect(page.getByText("Respuesta del adapter alternativo")).toBeVisible();

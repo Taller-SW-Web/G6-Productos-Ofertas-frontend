@@ -135,6 +135,27 @@ export interface BulkImportBatch {
 
 export type BulkExportFormat = "CSV" | "XLSX";
 
+export type BulkTemplateKind = "vacia" | "ejemplo";
+
+export type BulkExportScope =
+  | "RESULTADOS_FILTRADOS"
+  | "CATALOGO_COMPLETO_AUTORIZADO";
+
+export interface BulkExportFilters {
+  q?: string;
+  estado?: "BORRADOR" | "ACTIVO" | "INACTIVO";
+  tieneVariantes?: boolean;
+  categoriaId?: string;
+  marcaId?: string;
+  tipoProductoIdsIncluidos?: string[];
+  tipoProductoIdsExcluidos?: string[];
+}
+
+export interface BulkExportOptions {
+  alcance?: BulkExportScope;
+  filtros?: BulkExportFilters;
+}
+
 export type BulkExportStatus =
   | "QUEUED"
   | "PROCESSING"
@@ -145,6 +166,8 @@ export interface BulkExportJob {
   export_id: string;
   status: BulkExportStatus;
   format: BulkExportFormat;
+  alcance?: BulkExportScope;
+  filtros?: BulkExportFilters;
   created_at: string;
   updated_at: string;
   file_name?: string;

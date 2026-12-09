@@ -81,7 +81,6 @@ test("mantiene la desasociación en verificación y la confirma al consultar el 
   const caracteristica = await characteristicService.crear({
     nombre: "Composición QA",
     tipo: "TEXTO",
-    estado: "Activo",
   });
   const creado = await productTypeService.crear({
     nombre: "Tipo obligatoria QA",
@@ -115,7 +114,6 @@ test("conserva las asociaciones cuando la característica asociada pasa a inacti
   const caracteristica = await characteristicService.crear({
     nombre: "Textura QA",
     tipo: "TEXTO",
-    estado: "Activo",
   });
   const creado = await productTypeService.crear({
     nombre: "Tipo conserva QA",
