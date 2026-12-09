@@ -928,7 +928,9 @@ test("UX-P2-05: preferencias del Dashboard se limpian al cerrar sesión y se aí
   await expect(personalize).toBeVisible();
   await personalize.click();
   const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
-  await dialog.getByLabel("Mostrar primero").selectOption("traslados");
+  for (let step = 0; step < 3; step += 1) {
+    await dialog.getByRole("button", { name: "Subir Traslados", exact: true }).click();
+  }
   await dialog.getByLabel("Saldos", { exact: true }).uncheck();
   await dialog.getByRole("group", { name: "Favoritos de acceso rápido" }).getByLabel("Umbrales", { exact: true }).check();
   await dialog.getByRole("button", { name: "Listo" }).click();

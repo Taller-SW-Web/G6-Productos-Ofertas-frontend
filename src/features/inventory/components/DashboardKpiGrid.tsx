@@ -1,4 +1,4 @@
-import { kpiGroups, defaultPreferences, type DashboardPreferences, type KpiGroup } from "../services/dashboardPreferences";
+import { defaultPreferences, visibleGroups, type DashboardPreferences, type KpiGroup } from "../services/dashboardPreferences";
 import { Button, SimpleGrid, Stack, Text } from "@mantine/core";
 import { FeedbackAlert, MetricCard, MetricsSkeleton } from "../../../components/shared";
 import type { InventoryKpiSummary } from "../services/inventoryTypes";
@@ -92,8 +92,7 @@ export function DashboardKpiGrid({
     );
   }
 
-  const groups = [preferences.first, ...kpiGroups.filter(group => group !== preferences.first)]
-    .filter(group => !preferences.hidden.includes(group));
+  const groups = visibleGroups(preferences);
   if (!groups.length) return <Text size="sm">Todos los indicadores están ocultos. Puedes mostrarlos en Personalizar panel.</Text>;
   const visibleCards = groups.flatMap(group => cards[group]);
   if (loading) {
