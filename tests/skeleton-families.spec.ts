@@ -79,10 +79,9 @@ const screens = [
       "inventory-alerts",
       "inventory-kpis",
       "inventory-distribution",
-      "table",
     ],
     final: "Dashboard analítico y alertas de stock",
-    section: "Inventario analítico por SKU",
+    section: "Distribución de stock por ubicación física",
     ownHeader: true,
   },
   {
@@ -376,9 +375,6 @@ for (const screen of screens) {
     ).toHaveCount(screen.ownHeader ? 0 : 1);
     if (screen.variant === "inventory-dashboard") {
       await expect(
-        page.getByRole("textbox", { name: "Buscar en inventario" }),
-      ).toBeVisible();
-      await expect(
         loading.locator('[data-skeleton-region="inventory-kpis"] > *'),
       ).toHaveCount(12);
     }
@@ -421,7 +417,7 @@ for (const screen of screens) {
       await expect(page.getByRole("region", { name: "Listado de alertas operativas" }))
         .toHaveAttribute("aria-busy", "false");
       await expect(page.getByRole("button", { name: /Ver más.*Alertas/ }).first()).toBeVisible();
-      await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" }))
+      await expect(page.getByRole("heading", { name: "Distribución de stock por ubicación física" }))
         .toBeVisible();
     }
     if ("section" in screen)
@@ -472,12 +468,11 @@ for (const count of [0, 1, 2, undefined]) {
     const region = page.getByRole("region", { name: "Listado de alertas operativas" });
     const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
     const distribution = page.getByRole("heading", { name: "Distribución de stock por ubicación física" });
-    const skuTable = page.getByRole("heading", { name: "Inventario analítico por SKU" });
     await expect(region).toHaveAttribute("aria-busy", "true");
     // Deja resolver el agregado para medir únicamente el efecto de las alertas.
     await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const anchors = [region, kpis, distribution, skuTable];
+    const anchors = [region, kpis, distribution];
     const before = await Promise.all(anchors.map((anchor) => anchor.boundingBox()));
     expect(before.every(Boolean)).toBe(true);
 
@@ -578,21 +573,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
   const kpis = page.getByRole("heading", { name: "Resumen de indicadores clave" });
   const anchors = [header, alerts, kpis];
-  const stock = page.getByRole("region", { name: "Inventario analítico por SKU" });
-  const stockFilters = stock.getByRole("region", { name: "Filtros" });
-  const stockTable = stock.locator('[data-dashboard-stock="table"]');
-  async function stockPositions() {
-    const panel = (await stock.boundingBox())!;
-    const filters = (await stockFilters.boundingBox())!;
-    const table = (await stockTable.boundingBox())!;
-    return {
-      filtersTop: filters.y - panel.y,
-      filtersWidth: filters.width,
-      filtersHeight: filters.height,
-      tableTop: table.y - panel.y,
-      tableWidth: table.width,
-    };
-  }
   async function positions() {
     await page.evaluate(() => document.fonts.ready);
     return Promise.all(anchors.map(async (anchor) => {
@@ -603,7 +583,7 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
     }));
   }
   async function capturePhase(phase: string) {
-    await captureRoutePhase(page, "inventario-ruta-fria", phase, stock);
+    await captureRoutePhase(page, "inventario-ruta-fria", phase, kpis);
   }
 
   await expect(moduleLoading).toBeVisible({ timeout: 25_000 });
@@ -611,9 +591,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(alerts).toHaveAttribute("aria-busy", "true");
   await expect(moduleLoading.locator('[data-skeleton-region="inventory-kpis"] > *')).toHaveCount(12);
   const cold = await positions();
-  await expect(stockFilters.locator(".mantine-Skeleton-root")).toHaveCount(6);
-  await expect(stockTable.locator("thead th")).toHaveCount(10);
-  const stockCold = await stockPositions();
   await capturePhase("1-modulo");
 
   releaseModule();
@@ -621,13 +598,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(dataLoading).toBeVisible();
   await expect(alerts).toHaveAttribute("aria-busy", "true");
   expect(await positions()).toEqual(cold);
-  await expect(stockFilters.getByRole("textbox", { name: "Buscar en inventario" })).toBeVisible();
-  await expect(stockFilters.getByRole("button", { name: "Limpiar" })).toBeVisible();
-  await expect(stockTable.locator("thead th")).toHaveCount(10);
-  const stockQuery = await stockPositions();
-  for (const key of Object.keys(stockCold) as (keyof typeof stockCold)[]) {
-    expect(Math.abs(stockQuery[key] - stockCold[key]), `Dashboard ${key}: módulo ${stockCold[key]}, consulta ${stockQuery[key]}`).toBeLessThanOrEqual(12);
-  }
   await capturePhase("2-consulta");
 
   await page.evaluate(() => (window as Window & { g6SkeletonGate?: Gate }).g6SkeletonGate?.release());
@@ -635,9 +605,6 @@ test("UX-P0-02 · navegación fría a Inventario conserva la estructura durante 
   await expect(alerts).toHaveAttribute("aria-busy", "false");
   await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
   expect(await positions()).toEqual(cold);
-  await expect(stockTable.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" })).toBeVisible();
-  await expect(stockTable.locator("tbody tr").first()).toBeVisible();
-  expect(await stockPositions()).toEqual(stockQuery);
   await capturePhase("3-contenido");
   expect(shellFlashes).toEqual([]);
 });

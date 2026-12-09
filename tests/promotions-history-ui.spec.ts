@@ -63,7 +63,7 @@ test("HTTP campaign: creation then inactive SKU editing ignores an unrelated ina
     await page.getByRole("option", { name: option, exact: true }).click();
   }
   await page.getByLabel("Prioridad", { exact: true }).fill("1");
-  await page.getByLabel("Valor del beneficio", { exact: true }).fill("10");
+  await page.getByLabel("Porcentaje de descuento (%)", { exact: true }).fill("10");
   await page.getByLabel("Fecha y hora de inicio", { exact: true }).fill("2026-10-01T00:00");
   await page.getByLabel("Fecha y hora de fin", { exact: true }).fill("2026-12-01T00:00");
   await page.getByRole("checkbox", { name: "Marketplace", exact: true }).check();

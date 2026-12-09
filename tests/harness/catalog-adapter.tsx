@@ -67,6 +67,15 @@ const catalog = {
     window.catalogPayload = payload;
     throw new Error("Respuesta del adapter alternativo");
   },
+  uploadProductImage: async (file: File) => ({
+    imageId: "external-image-id",
+    objectPath: `products/external/${file.name}`,
+    url: "https://assets.local.test/external/variante.png",
+    mimeType: "image/png" as const,
+    sizeBytes: file.size || 10,
+    status: "PENDIENTE" as const,
+    verified: true,
+  }),
 };
 const taxonomy: TaxonomyRepository = {
   getCategories: async () => [{ id: "external-category", nombre: "Categoría externa", activo: true }],

@@ -51,6 +51,13 @@ export function createCatalogServices(
         getById: async (id, sc, sig) => (await getInstance()).getById(id, sc, sig),
         create: async (p, sc, sig) => (await getInstance()).create(p, sc, sig),
         update: async (id, p, sc, sig) => (await getInstance()).update(id, p, sc, sig),
+        uploadProductImage: async (file, key, sig) => {
+          const repo = await getInstance();
+          if (!repo.uploadProductImage) {
+            throw new Error("Carga de imagen no disponible.");
+          }
+          return repo.uploadProductImage(file, key, sig);
+        },
         activate: async (id, p, sc, sig) => (await getInstance()).activate(id, p, sc, sig),
         deactivate: async (id, p, sc, sig) => (await getInstance()).deactivate(id, p, sc, sig),
         reactivate: async (id, p, sc, sig) => (await getInstance()).reactivate(id, p, sc, sig),

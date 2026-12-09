@@ -224,9 +224,9 @@ test("VIS-T02 · commercial routes omit developer notices and preserve real aler
 
   // Genuine operational alerts remain visible after removing developer notes.
   await gotoAndReady(page, "/inventario/dashboard");
-  expect(
-    await page.locator('[role="alert"], [role="status"]').count(),
-  ).toBeGreaterThan(0);
+  await expect
+    .poll(() => page.locator('[role="alert"], [role="status"]').count())
+    .toBeGreaterThan(0);
   const noteOnDashboard = page.locator('[role="note"]');
   await expect(noteOnDashboard).toHaveCount(0);
 

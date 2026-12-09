@@ -1050,6 +1050,33 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
     expect([200, 201]).toContain(typeRes.status());
     const typeDto = (await typeRes.json()) as { tipoProductoId: string };
 
+    const uploadImageRes = await request.post(
+      `${env.gatewayUrl}/api/v1/productos/imagenes`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Correlation-Id": randomUUID(),
+          "Idempotency-Key": `bulk8b-${randomUUID()}`,
+        },
+        multipart: {
+          archivo: {
+            name: "logo.png",
+            mimeType: "image/png",
+            buffer: readFileSync(logoPath),
+          },
+        },
+      },
+    );
+    expect(uploadImageRes.status()).toBe(201);
+    const uploadedImage = (await uploadImageRes.json()) as {
+      imageId: string;
+      url: string;
+      verified: boolean;
+    };
+    expect(uploadedImage.imageId).toBeTruthy();
+    expect(uploadedImage.verified).toBe(true);
+    const managedImageUrl = uploadedImage.url;
+
     const v2Headers =
       "operacion,producto_id,catalog_version,sku_base,sku_variante,nombre,descripcion,categoria_id,marca_id,tipo_producto_id,tiene_variantes,precio_regular,atributos_producto,atributos_variante,imagen_url,stock_inicial";
     const sku = "BULK-E2E-INT-" + randomUUID().slice(0, 6).toUpperCase();
@@ -1068,7 +1095,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
       "25.00",
       "[]",
       "",
-      "https://example.test/bulk-integral-e2e.png",
+      managedImageUrl,
       "10",
     ];
     const file = format === "CSV"

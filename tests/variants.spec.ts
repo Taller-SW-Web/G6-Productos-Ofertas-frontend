@@ -1,3 +1,4 @@
+import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test, type Page } from "@playwright/test";
 import { evidencePath } from "./support/evidence";
 
@@ -94,10 +95,15 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     // Fill identifying attributes (Color and Talla)
     await fillAttributes(page, "Rojo Carmesí", "XL");
 
-    // Fill mandatory image URL per SPEC-004 / VarianteCreateRequest
+    // Upload mandatory managed image per SPEC-004 / G6-18 / P0
     await page
-      .getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg")
-      .fill("https://ejemplo.com/imagenes/camiseta deportiva-roja.jpg");
+      .locator('[data-field="imageUrl"] input[type="file"]')
+      .setInputFiles({
+        name: "camiseta-roja.png",
+        mimeType: "image/png",
+        buffer: PNG_IMAGE,
+      });
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     // Fill physical dimensions in kg / cm
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.30");
@@ -262,8 +268,13 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await fillAttributes(page, "Negro Ónix", "L");
 
     await page
-      .getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg")
-      .fill("https://ejemplo.com/imagenes/camiseta deportiva-negra.jpg");
+      .locator('[data-field="imageUrl"] input[type="file"]')
+      .setInputFiles({
+        name: "camiseta-negra.png",
+        mimeType: "image/png",
+        buffer: PNG_IMAGE,
+      });
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0.32");
     await page.getByRole("textbox", { name: "Largo (cm)" }).fill("36");
@@ -275,7 +286,8 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await expect(page).toHaveURL(/\/productos\/PROD-RUN-001\/variantes\/nueva$/);
     await expect(page.getByRole("textbox", { name: "SKU de la Variante" })).toHaveAttribute("required", "");
     await expect(page.getByText("El SKU es obligatorio; ingrese un código único.")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "URL de Imagen de la Variante" })).toHaveValue("https://ejemplo.com/imagenes/camiseta deportiva-negra.jpg");
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reemplazar imagen" })).toBeVisible();
   });
 
   test("Regla de Negocio: Rechazo de combinación identificadora duplicada (CA-03)", async ({
@@ -287,8 +299,13 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await fillAttributes(page, "Blanco", "M");
     await page.getByRole("textbox", { name: "SKU de la Variante" }).fill("EXPLICIT-DUP-COMBINATION");
     await page
-      .getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg")
-      .fill("https://ejemplo.com/imagenes/camiseta deportiva-blanca.jpg");
+      .locator('[data-field="imageUrl"] input[type="file"]')
+      .setInputFiles({
+        name: "camiseta-blanca.png",
+        mimeType: "image/png",
+        buffer: PNG_IMAGE,
+      });
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
 
     await page.getByRole("button", { name: "Guardar Variante" }).first().click();
     await expect(
@@ -302,7 +319,14 @@ test.describe("MK-004 Gestión avanzada de variantes (SKU)", () => {
     await page.goto("/productos/PROD-RUN-001/variantes/nueva");
     await fillAttributes(page, "Rojo Carmesí", "M");
     await page.getByRole("textbox", { name: "SKU de la Variante" }).fill("EXPLICIT-INVALID-PHYSICAL");
-    await page.getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg").fill("https://ejemplo.com/foto.jpg");
+    await page
+      .locator('[data-field="imageUrl"] input[type="file"]')
+      .setInputFiles({
+        name: "foto.png",
+        mimeType: "image/png",
+        buffer: PNG_IMAGE,
+      });
+    await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     await page.getByRole("textbox", { name: "Peso (kg)" }).fill("0");
     await page.getByRole("button", { name: "Guardar Variante" }).first().click();
 
@@ -455,8 +479,14 @@ for (const variant of variantRoutes) {
     if (variant.name === "alta") {
       await page.getByRole("textbox", { name: variant.field, exact: true }).fill("CAM-RUN-PRUEBA-INCERTIDUMBRE");
       await fillAttributes(page, "Rojo Carmesí", "XL");
-      await page.getByPlaceholder("https://ejemplo.com/imagenes/variante-azul.jpg")
-        .fill("https://ejemplo.com/variante.jpg");
+      await page
+        .locator('[data-field="imageUrl"] input[type="file"]')
+        .setInputFiles({
+          name: "variante.png",
+          mimeType: "image/png",
+          buffer: PNG_IMAGE,
+        });
+      await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
     } else {
       await fillComplementary(page);
     }
@@ -475,3 +505,11 @@ for (const variant of variantRoutes) {
     await expectSaveDisabled();
   });
 }
+
+ test("rechaza firma PNG sin imagen decodificable", async ({ page }) => {
+  await page.goto("/productos/PROD-RUN-001/variantes/nueva");
+  const input = page.locator('[data-field="imageUrl"] input[type="file"]');
+  await input.setInputFiles({ name: "firma.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
+  await expect(page.getByText("No se pudo decodificar la imagen seleccionada.")).toBeVisible();
+  await expect(page.getByText(/Archivo validado/)).toHaveCount(0);
+ });

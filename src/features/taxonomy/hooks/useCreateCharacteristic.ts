@@ -50,7 +50,15 @@ export function useCreateCharacteristic() {
       const list = await characteristicService.list();
       const matches = list.caracteristicas.filter(item => item.nombre === pendingInput.nombre && item.tipo === pendingInput.tipo && (item.unidad ?? undefined) === pendingInput.unidad);
       if (matches.length === 1 && matches[0]) {
-        setCreado({ id: matches[0].id, nombre: matches[0].nombre, tipo: matches[0].tipo, estado: matches[0].estado, unidad: matches[0].unidad });
+        const detail = await characteristicService.obtener(matches[0].id);
+        setCreado({
+          id: matches[0].id,
+          nombre: detail?.nombre ?? matches[0].nombre,
+          tipo: detail?.tipo ?? matches[0].tipo,
+          estado: detail?.estado ?? matches[0].estado,
+          unidad: detail?.unidad ?? matches[0].unidad,
+          ...(detail?.valores ? { valores: detail.valores } : {}),
+        });
         setPendingInput(null); setPhase("creado");
       } else setError(matches.length > 1 ? "La consulta encontró varias características coincidentes; la mutación sigue protegida." : "No se encontró una coincidencia en Taxonomía. El resultado sigue incierto y no se reenviará.");
     } catch (err) { setError(err instanceof Error ? err.message : "No se pudo reconciliar la característica."); }

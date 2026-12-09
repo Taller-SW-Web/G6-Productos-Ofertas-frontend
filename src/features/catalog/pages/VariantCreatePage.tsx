@@ -63,7 +63,7 @@ function VariantCreateForProduct({ productId }: { productId?: string }) {
   };
 
   if (loading) {
-    return <PageSkeleton variant="variant-form" label="Cargando producto padre…" />;
+    return <PageSkeleton variant="variant-form" label="Cargando producto padre..." />;
   }
 
   if (loadError || !parentProduct) {

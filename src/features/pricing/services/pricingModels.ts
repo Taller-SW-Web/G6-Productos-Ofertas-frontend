@@ -53,10 +53,40 @@ export interface ImportRow {
   code: string | null;
   detail: string | null;
 }
+export const PRICE_IMPORT_MAX_BYTES = 1_048_576;
+export const PRICE_IMPORT_CSV_HEADERS = [
+  "sku",
+  "channelId",
+  "priceVersion",
+  "precioRegular",
+  "accionPrecioOferta",
+  "precioOferta",
+  "moneda",
+  "motivoCambio",
+] as const;
+
+export function buildEmptyPriceImportCsv(): string {
+  return `${PRICE_IMPORT_CSV_HEADERS.join(",")}\r\n`;
+}
+
+export function buildExamplePriceImportCsv(): string {
+  return [
+    PRICE_IMPORT_CSV_HEADERS.join(","),
+    "CAS-COR-001,,1,199.90,ESTABLECER,169.90,PEN,Ajuste de temporada",
+    "CAM-RUN-BLA-M,RETAIL,2,149.90,CONSERVAR,,PEN,Actualizacion canal retail",
+  ].join("\r\n") + "\r\n";
+}
+
 export interface PrevalidationView {
   valid: boolean;
   total: number;
   errors: ImportRow[];
+}
+export interface ImportAdmissionView {
+  id: string;
+  status: "QUEUED";
+  allowPartial: boolean;
+  correlationId?: string | null;
 }
 export interface BatchView {
   id: string;

@@ -87,6 +87,11 @@ export function mapVariant(value: unknown, productId: string, preparation: Produ
   return { variantId: id, productId, sku, status: choice(dto.status, ["BORRADOR", "ACTIVA", "INACTIVA"] as const),
     catalogVersion: dto.catalog_version === undefined ? null : integer(dto.catalog_version), identifyingAttributes: mapCommercialAttributes(dto.identifying_attributes ?? [], schemas),
     nonIdentifyingAttributes: mapCommercialAttributes(dto.non_identifying_attributes ?? [], schemas), images, imageUrl: images[0] ?? "",
+    ...(typeof dto.image_id === "string" ? { imageId: dto.image_id } : {}),
+    imageVerified:
+      typeof dto.image_verified === "boolean"
+        ? dto.image_verified
+        : dto.imageVerified === true,
     physicalProfile: dto.physical_profile === undefined ? undefined : physical(dto.physical_profile), inventoryPreparationStatus: prep.inventario.status,
     inventoryStatus: prep.inventario.status, inventoryManualRetryAllowed: prep.inventario.manualRetryAllowed,
     inventoryPreparationCode: prep.inventario.code };
@@ -96,6 +101,17 @@ export function mapProduct(value: unknown, preparation: ProductPreparationView, 
   if (id !== preparation.productId || hasVariants !== preparation.hasVariants) return blockedCatalog("La preparación recibida pertenece a otro producto.");
   const variants = array(dto.variants).map(v => mapVariant(v, id, preparation, schemas));
   const images = array(dto.images ?? []).map(string);
+  const mappedImages = Array.isArray(dto.images_metadata)
+    ? dto.images_metadata.map((entry, idx) => {
+        const meta = object(entry);
+        return {
+          url: string(meta.url),
+          ...(typeof meta.image_id === "string" ? { imageId: meta.image_id } : {}),
+          verified: meta.verified === true,
+          principal: idx === 0,
+        };
+      })
+    : images.map((url, idx) => ({ url, verified: false, principal: idx === 0 }));
   const statuses = [preparation.pricing.status, ...(preparation.inventario ? [preparation.inventario.status] : []),
     ...variants.filter(v => v.status === "ACTIVA").map(v => v.inventoryPreparationStatus)];
   const summary = statuses.every(s => s === "COMPLETED") ? "COMPLETED" : statuses.every(s => s === "PENDING") ? "PENDING"
@@ -106,7 +122,7 @@ export function mapProduct(value: unknown, preparation: ProductPreparationView, 
     brandId: string(dto.marca_id), brandName: string(dto.marca_id),
     status: choice(dto.status, ["BORRADOR", "ACTIVO", "INACTIVO"] as const), catalogVersion: dto.catalog_version === undefined ? null : integer(dto.catalog_version),
     preparationSummary: summary, description: dto.description == null ? "" : string(dto.description),
-    imageUrl: images[0], images: images.map(url => ({ url })), attributes: mapCommercialAttributes(dto.attributes ?? [], schemas),
+    imageUrl: mappedImages[0]?.url ?? images[0], images: mappedImages, attributes: mapCommercialAttributes(dto.attributes ?? [], schemas),
     physicalProfile: dto.perfil_fisico === undefined ? undefined : physical(dto.perfil_fisico), preparation,
     variants: variants.map(v => ({ variantId: v.variantId, sku: v.sku,
       attributesSummary: v.identifyingAttributes.map(formatAttributeValue).join(" / "), status: v.status,

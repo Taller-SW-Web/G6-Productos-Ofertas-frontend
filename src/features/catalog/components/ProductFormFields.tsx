@@ -1,8 +1,6 @@
 import {
   Alert,
-  Box,
   Group,
-  Image,
   NumberInput,
   Radio,
   Select,
@@ -12,8 +10,9 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
-import { IconInfoCircle, IconPhoto } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 import { SectionCard } from "../../../components/shared";
+import { CatalogImageUploadField } from "./CatalogImageUploadField";
 import { calculateVolumeCm3 } from "../services/catalogPresentation";
 import type { ProductFormData } from "../hooks/useProductForm";
 import type {
@@ -225,12 +224,13 @@ export function ProductFormFields({
                 label="Precio base inicial (S/.)"
                 required={!isEdit}
                 min={0.01}
+                clampBehavior="none"
                 step={0.5}
                 decimalScale={2}
                 placeholder="0.00"
-                value={formData.precioBaseInicial || ""}
+                value={formData.precioBaseInicial ?? ""}
                 onChange={(val) =>
-                  updateField("precioBaseInicial", parseNumericValue(val) ?? 0)
+                  updateField("precioBaseInicial", parseNumericValue(val))
                 }
                 error={errors.precioBaseInicial}
                 disabled={isEdit}
@@ -270,6 +270,7 @@ export function ProductFormFields({
                 name="pesoKg"
                 label="Peso (kg)"
                 min={0.01}
+                clampBehavior="none"
                 step={0.1}
                 placeholder="0.00"
                 value={formData.pesoKg ?? ""}
@@ -283,6 +284,7 @@ export function ProductFormFields({
                 name="largoCm"
                 label="Largo (cm)"
                 min={0.1}
+                clampBehavior="none"
                 step={1}
                 placeholder="0.0"
                 value={formData.largoCm ?? ""}
@@ -296,6 +298,7 @@ export function ProductFormFields({
                 name="anchoCm"
                 label="Ancho (cm)"
                 min={0.1}
+                clampBehavior="none"
                 step={1}
                 placeholder="0.0"
                 value={formData.anchoCm ?? ""}
@@ -309,6 +312,7 @@ export function ProductFormFields({
                 name="altoCm"
                 label="Alto (cm)"
                 min={0.1}
+                clampBehavior="none"
                 step={1}
                 placeholder="0.0"
                 value={formData.altoCm ?? ""}
@@ -338,30 +342,19 @@ export function ProductFormFields({
         description="Agrega la referencia visual y los atributos según el tipo de producto seleccionado."
       >
         <Stack gap="lg">
-          <div>
-            <TextInput
-              label="URL de imagen de publicación"
-              placeholder="https://..."
-              value={formData.imageUrl}
-              onChange={(e) => updateField("imageUrl", e.currentTarget.value)}
-              rightSection={<IconPhoto size={16} />}
-            />
-            {formData.imageUrl.trim() && (
-              <Box mt="xs" p="xs" style={{ border: "1px solid var(--po-border)", borderRadius: 8 }} w="fit-content">
-                <Image
-                  src={formData.imageUrl}
-                  alt="Vista previa de imagen"
-                  h={100}
-                  w={100}
-                  fit="contain"
-                  radius="sm"
-                />
-              </Box>
-            )}
-            <Text size="xs" c="dimmed" mt={4}>
-              En borrador no es obligatoria; se requerirá para activar el producto.
-            </Text>
-          </div>
+          <CatalogImageUploadField
+            label="Imagen de publicación"
+            description="Sube un archivo PNG, JPEG o WebP (máx. 5 MiB). En borrador es opcional; se exigirá una imagen verificada para activar el producto."
+            imageId={formData.imageId}
+            imageUrl={formData.imageUrl}
+            verified={formData.imageVerified}
+            error={errors.imageUrl}
+            onChange={(next) => {
+              updateField("imageId", next.imageId);
+              updateField("imageUrl", next.imageUrl);
+              updateField("imageVerified", next.verified);
+            }}
+          />
 
           <div>
             <Text size="sm" fw={600} mb="xs">

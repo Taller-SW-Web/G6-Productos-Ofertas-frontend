@@ -1,6 +1,8 @@
 import {
+  PRICE_IMPORT_MAX_BYTES,
   PricingFailure,
   type BatchView,
+  type ImportAdmissionView,
   type PriceChange,
   type ScheduleDraft,
   type SchedulePage,
@@ -20,6 +22,8 @@ import type {
 import {
   mapBatchDto,
   mapEditablePriceDto,
+  mapImportAdmissionDto,
+  mapPrevalidationDto,
   mapPriceDto,
   mapScheduleDto,
   mapSchedulePageDto,
@@ -32,7 +36,7 @@ export interface PricingHttpRequest {
   method: "GET" | "PATCH" | "POST";
   signal: AbortSignal;
   headers?: Readonly<Record<string, string>>;
-  body?: string;
+  body?: BodyInit;
 }
 
 // Castilla adapts the shared API client to this narrow transport boundary.
@@ -240,6 +244,7 @@ export function createHttpPricingRepository(
     request: PricingHttpRequest,
     write: boolean,
     absentCodes: readonly string[] = [],
+    expectedStatus?: number,
   ): Promise<Response | null> {
     request.signal.throwIfAborted();
     let response: Response;
@@ -256,7 +261,7 @@ export function createHttpPricingRepository(
       );
     }
     if (response.ok) {
-      const expected = request.method === "POST" ? 201 : 200;
+      const expected = expectedStatus ?? (request.method === "POST" ? 201 : 200);
       if (response.status !== expected) {
         throw new PricingFailure(
           write ? "unknown" : "error",
@@ -286,15 +291,21 @@ export function createHttpPricingRepository(
         ? "Pricing rechazó la autorización."
         : response.status === 403
           ? "Tu rol no permite esta operación de Pricing."
-          : response.status === 409
-            ? code === "VIGENCIA_SUPERPUESTA"
-              ? "La vigencia se superpone con otra del mismo objetivo y canal."
-              : "El precio cambió desde la lectura. Conserva la propuesta y vuelve a consultar."
-            : write && (response.status >= 500 || response.status === 408)
-              ? "Pricing no confirmó el resultado. Consulta el estado antes de intentar otra vez."
-              : response.status === 400 || response.status === 422
-                ? "Pricing rechazó los datos enviados. Revisa el formulario."
-                : "Pricing no pudo completar la operación.";
+          : response.status === 413 || code === "ARCHIVO_EXCEDE_LIMITE"
+            ? "El archivo supera el límite máximo permitido de 1 MiB o 1000 filas."
+            : code === "PLANTILLA_INCOMPATIBLE"
+              ? "La cabecera del CSV no coincide con la plantilla oficial (sku,channelId,priceVersion,precioRegular,accionPrecioOferta,precioOferta,moneda,motivoCambio)."
+              : response.status === 409
+                ? code === "VIGENCIA_SUPERPUESTA"
+                  ? "La vigencia se superpone con otra del mismo objetivo y canal."
+                  : code === "IDEMPOTENCY_CONFLICT"
+                    ? "La clave de idempotencia ya fue usada con otro archivo o política."
+                    : "El precio cambió desde la lectura. Conserva la propuesta y vuelve a consultar."
+                : write && (response.status >= 500 || response.status === 408)
+                  ? "Pricing no confirmó el resultado. Consulta el estado antes de intentar otra vez."
+                  : response.status === 400 || response.status === 422
+                    ? "Pricing rechazó los datos enviados. Revisa el formulario o el archivo CSV."
+                    : "Pricing no pudo completar la operación.";
     throw new PricingFailure(kind, message);
   }
 
@@ -303,8 +314,9 @@ export function createHttpPricingRepository(
     request: PricingHttpRequest,
     write: boolean,
     absentCodes: readonly string[] = [],
+    expectedStatus?: number,
   ): Promise<unknown | null> {
-    const response = await send(path, request, write, absentCodes);
+    const response = await send(path, request, write, absentCodes, expectedStatus);
     if (!response) return null;
     try {
       const body: unknown = await response.json();
@@ -766,11 +778,81 @@ export function createHttpPricingRepository(
     },
 
     async prevalidate(input: ImportInput, signal) {
-      void input;
       signal.throwIfAborted();
-      throw blocked(
-        "La prevalidación real de importaciones permanece bloqueada por P-PRI-01. No se envió ni se simuló el análisis del archivo.",
+      if (!input.file || typeof input.allowPartial !== "boolean") {
+        throw new PricingFailure("error", "Selecciona archivo y política.");
+      }
+      if (input.file.size > PRICE_IMPORT_MAX_BYTES) {
+        throw new PricingFailure(
+          "error",
+          "El archivo supera el límite máximo permitido de 1 MiB.",
+        );
+      }
+      const formData = new FormData();
+      formData.append("archivo", input.file);
+      formData.append("allow_partial", String(input.allowPartial));
+      const response = await json(
+        "/api/v1/precios/importaciones/prevalidar",
+        {
+          method: "POST",
+          signal,
+          body: formData,
+        },
+        false,
+        [],
+        200,
       );
+      if (response === null) {
+        throw new PricingFailure("error", "Pricing no devolvió respuesta de prevalidación.");
+      }
+      return mapPrevalidationDto(response);
+    },
+
+    async importPrices(
+      input: ImportInput & { idempotencyKey: string },
+      signal: AbortSignal,
+    ): Promise<ImportAdmissionView> {
+      signal.throwIfAborted();
+      if (dependencies.canManagePricing && !dependencies.canManagePricing()) {
+        throw new PricingFailure(
+          "forbidden",
+          "Tu cuenta no tiene el rol GESTOR_COMERCIAL requerido para importar precios.",
+        );
+      }
+      if (!input.file || typeof input.allowPartial !== "boolean" || !input.idempotencyKey.trim()) {
+        throw new PricingFailure(
+          "error",
+          "Selecciona archivo, política y clave de idempotencia.",
+        );
+      }
+      if (input.file.size > PRICE_IMPORT_MAX_BYTES) {
+        throw new PricingFailure(
+          "error",
+          "El archivo supera el límite máximo permitido de 1 MiB.",
+        );
+      }
+      const formData = new FormData();
+      formData.append("archivo", input.file);
+      formData.append("allow_partial", String(input.allowPartial));
+      const response = await json(
+        "/api/v1/precios/importaciones",
+        {
+          method: "POST",
+          signal,
+          headers: { "Idempotency-Key": input.idempotencyKey },
+          body: formData,
+        },
+        true,
+        [],
+        202,
+      );
+      if (response === null) {
+        throw new PricingFailure(
+          "unknown",
+          "Pricing no confirmó la admisión del lote de importación.",
+        );
+      }
+      return mapImportAdmissionDto(response);
     },
 
     async readBatch(id, signal): Promise<BatchView | null> {

@@ -1,11 +1,15 @@
+import { useContext, useEffect, useState } from "react";
 import { Alert, Badge, Group, List, Stack, Text, ThemeIcon } from "@mantine/core";
-import { IconCheck, IconInfoCircle } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck, IconClock, IconInfoCircle, IconX } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
+import { ImageAvailabilityError } from "./ImageAvailabilityError";
+import { DataModeContext } from "../../../app/config/DataModeContext";
 import type {
   ProductDetailView,
   VariantDetailView,
 } from "../services/catalogRepository";
 import { formatIdentifyingAttributes } from "../services/catalogPresentation";
+import { useCatalogServices } from "../hooks/useCatalogServices";
 import { useVariantStateMutation } from "../hooks/useVariantStateMutation";
 
 interface VariantReactivationDialogProps {
@@ -25,15 +29,75 @@ export function VariantReactivationDialog({
   onSuccess,
   scenario,
 }: VariantReactivationDialogProps) {
+  const dataMode = useContext(DataModeContext);
+  const { catalog } = useCatalogServices();
+  const [openCycle, setOpenCycle] = useState(0);
+  const [prevOpened, setPrevOpened] = useState(opened);
+  if (opened !== prevOpened) {
+    setPrevOpened(opened);
+    if (opened) setOpenCycle((c) => c + 1);
+  }
+
+  const refreshKey =
+    opened && dataMode === "api"
+      ? `${openCycle}:${product.id}:${variant.variantId}:${scenario ?? ""}`
+      : null;
+  const [refreshState, setRefreshState] = useState<{
+    key: string;
+    variant: VariantDetailView | null;
+    failed: boolean;
+  }>();
+
+  useEffect(() => {
+    if (!refreshKey) return;
+    const controller = new AbortController();
+    Promise.resolve(
+      catalog.getVariantById(
+        product.id,
+        variant.variantId,
+        scenario,
+        controller.signal,
+      ),
+    )
+      .then((fresh) => {
+        if (!controller.signal.aborted) {
+          setRefreshState({
+            key: refreshKey,
+            variant: fresh ?? null,
+            failed: !fresh,
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setRefreshState({
+            key: refreshKey,
+            variant: null,
+            failed: true,
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [refreshKey, product.id, variant.variantId, scenario, catalog]);
+
+  const refreshing = Boolean(refreshKey && refreshState?.key !== refreshKey);
+  const refreshFailed = Boolean(
+    refreshKey && refreshState?.key === refreshKey && refreshState.failed,
+  );
+  const activeVariant =
+    refreshKey && refreshState?.key === refreshKey && refreshState.variant
+      ? refreshState.variant
+      : variant;
+
   const { loading, error, reactivate, clearError, reconcile, isUnknown } = useVariantStateMutation();
 
   const handleConfirm = async () => {
-    if (isUnknown(product.id, variant.variantId)) {
-      if (await reconcile(product.id, variant.variantId, "ACTIVA")) onSuccess();
+    if (isUnknown(product.id, activeVariant.variantId)) {
+      if (await reconcile(product.id, activeVariant.variantId, "ACTIVA")) onSuccess();
       return;
     }
     try {
-      const result = await reactivate(product.id, variant.variantId, scenario);
+      const result = await reactivate(product.id, activeVariant.variantId, scenario);
       if (result) onSuccess();
     } catch {
       // Error handled in hook state
@@ -46,19 +110,26 @@ export function VariantReactivationDialog({
   };
 
   const hasCompletePhysical = Boolean(
-    variant.physicalProfile?.pesoKg &&
-      variant.physicalProfile?.largoCm &&
-      variant.physicalProfile?.anchoCm &&
-      variant.physicalProfile?.altoCm,
+    activeVariant.physicalProfile?.pesoKg &&
+      activeVariant.physicalProfile?.largoCm &&
+      activeVariant.physicalProfile?.anchoCm &&
+      activeVariant.physicalProfile?.altoCm,
   );
-  const inventoryCompleted = variant.inventoryStatus === "COMPLETED";
+  const inventoryCompleted = activeVariant.inventoryStatus === "COMPLETED";
+  const hasRawImage = Boolean(activeVariant.imageUrl && activeVariant.imageUrl.trim());
+  const hasImage =
+    !refreshing &&
+    !refreshFailed &&
+    hasRawImage &&
+    activeVariant.imageVerified === true;
 
   return (
     <ConfirmDialog
       opened={opened}
       title="Reactivar Variante (SKU)"
-      confirmLabel={isUnknown(product.id, variant.variantId) ? "Consultar estado" : "Reactivar Variante"}
+      confirmLabel={isUnknown(product.id, activeVariant.variantId) ? "Consultar estado" : "Reactivar Variante"}
       submitting={loading}
+      confirmDisabled={refreshing || (refreshFailed && !isUnknown(product.id, activeVariant.variantId))}
       onCancel={handleClose}
       onConfirm={handleConfirm}
     >
@@ -66,10 +137,10 @@ export function VariantReactivationDialog({
         <div>
           <Group justify="space-between" align="baseline">
             <Text size="sm" fw={600}>
-              SKU: {variant.sku}
+              SKU: {activeVariant.sku}
             </Text>
             <Badge size="xs" variant="filled" color="dark">
-              {formatIdentifyingAttributes(variant.identifyingAttributes)}
+              {formatIdentifyingAttributes(activeVariant.identifyingAttributes)}
             </Badge>
           </Group>
           <Text size="xs" c="dimmed" mt={2}>
@@ -85,17 +156,73 @@ export function VariantReactivationDialog({
           <Text size="xs" fw={600} mb="xs">
             Validación de Requisitos de Reactivación:
           </Text>
-          <List
-            size="xs"
-            spacing="xs"
-            icon={
-              <ThemeIcon color="teal" size={18} radius="xl">
-                <IconCheck size={12} />
-              </ThemeIcon>
-            }
-          >
-            <List.Item>Identidad y combinación de atributos válidas e inmutables.</List.Item>
-            <List.Item>
+          <List size="xs" spacing="xs">
+            <List.Item
+              icon={
+                <ThemeIcon color="teal" size={18} radius="xl">
+                  <IconCheck size={12} />
+                </ThemeIcon>
+              }
+            >
+              Identidad y combinación de atributos válidas e inmutables.
+            </List.Item>
+            <List.Item
+              icon={
+                refreshing ? (
+                  <ThemeIcon color="gray" size={18} radius="xl">
+                    <IconClock size={12} />
+                  </ThemeIcon>
+                ) : refreshFailed ? (
+                  <ThemeIcon color="orange" size={18} radius="xl">
+                    <IconAlertCircle size={12} />
+                  </ThemeIcon>
+                ) : hasImage ? (
+                  <ThemeIcon color="teal" size={18} radius="xl">
+                    <IconCheck size={12} />
+                  </ThemeIcon>
+                ) : (
+                  <ThemeIcon color="red" size={18} radius="xl">
+                    <IconX size={12} />
+                  </ThemeIcon>
+                )
+              }
+            >
+              Imagen asignada:{" "}
+              {refreshing ? (
+                <Text span c="dimmed" fw={600}>
+                  Verificando disponibilidad...
+                </Text>
+              ) : refreshFailed ? (
+                <Text span c="orange" fw={600}>
+                  Consulta fallida
+                </Text>
+              ) : hasImage ? (
+                <Text span c="teal" fw={600}>
+                  Verificada
+                </Text>
+              ) : hasRawImage ? (
+                <Text span c="red" fw={600}>
+                  Sin verificar — reemplaza con imagen subida
+                </Text>
+              ) : (
+                <Text span c="red" fw={600}>
+                  Pendiente
+                </Text>
+              )}
+            </List.Item>
+            <List.Item
+              icon={
+                hasCompletePhysical ? (
+                  <ThemeIcon color="teal" size={18} radius="xl">
+                    <IconCheck size={12} />
+                  </ThemeIcon>
+                ) : (
+                  <ThemeIcon color="red" size={18} radius="xl">
+                    <IconX size={12} />
+                  </ThemeIcon>
+                )
+              }
+            >
               Perfil físico completo en kg/cm:{" "}
               {hasCompletePhysical ? (
                 <Text span c="teal" fw={600}>
@@ -107,7 +234,19 @@ export function VariantReactivationDialog({
                 </Text>
               )}
             </List.Item>
-            <List.Item>
+            <List.Item
+              icon={
+                inventoryCompleted ? (
+                  <ThemeIcon color="teal" size={18} radius="xl">
+                    <IconCheck size={12} />
+                  </ThemeIcon>
+                ) : (
+                  <ThemeIcon color="red" size={18} radius="xl">
+                    <IconX size={12} />
+                  </ThemeIcon>
+                )
+              }
+            >
               Preparación de Inventario:{" "}
               {inventoryCompleted ? (
                 <Text span c="teal" fw={600}>
@@ -115,7 +254,7 @@ export function VariantReactivationDialog({
                 </Text>
               ) : (
                 <Text span c="orange" fw={600}>
-                  {variant.inventoryStatus}
+                  {activeVariant.inventoryStatus}
                 </Text>
               )}
             </List.Item>
@@ -130,6 +269,7 @@ export function VariantReactivationDialog({
           </Text>
         </Alert>
 
+        {refreshFailed && <ImageAvailabilityError onRetry={() => setOpenCycle((cycle) => cycle + 1)} />}
         {error && (
           <FeedbackAlert semantic="error" title="No se pudo reactivar la variante">
             {error}

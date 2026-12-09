@@ -2,7 +2,9 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type {
   BulkExportFormat,
   BulkExportJob,
+  BulkExportOptions,
   BulkImportBatch,
+  BulkTemplateKind,
 } from "../types/bulk";
 import { canRequestImportReport, type DownloadResource } from "../services/bulkRepository";
 import {
@@ -402,13 +404,22 @@ export function useBulkDownloads(initialExportId?: string) {
   });
 
   const requestExport = useCallback(
-    async (format: BulkExportFormat, retryUnconfirmed = false) => {
+    async (
+      format: BulkExportFormat,
+      retryUnconfirmed = false,
+      scopeOptions?: BulkExportOptions,
+    ) => {
       if (exportInFlight.current) return;
       exportInFlight.current = true;
       setSubmittingExport(true);
       setError(null);
       try {
-        const job = await repository.createExport(format, undefined, retryUnconfirmed);
+        const job = await repository.createExport(
+          format,
+          undefined,
+          retryUnconfirmed,
+          scopeOptions,
+        );
         setCreatedJob({ routeExportId: initialExportId, job });
       } catch (err: unknown) {
         setError(
@@ -424,13 +435,13 @@ export function useBulkDownloads(initialExportId?: string) {
     [initialExportId, repository],
   );
 
-  const reconcileExport = useCallback(async (format: BulkExportFormat) => {
+  const reconcileExport = useCallback(async (format: BulkExportFormat, scopeOptions?: BulkExportOptions) => {
     if (!repository.reconcileExport || exportInFlight.current) return false;
     exportInFlight.current = true;
     setSubmittingExport(true);
     setError(null);
     try {
-      const job = await repository.reconcileExport(format);
+      const job = await repository.reconcileExport(format, undefined, scopeOptions);
       if (job) setCreatedJob({ routeExportId: initialExportId, job });
       return job === null;
     } catch (err: unknown) {
@@ -505,11 +516,15 @@ export function useBulkDownloads(initialExportId?: string) {
   }, [downloadExportAllowed, mode, repository, visibleJob]);
 
   const downloadTemplate = useCallback(
-    async (format: BulkExportFormat) => {
+    async (format: BulkExportFormat, tipo: BulkTemplateKind = "ejemplo") => {
       setDownloadingTemplate(true);
       setError(null);
       try {
-        const resource: DownloadResource | null = await repository.getTemplate(format);
+        const resource: DownloadResource | null = await repository.getTemplate(
+          format,
+          undefined,
+          tipo,
+        );
         if (resource) {
           triggerDownload(resource);
         } else {

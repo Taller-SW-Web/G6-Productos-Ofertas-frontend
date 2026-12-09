@@ -15,12 +15,12 @@ import {
 import {
   IconAlertCircle,
   IconCoins,
-  IconPhoto,
   IconPlus,
   IconScale,
   IconTrash,
 } from "@tabler/icons-react";
 import { SectionCard, StatusBadge } from "../../../components/shared";
+import { CatalogImageUploadField } from "./CatalogImageUploadField";
 import type { ProductDetailView } from "../services/catalogRepository";
 import type { useVariantForm } from "../hooks/useVariantForm";
 
@@ -190,19 +190,23 @@ export function VariantFormFields({ form, parentProduct }: VariantFormFieldsProp
         description="Cada variante posee su propio perfil físico para inventario y logística. Se admiten valores parciales en borrador, pero se exigirán completos para activación."
       >
         <Stack gap="md">
-          <TextInput
-            label={`URL de Imagen de la Variante ${isEdit ? "" : "*"}`}
-            placeholder="https://ejemplo.com/imagenes/variante-azul.jpg"
+          <CatalogImageUploadField
+            label="Imagen de la variante"
+            required={!isEdit}
             description={
               isEdit
-                ? "URL de la imagen de la variante."
-                : "Obligatoria al crear variante (VarianteCreateRequest) y para su activación comercial."
+                ? "Sube una imagen PNG, JPEG o WebP (máx. 5 MiB) para reemplazar la actual."
+                : "Obligatoria al crear variante y para su activación comercial (PNG, JPEG o WebP, máx. 5 MiB)."
             }
-            leftSection={<IconPhoto size={16} />}
-            value={formData.imageUrl}
-            onChange={(e) => updateField("imageUrl", e.currentTarget.value)}
+            imageId={form.formData.imageId}
+            imageUrl={form.formData.imageUrl}
+            verified={form.formData.imageVerified}
             error={errors.imageUrl}
-            required={!isEdit}
+            onChange={(next) => {
+              updateField("imageId", next.imageId);
+              updateField("imageUrl", next.imageUrl);
+              updateField("imageVerified", next.verified);
+            }}
           />
 
           <div>

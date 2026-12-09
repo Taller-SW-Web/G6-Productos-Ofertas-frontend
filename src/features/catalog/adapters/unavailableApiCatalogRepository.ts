@@ -14,6 +14,7 @@ export function createUnavailableApiCatalogRepository(message = "La consulta del
     getById: unavailable,
     create: unavailable,
     update: unavailable,
+    uploadProductImage: unavailable,
     activate: unavailable,
     deactivate: unavailable,
     reactivate: unavailable,

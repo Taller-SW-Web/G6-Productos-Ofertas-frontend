@@ -113,7 +113,7 @@ test("HTTP: alta mapea atributos y perfil anidado; no envía datos de presentaci
   await expect(h.catalog.create(payload)).rejects.toMatchObject({ kind: "duplicate_sku", details: { code: "SKU_DUPLICADO", status: "409" } });
   expect(h.calls).toHaveLength(1);
   expect(h.calls[0]!.path).toBe("/api/v1/productos");
-  expect(JSON.parse(h.calls[0]!.init.body!)).toEqual({ ...payload,
+  expect(JSON.parse(String(h.calls[0]!.init.body ?? "{}"))).toEqual({ ...payload,
     atributos: [{ caracteristica_id: "color", nombre: "Color", valor_id: "red", valor: "Rojo" }],
     perfilFisico: { pesoKg: 1, dimensionesCm: { largo: 2, ancho: 3, alto: 4 } } });
   expect(h.calls[0]!.init.headers["X-Correlation-Id"]).toMatch(/^[a-f0-9-]{36}$/);
@@ -249,11 +249,11 @@ test("SKU: obligatorio en HTTP y mock, conserva ceros y mayúsculas/minúsculas"
   }
   expect(h.calls).toHaveLength(0);
   await expect(h.catalog.createVariant(pid, { sku: "000-case-SKU", identifyingAttributes: payload.atributos, physicalProfile: payload.perfilFisico })).rejects.toMatchObject({ kind: "duplicate_sku" });
-  const body = JSON.parse(h.calls[0]!.init.body!);
+  const body = JSON.parse(String(h.calls[0]!.init.body ?? "{}"));
   expect(body.sku).toBe("000-case-SKU"); expect(body).not.toHaveProperty("identifyingAttributes");
   expect(body.perfilFisico).not.toHaveProperty("largoCm");
   await expect(h.catalog.updateVariant(pid, vid, { physicalProfile: { pesoKg: 1, dimensionesCm: { largo: 2 } }, catalogVersion: 2 })).rejects.toMatchObject({ kind: "duplicate_sku" });
-  expect(JSON.parse(h.calls.at(-1)!.init.body!).perfilFisico).toEqual({ pesoKg: 1, dimensionesCm: { largo: 2 } });
+  expect(JSON.parse(String(h.calls.at(-1)!.init.body ?? "{}")).perfilFisico).toEqual({ pesoKg: 1, dimensionesCm: { largo: 2 } });
   const mock = new MockCatalogRepository();
   // @ts-expect-error Missing SKU is deliberately tested as invalid external input.
   await expect(mock.createVariant("PROD-RUN-001", { identifyingAttributes: [{ caracteristicaId: "CAR-COLOR", nombre: "Color", tipo: "LISTA", valorId: "COL-ROJ", valor: "Rojo Carmesí" }] })).rejects.toMatchObject({ kind: "validation" });
@@ -276,7 +276,7 @@ test("CAT-H4-01: crea, reabre un borrador, edita su versión persistida y detect
   const respond: Parameters<typeof harness>[0] = (path, init) => {
     if (path === "/api/v1/productos" && init.method === "POST") return json(productDto, 201);
     if (path === root && init.method === "PATCH") {
-      const change = JSON.parse(init.body!);
+      const change = JSON.parse(String(init.body ?? "{}"));
       if (change.catalogVersion !== version) return json({ code: "VERSION_CONFLICT" }, 409);
       version++;
       description = change.descripcion;

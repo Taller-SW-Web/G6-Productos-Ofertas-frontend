@@ -66,21 +66,27 @@ function mapContractAvailability(value: unknown, comboId: string, status: Combo[
   if (typeof dto.calculated_at !== "string" || !Number.isFinite(Date.parse(dto.calculated_at)))
     throw new Error("Combos devolvió una fecha de disponibilidad inválida.");
   const calculatedAt = dto.calculated_at;
+  const backendState = typeof dto.estado === "string" ? dto.estado : null;
+  const backendReason = typeof dto.motivo === "string" && dto.motivo.trim() ? dto.motivo.trim() : null;
   const verifiable = status === "ACTIVO" && dto.verificable && freshness === "ACTUALIZADA" && quantity !== null;
   const state: ComboAvailability["state"] = status === "INACTIVO" ? "COMBO_INACTIVO"
-    : freshness === "DESACTUALIZADA" ? "DESACTUALIZADA"
-      : !verifiable ? "INDETERMINADO"
-        : quantity === 0 ? "NO_DISPONIBLE" : "DISPONIBLE";
+    : backendState === "NO_VERIFICABLE" ? "NO_VERIFICABLE"
+      : freshness === "DESACTUALIZADA" ? "DESACTUALIZADA"
+        : !verifiable ? "INDETERMINADO"
+          : quantity === 0 ? "NO_DISPONIBLE" : "DISPONIBLE";
   return {
     state,
     verifiable,
     quantity,
     freshness,
     calculatedAt,
-    reason: state === "DISPONIBLE" ? null : state === "NO_DISPONIBLE" ? "La disponibilidad informativa confirmada es cero."
-      : state === "COMBO_INACTIVO" ? "El combo está administrativamente inactivo."
-        : state === "DESACTUALIZADA" ? "La última disponibilidad conocida está desactualizada."
-          : "No hay información suficiente para determinar la disponibilidad del combo.",
+    reason: state === "DISPONIBLE" ? null : backendReason ?? (
+      state === "NO_DISPONIBLE" ? "La disponibilidad informativa confirmada es cero."
+        : state === "COMBO_INACTIVO" ? "El combo está administrativamente inactivo."
+          : state === "DESACTUALIZADA" ? "La última disponibilidad conocida está desactualizada."
+            : state === "NO_VERIFICABLE" ? "La disponibilidad del combo no es verificable desde la fuente actual."
+              : "No hay información suficiente para determinar la disponibilidad del combo."
+    ),
   };
 }
 
@@ -154,6 +160,7 @@ export function createHttpCombosRepository(client: AuthenticatedGatewayClient, c
       return { sku: text(component.sku), quantity: integer(component.quantity, 1) };
     });
     const names = new Map(resolved.map((item) => [item.sku, item.productName]));
+    const productIds = new Map(resolved.map((item) => [item.sku, item.productId]));
     const status = dto.status;
     return {
       id,
@@ -162,7 +169,14 @@ export function createHttpCombosRepository(client: AuthenticatedGatewayClient, c
       status,
       priceMinor: minor(dto.price),
       version: integer(dto.version),
-      components: rawComponents.map((item) => ({ sku: item.sku, productName: names.get(item.sku) ?? "Nombre no verificado", quantity: item.quantity, regularUnitMinor: null, publicUnitMinor: null })),
+      components: rawComponents.map((item) => ({
+        sku: item.sku,
+        productId: productIds.get(item.sku),
+        productName: names.get(item.sku) ?? "Nombre no verificado",
+        quantity: item.quantity,
+        regularUnitMinor: null,
+        publicUnitMinor: null,
+      })),
       availability: mapAvailability(dto as ComboAvailabilityDto, status),
     };
   }
@@ -440,6 +454,18 @@ export function createHttpCombosRepository(client: AuthenticatedGatewayClient, c
     },
     async update(id, payload) { const key = `update:${id}`; const confirmed = await write(key, () => request(`/api/v1/combos/${encodeURIComponent(id)}`, "PATCH", undefined, toPayload(payload))); return presentConfirmed(confirmed); },
     async deactivate(id) { const key = `deactivate:${id}`; const confirmed = await write(key, () => request(`/api/v1/combos/${encodeURIComponent(id)}/desactivar`, "POST")); return presentConfirmed(confirmed); },
+    async reactivate(id, version) {
+      const key = `reactivate:${id}`;
+      const confirmed = await write(key, () =>
+        request(
+          `/api/v1/combos/${encodeURIComponent(id)}/reactivar`,
+          "POST",
+          undefined,
+          version !== undefined ? { version } : undefined,
+        ),
+      );
+      return presentConfirmed(confirmed);
+    },
   };
   return repository;
 }
