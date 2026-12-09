@@ -131,7 +131,10 @@ export function DashboardPersonalization({ value, onChange }: Props) {
             </Fieldset>
           )}
           <Group justify="space-between">
-            <Button variant="subtle" onClick={() => onChange(createDefaultPreferences())}>Restablecer vista</Button>
+            <Button variant="subtle" onClick={() => {
+              onChange(createDefaultPreferences());
+              setAnnouncement("Vista restablecida al orden predeterminado.");
+            }}>Restablecer vista</Button>
             <Button onClick={close}>Listo</Button>
           </Group>
         </Stack>
