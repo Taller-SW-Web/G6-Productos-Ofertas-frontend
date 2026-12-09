@@ -93,11 +93,16 @@ it("INV-H4-04: desmontar un consumidor no cancela el GET compartido del otro", a
   second.unmount();
 });
 
-it("mantiene agregados al buscar, cancela alertas obsoletas y no consulta existencias por SKU", async () => {
+it("mantiene agregados al buscar y cancela el detalle obsoleto de stock y alertas", async () => {
   const repository = new MockInventoryAdapter({ persist: false });
+  const rows = (await repository.getStockItems()).slice(0, 1);
   const alerts = (await repository.getDashboardAlerts()).slice(0, 1);
+  const obsoleteStock = deferred<typeof rows>();
   const obsoleteAlerts = deferred<typeof alerts>();
-  const readStock = vi.spyOn(repository, "getStockItems");
+  const readStock = vi.spyOn(repository, "getStockItems")
+    .mockResolvedValueOnce(rows)
+    .mockReturnValueOnce(obsoleteStock.promise)
+    .mockResolvedValue([]);
   const readAlerts = vi.spyOn(repository, "getDashboardAlerts")
     .mockResolvedValueOnce(alerts)
     .mockReturnValueOnce(obsoleteAlerts.promise)
@@ -110,14 +115,13 @@ it("mantiene agregados al buscar, cancela alertas obsoletas y no consulta existe
     { initialProps: { search: "original" } as { search?: string; status?: string } },
   );
   await waitFor(() => expect(result.current.loading).toBe(false));
-  expect(result.current.alerts).toEqual(alerts);
-  expect(readStock).not.toHaveBeenCalled();
+  expect(result.current.stockItems).toEqual(rows);
   expect(readKpis).toHaveBeenCalledTimes(1);
   expect(readDistribution).toHaveBeenCalledTimes(1);
   act(() => result.current.refetch());
   expect(result.current.refreshing).toBe(true);
   expect(result.current.loading).toBe(false);
-  expect(result.current.alerts).toEqual(alerts);
+  expect(result.current.stockItems).toEqual(rows);
   await waitFor(() => expect(readKpis).toHaveBeenCalledTimes(2));
   const kpis = result.current.kpis;
   const distribution = result.current.distribution;
@@ -127,13 +131,16 @@ it("mantiene agregados al buscar, cancela alertas obsoletas y no consulta existe
   expect(result.current.aggregateLoading).toBe(false);
   expect(result.current.kpis).toEqual(kpis);
   expect(result.current.distribution).toEqual(distribution);
+  expect(result.current.stockItems).toEqual([]);
+  expect(readStock.mock.calls[1]?.[1]?.aborted).toBe(true);
   expect(readAlerts.mock.calls[1]?.[1]?.aborted).toBe(true);
   await waitFor(() => expect(result.current.loading).toBe(false));
-  await act(async () => { obsoleteAlerts.resolve(alerts); });
+  await act(async () => { obsoleteStock.resolve(rows); obsoleteAlerts.resolve(alerts); });
   expect(result.current.alerts).toEqual([]);
+  expect(result.current.stockItems).toEqual([]);
   rerender({ search: "diferente", status: "AGOTADO" });
   await waitFor(() => expect(result.current.loading).toBe(false));
-  expect(readStock).not.toHaveBeenCalled();
+  expect(readStock).toHaveBeenCalledTimes(4);
   expect(readAlerts).toHaveBeenCalledTimes(4);
   expect(readKpis).toHaveBeenCalledTimes(2);
   expect(readDistribution).toHaveBeenCalledTimes(2);
