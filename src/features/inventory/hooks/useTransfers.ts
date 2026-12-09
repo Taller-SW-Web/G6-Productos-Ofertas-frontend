@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isInventoryPresentationFailure } from "../services/inventoryErrors";
+import { InventoryError, isInventoryPresentationFailure } from "../services/inventoryErrors";
 import { notifyInventoryChanged } from "../services/inventoryEvents";
 import { getInventoryRepository } from "../services/inventoryProvider";
 import { useInventoryChangeSignal } from "./useInventoryChangeSignal";
@@ -9,7 +9,7 @@ import type {
   TransferItem,
 } from "../services/inventoryTypes";
 
-export function useTransfers(filters: TransferFiltersQuery) {
+export function useTransfers(filters: TransferFiltersQuery, enabled = true) {
   const revision = useInventoryChangeSignal();
   const { targetLocationId, status } = filters;
   // Token de recarga explícito para reintentos reales sin alterar los filtros.
@@ -25,6 +25,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     requestKey: string;
     transfers: TransferItem[];
     error: string | null;
+    forbidden: boolean;
   }>();
 
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -35,13 +36,14 @@ export function useTransfers(filters: TransferFiltersQuery) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
 
     getInventoryRepository()
       .getTransfers({ targetLocationId, status })
       .then((data) => {
         if (!cancelled) {
-          setResponse({ requestKey, transfers: data, error: null });
+          setResponse({ requestKey, transfers: data, error: null, forbidden: false });
         }
       })
       .catch((err: Error) => {
@@ -49,6 +51,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
           setResponse({
             requestKey,
             transfers: [],
+            forbidden: err instanceof InventoryError && err.code === "SIN_PERMISO",
             error: err.message || "Error al cargar traslados.",
           });
         }
@@ -57,7 +60,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     return () => {
       cancelled = true;
     };
-  }, [targetLocationId, status, requestKey]);
+  }, [enabled, targetLocationId, status, requestKey]);
 
   const receive = async (payload: ReceiveTransferPayload) => {
     setSubmitting(true);
@@ -103,7 +106,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     }
   };
 
-  const isCurrent = response?.requestKey === requestKey;
+  const isCurrent = enabled && response?.requestKey === requestKey;
   const loading = !isCurrent;
   const transfers = isCurrent ? response.transfers : [];
   const error = isCurrent ? response.error : null;
@@ -113,6 +116,7 @@ export function useTransfers(filters: TransferFiltersQuery) {
     loading,
     submitting,
     error,
+    forbidden: isCurrent && response.forbidden,
     submitError,
     presentationError,
     successMessage,

@@ -11,6 +11,7 @@ import type { LocationDistribution } from "../services/inventoryTypes";
 interface LocationDistributionTableProps {
   distribution: LocationDistribution[];
   loading?: boolean;
+  filtered?: boolean;
   error?: string | null;
   blockedReason?: string | null;
   onRetry?: () => void;
@@ -18,6 +19,7 @@ interface LocationDistributionTableProps {
 
 export function LocationDistributionTable({
   distribution,
+  filtered = false,
   loading,
   error,
   blockedReason,
@@ -70,8 +72,8 @@ export function LocationDistributionTable({
     return (
       <SectionCard title="Distribución de stock por ubicación física">
         <EmptyState
-          title="Sin ubicaciones para los filtros aplicados"
-          description="Ajusta o limpia los filtros para ver la distribución de stock por centro logístico."
+          title={filtered ? "Sin ubicaciones para los filtros aplicados" : "Sin datos de distribución por ubicación"}
+          description={filtered ? "Ajusta o limpia los filtros de distribución." : "La consulta general no devolvió saldos por ubicación."}
         />
       </SectionCard>
     );

@@ -1,8 +1,33 @@
+import { kpiGroups, defaultPreferences, type DashboardPreferences, type KpiGroup } from "../services/dashboardPreferences";
 import { Button, SimpleGrid, Stack, Text } from "@mantine/core";
 import { FeedbackAlert, MetricCard, MetricsSkeleton } from "../../../components/shared";
 import type { InventoryKpiSummary } from "../services/inventoryTypes";
 
+const cards: Record<KpiGroup, { metric: Exclude<keyof InventoryKpiSummary, "generatedAt">; label: string; description: string }[]> = {
+  saldos: [
+    { metric: "availableUnits", label: "Unidades disponibles", description: "Aptas para venta comercial en todos los canales" },
+    { metric: "blockedUnits", label: "Unidades bloqueadas", description: "En cuarentena física por incidencia o reclamo" },
+    { metric: "totalPhysicalUnits", label: "Unidades físicas totales", description: "Suma física contabilizada en todas las ubicaciones" },
+  ],
+  sku: [
+    { metric: "totalVendibleSkus", label: "Total SKUs vendibles", description: "Artículos activos con catálogo y SKU asignado" },
+    { metric: "skusAvailable", label: "SKUs Disponibles", description: "Con saldo mayor a su umbral de stock bajo" },
+    { metric: "skusLowStock", label: "SKUs con Stock bajo", description: "Saldo disponible menor o igual a umbral resuelto" },
+  ],
+  reservas: [
+    { metric: "skusOutOfStock", label: "SKUs Agotados", description: "Sin unidades disponibles para venta" },
+    { metric: "reservedUnits", label: "Unidades reservadas", description: "Comprometidas activamente por pedidos pendientes" },
+    { metric: "totalPendingTransfers", label: "Traslados pendientes totales", description: "Movimientos entre almacenes sin recepción final" },
+  ],
+  traslados: [
+    { metric: "transfersInTransit", label: "Traslados en tránsito", description: "En despacho interprovincial o ruta logística" },
+    { metric: "transfersPartiallyReceived", label: "Traslados recibidos parcialmente", description: "Con entregas pendientes de completar en destino" },
+    { metric: "transfersWithDiscrepancy", label: "Traslados con discrepancia", description: "Cerrados con unidades faltantes o mermas" },
+  ],
+};
+
 interface DashboardKpiGridProps {
+  preferences?: DashboardPreferences;
   kpis: InventoryKpiSummary | null;
   loading: boolean;
   error?: string | null;
@@ -24,6 +49,7 @@ function KpiValue({ value }: { value: number | null }) {
 }
 
 export function DashboardKpiGrid({
+  preferences = defaultPreferences,
   kpis,
   loading,
   error,
@@ -66,9 +92,13 @@ export function DashboardKpiGrid({
     );
   }
 
+  const groups = [preferences.first, ...kpiGroups.filter(group => group !== preferences.first)]
+    .filter(group => !preferences.hidden.includes(group));
+  if (!groups.length) return <Text size="sm">Todos los indicadores están ocultos. Puedes mostrarlos en Personalizar panel.</Text>;
+  const visibleCards = groups.flatMap(group => cards[group]);
   if (loading) {
     return (
-      <MetricsSkeleton count={12} region="inventory-kpis" />
+      <MetricsSkeleton count={visibleCards.length} region="inventory-kpis" />
     );
   }
   if (!kpis) return null;
@@ -76,73 +106,9 @@ export function DashboardKpiGrid({
   return (
     <Stack gap="sm">
       <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="lg" aria-label="Indicadores de inventario">
-        {/* Fila 1: Saldos principales */}
-        <MetricCard
-          label="Unidades disponibles"
-          value={<KpiValue value={kpis.availableUnits} />}
-          description="Aptas para venta comercial en todos los canales"
-        />
-        <MetricCard
-          label="Unidades bloqueadas"
-          value={<KpiValue value={kpis.blockedUnits} />}
-          description="En cuarentena física por incidencia o reclamo"
-        />
-        <MetricCard
-          label="Unidades físicas totales"
-          value={<KpiValue value={kpis.totalPhysicalUnits} />}
-          description="Suma física contabilizada en todas las ubicaciones"
-        />
-
-        {/* Fila 2: Conteo de SKUs por estado */}
-        <MetricCard
-          label="Total SKUs vendibles"
-          value={<KpiValue value={kpis.totalVendibleSkus} />}
-          description="Artículos activos con catálogo y SKU asignado"
-        />
-        <MetricCard
-          label="SKUs Disponibles"
-          value={<KpiValue value={kpis.skusAvailable} />}
-          description="Con saldo mayor a su umbral de stock bajo"
-        />
-        <MetricCard
-          label="SKUs con Stock bajo"
-          value={<KpiValue value={kpis.skusLowStock} />}
-          description="Saldo disponible menor o igual a umbral resuelto"
-        />
-
-        {/* Fila 3: Riesgos y reservas */}
-        <MetricCard
-          label="SKUs Agotados"
-          value={<KpiValue value={kpis.skusOutOfStock} />}
-          description="Sin unidades disponibles para venta"
-        />
-        <MetricCard
-          label="Unidades reservadas"
-          value={<KpiValue value={kpis.reservedUnits} />}
-          description="Comprometidas activamente por pedidos pendientes"
-        />
-        <MetricCard
-          label="Traslados pendientes totales"
-          value={<KpiValue value={kpis.totalPendingTransfers} />}
-          description="Movimientos entre almacenes sin recepción final"
-        />
-
-        {/* Fila 4: Estados operativos de traslados */}
-        <MetricCard
-          label="Traslados en tránsito"
-          value={<KpiValue value={kpis.transfersInTransit} />}
-          description="En despacho interprovincial o ruta logística"
-        />
-        <MetricCard
-          label="Traslados recibidos parcialmente"
-          value={<KpiValue value={kpis.transfersPartiallyReceived} />}
-          description="Con entregas pendientes de completar en destino"
-        />
-        <MetricCard
-          label="Traslados con discrepancia"
-          value={<KpiValue value={kpis.transfersWithDiscrepancy} />}
-          description="Cerrados con unidades faltantes o mermas"
-        />
+        {visibleCards.map(({ metric, label, description }) => (
+          <MetricCard key={metric} label={label} value={<KpiValue value={kpis[metric]} />} description={description} />
+        ))}
       </SimpleGrid>
 
       {/* Los estados por SKU no son mutuamente excluyentes: un mismo SKU puede

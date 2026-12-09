@@ -7,7 +7,7 @@ import type {
   StockPage,
 } from "../services/inventoryTypes";
 
-export function useInventoryStock(filters: StockFiltersQuery, page?: number) {
+export function useInventoryStock(filters: StockFiltersQuery, page?: number, enabled = true) {
   const revision = useInventoryChangeSignal();
   const { search, category, brand, locationId, status } = filters;
   // Token de recarga explícito: permite reintentar una consulta fallida sin
@@ -32,6 +32,7 @@ export function useInventoryStock(filters: StockFiltersQuery, page?: number) {
   }>();
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
 
     const repository = getInventoryRepository();
@@ -59,9 +60,9 @@ export function useInventoryStock(filters: StockFiltersQuery, page?: number) {
     return () => {
       controller.abort();
     };
-  }, [search, category, brand, locationId, status, page, queryKey, requestKey]);
+  }, [enabled, search, category, brand, locationId, status, page, queryKey, requestKey]);
 
-  const isCurrent = response?.requestKey === requestKey;
+  const isCurrent = enabled && response?.requestKey === requestKey;
   const loading = !isCurrent;
   const result = isCurrent ? response.result : { items: [], total: 0, pages: 0 };
   const error = isCurrent ? response.error : null;

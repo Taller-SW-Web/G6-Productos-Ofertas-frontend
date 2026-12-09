@@ -896,3 +896,59 @@ test("Pricing en rutas secundarias usa la selección puntual y deja en reposo la
   expect(requests).toEqual(settled);
   await test.info().attach("peticiones-rutas-secundarias", { body: JSON.stringify(requests), contentType: "application/json" });
 });
+
+test("UX-P2-05: preferencias del Dashboard se limpian al cerrar sesión y se aíslan entre usuario A y usuario B", async ({ page }) => {
+  await page.route(`http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 5173}/api/v1/inventario/**`, async route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/v1/inventario/dashboard") {
+      return route.fulfill({
+        json: {
+          generatedAt: "2026-12-08T10:00:00Z",
+          totalSkus: 4,
+          totalOnHand: 20,
+          totalReserved: 2,
+          totalAvailable: 18,
+          skusDisponibles: 3,
+          skusStockBajo: 1,
+          skusAgotados: 0,
+          porUbicacion: [],
+        },
+      });
+    }
+    if (pathname === "/api/v1/inventario/alertas" || pathname === "/api/v1/inventario/administracion/saldos") {
+      return route.fulfill({ json: { items: [], meta: { pagina: 1, tamanio: 20, total: 0, totalPaginas: 0 } } });
+    }
+    return route.fulfill({ json: { items: [] } });
+  });
+
+  // Usuario A inicia sesión y personaliza el Dashboard
+  await page.goto("/inventario/dashboard");
+  await login(page);
+  const personalize = page.getByRole("button", { name: "Personalizar panel" });
+  await expect(personalize).toBeVisible();
+  await personalize.click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  await dialog.getByLabel("Mostrar primero").selectOption("traslados");
+  await dialog.getByLabel("Saldos", { exact: true }).uncheck();
+  await dialog.getByRole("group", { name: "Favoritos de acceso rápido" }).getByLabel("Umbrales", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Listo" }).click();
+
+  const grid = page.getByLabel("Indicadores de inventario");
+  await expect(grid.locator(":scope > *").first()).toContainText("Traslados en tránsito");
+  await expect(page.getByRole("main").getByRole("link", { name: "Umbrales" })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("g6:inventario:vista:v1"))).toContain("traslados");
+
+  // Usuario A cierra sesión: sessionStorage debe limpiarse según política
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => sessionStorage.getItem("g6:inventario:vista:v1"))).toBeNull();
+
+  // Usuario B inicia sesión: debe recibir las preferencias limpias por defecto
+  dto.usuario.id = "22222222-2222-4222-8222-222222222222";
+  fullName = "Gestor Secundario B";
+  await login(page);
+  await expect(page.getByText("Sesión de Gestor Secundario B", { exact: true })).toBeVisible();
+  await expect(grid.locator(":scope > *").first()).toContainText("Unidades disponibles");
+  await expect(page.getByRole("main").getByRole("link", { name: "Umbrales" })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("g6:inventario:vista:v1"))).toBeNull();
+});
