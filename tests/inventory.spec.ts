@@ -39,7 +39,7 @@ test.describe("MK-015: Control de stock, umbrales y traslados (Issue #17)", () =
     await expect(page.getByText("CAM-RUN-BLA-M")).toBeVisible();
 
     await expect(page.getByRole("cell", { name: "DISPONIBLE" }).first()).toBeVisible();
-    await expect(page.getByRole("cell", { name: "STOCK_BAJO" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: /Stock bajo/i }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "AGOTADO" }).first()).toBeVisible();
 
     const searchInput = page.getByRole("textbox", {
@@ -446,11 +446,12 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(page.getByText("Sin alertas operativas activas")).toBeVisible();
     await expect(page.getByText("0 alertas", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("Sin ubicaciones para los filtros aplicados"),
+      page.getByText("Sin datos de distribución por ubicación"),
     ).toBeVisible();
     await expect(
-      page.getByText("No se encontraron SKUs para los criterios seleccionados"),
+      page.getByText("Todavía no hay saldos registrados en inventario."),
     ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Limpiar filtros", exact: true })).toHaveCount(0);
   });
 
   test("UX-P0-07: SKU y estado filtran las alertas y la tabla, conservando los agregados", async ({ page }) => {

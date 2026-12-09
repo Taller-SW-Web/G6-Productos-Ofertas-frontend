@@ -19,7 +19,7 @@ import { DataModeContext } from "../../src/app/config/DataModeContext";
 import { CatalogServicesContext } from "../../src/features/catalog/services/CatalogServicesContext";
 import { createCatalogServices } from "../../src/features/catalog/services/catalogServices";
 import { createUnavailableApiCatalogRepository } from "../../src/features/catalog/adapters/unavailableApiCatalogRepository";
-import type { ProductCreatePayload, ProductDetailView, ProductUpdatePayload, VariantCreatePayload } from "../../src/features/catalog/services/catalogRepository";
+import type { CatalogQuery, ProductCreatePayload, ProductDetailView, ProductUpdatePayload, VariantCreatePayload } from "../../src/features/catalog/services/catalogRepository";
 import type { TaxonomyRepository } from "../../src/features/catalog/services/taxonomyRepository";
 
 declare global { interface Window { catalogPayload?: VariantCreatePayload; productPayload?: ProductUpdatePayload; createdProductPayload?: ProductCreatePayload; schemaReady?: boolean; renamedListOption?: boolean } }
@@ -43,7 +43,10 @@ if (params.has("publication")) {
 }
 const catalog = {
   ...createUnavailableApiCatalogRepository(),
-  list: async () => ({ items: [product], total: 1, page: 1, pageSize: 10 }),
+  list: async (query: CatalogQuery) => {
+    window.dispatchEvent(new CustomEvent("catalog-test-list", { detail: query.q ?? "" }));
+    return { items: [product], total: 1, page: 1, pageSize: 10 };
+  },
   getById: async (id: string) => {
     if (id === "second-product" || id === "failed-product") {
       await new Promise(resolve => setTimeout(resolve, 600));

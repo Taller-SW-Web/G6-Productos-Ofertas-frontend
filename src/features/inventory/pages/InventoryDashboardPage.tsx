@@ -1,7 +1,10 @@
+import { DashboardPersonalization } from "../components/DashboardPersonalization";
+import { clearDashboardPreferences, defaultPreferences, readPreferences, writePreferences } from "../services/dashboardPreferences";
 import { InventoryPageHeader } from "../components/InventoryPageHeader";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DataModeContext } from "../../../app/config/DataModeContext";
+import { useAuthSession } from "../../../app/config/useAuthSession";
+import { canAdminister } from "../../auth/authorization";
 import { useSearchParams } from "react-router-dom";
 import {
   ActionIcon,
@@ -32,53 +35,207 @@ import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryDashboard } from "../hooks/useInventoryDashboard";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
+import { normalizeBrandId, normalizeCategoryId } from "../mappings/catalogMappings";
+import {
+  evaluateUrlFilter,
+  pruneEvaluatedFilterParams,
+  withPendingSelectOption,
+} from "../services/filterUrlValidation";
 import type {
   DashboardFiltersQuery,
   StockItem,
 } from "../services/inventoryTypes";
 
 export function InventoryDashboardPage() {
+  const [preferences, setPreferences] = useState(readPreferences);
+  const { session, view } = useAuthSession();
   const mode = useContext(DataModeContext);
   const [params, setParams] = useSearchParams();
+  const prevIdentityRef = useRef<string | null>(view.user?.id ?? null);
+
+  useEffect(() => {
+    if (!session) return;
+    const currentId = view.user && canAdminister(view.user) ? view.user.id : null;
+    if (prevIdentityRef.current !== currentId) {
+      prevIdentityRef.current = currentId;
+      clearDashboardPreferences();
+      setPreferences(defaultPreferences);
+    }
+  }, [session, view.user]);
 
   const urlSearch = params.get("search") ?? "";
   const [searchText, setSearchText] = useState(urlSearch);
-  const [debouncedSearch] = useDebouncedValue(searchText, 250);
-  const committedSearch = useRef(urlSearch);
+  const debounceTimerRef = useRef<number | null>(null);
+  const prevUrlSearchRef = useRef(urlSearch);
 
   useEffect(() => {
-    if (urlSearch === committedSearch.current) return;
-    committedSearch.current = urlSearch;
+    if (urlSearch === prevUrlSearchRef.current) return;
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    prevUrlSearchRef.current = urlSearch;
     setSearchText(urlSearch);
   }, [urlSearch]);
 
-  useEffect(() => {
-    const normalized = debouncedSearch.trim();
-    if (debouncedSearch !== searchText || normalized === committedSearch.current) {
-      return;
+  useEffect(() => () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
     }
-    committedSearch.current = normalized;
-    setParams((prev) => {
-      const nextParams = new URLSearchParams(prev);
-      if (normalized) nextParams.set("search", normalized);
-      else nextParams.delete("search");
-      return nextParams;
-    });
-  }, [debouncedSearch, searchText, setParams]);
+  }, []);
+
+  const handleSearchChange = useCallback(
+    (nextValue: string) => {
+      setSearchText(nextValue);
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      const normalized = nextValue.trim();
+      debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
+        if (normalized === prevUrlSearchRef.current) return;
+        prevUrlSearchRef.current = normalized;
+        setParams((prev) => {
+          const nextParams = new URLSearchParams(prev);
+          if (normalized) nextParams.set("search", normalized);
+          else nextParams.delete("search");
+          return nextParams;
+        });
+      }, 250);
+    },
+    [setParams],
+  );
+
+  const {
+    categories,
+    brands,
+    locations,
+    loading: catalogLoading,
+    errors: catalogErrors,
+    reload: reloadCatalogOptions,
+  } = useInventoryFilterOptions();
+
+  const categoryState = useMemo(
+    () =>
+      evaluateUrlFilter(
+        params.get("category"),
+        categories.map((c) => c.id),
+        catalogLoading,
+        catalogErrors.categories,
+        normalizeCategoryId,
+      ),
+    [params, categories, catalogLoading, catalogErrors.categories],
+  );
+
+  const brandState = useMemo(
+    () =>
+      evaluateUrlFilter(
+        params.get("brand"),
+        brands.map((b) => b.id),
+        catalogLoading,
+        catalogErrors.brands,
+        normalizeBrandId,
+      ),
+    [params, brands, catalogLoading, catalogErrors.brands],
+  );
+
+  const locationState = useMemo(
+    () =>
+      evaluateUrlFilter(
+        params.get("locationId"),
+        locations.map((l) => l.id),
+        catalogLoading,
+        catalogErrors.locations,
+      ),
+    [params, locations, catalogLoading, catalogErrors.locations],
+  );
+
+  const statusState = useMemo(
+    () =>
+      evaluateUrlFilter(
+        params.get("status"),
+        ["AGOTADO", "STOCK_BAJO", "DISPONIBLE"],
+        false,
+      ),
+    [params],
+  );
+
+  const pendingFilterValidation =
+    categoryState.pendingValidation ||
+    brandState.pendingValidation ||
+    locationState.pendingValidation;
+
+  const blockedFilterKeys = useMemo(() => {
+    const blocked: string[] = [];
+    if (categoryState.blockedByError) blocked.push("category");
+    if (brandState.blockedByError) blocked.push("brand");
+    if (locationState.blockedByError) blocked.push("locationId");
+    return blocked;
+  }, [
+    categoryState.blockedByError,
+    brandState.blockedByError,
+    locationState.blockedByError,
+  ]);
+
+  const hasBlockedCatalogFilter =
+    !pendingFilterValidation && blockedFilterKeys.length > 0;
 
   const filters: DashboardFiltersQuery = useMemo(
     () => ({
       search: urlSearch,
-      category: params.get("category") ?? "all",
-      brand: params.get("brand") ?? "all",
-      locationId: params.get("locationId") ?? "all",
-      status: params.get("status") ?? "all",
+      category: categoryState.displayValue,
+      brand: brandState.displayValue,
+      locationId: locationState.displayValue,
+      status: statusState.displayValue,
     }),
-    [params, urlSearch],
+    [
+      urlSearch,
+      categoryState.displayValue,
+      brandState.displayValue,
+      locationState.displayValue,
+      statusState.displayValue,
+    ],
   );
+
+  const effectiveFilters: DashboardFiltersQuery = useMemo(
+    () => ({
+      search: urlSearch,
+      category: categoryState.effectiveValue,
+      brand: brandState.effectiveValue,
+      locationId: locationState.effectiveValue,
+      status: statusState.effectiveValue,
+    }),
+    [
+      urlSearch,
+      categoryState.effectiveValue,
+      brandState.effectiveValue,
+      locationState.effectiveValue,
+      statusState.effectiveValue,
+    ],
+  );
+
+  useEffect(() => {
+    if (catalogLoading) return;
+    const cleaned = pruneEvaluatedFilterParams(params, {
+      category: categoryState,
+      brand: brandState,
+      locationId: locationState,
+      status: statusState,
+    });
+    if (cleaned) setParams(cleaned, { replace: true });
+  }, [
+    catalogLoading,
+    params,
+    categoryState,
+    brandState,
+    locationState,
+    statusState,
+    setParams,
+  ]);
+
   const hasAlertFilters = Boolean(
-    filters.search?.trim() ||
-    [filters.category, filters.brand, filters.locationId, filters.status].some(
+    effectiveFilters.search?.trim() ||
+    [effectiveFilters.category, effectiveFilters.brand, effectiveFilters.locationId, effectiveFilters.status].some(
       (value) => value && value !== "all",
     ),
   );
@@ -95,16 +252,10 @@ export function InventoryDashboardPage() {
     refreshing,
     sections,
     refetch,
-  } = useInventoryDashboard(filters);
-
-  const {
-    categories,
-    brands,
-    locations,
-    loading: catalogLoading,
-    errors: catalogErrors,
-    reload: reloadCatalogOptions,
-  } = useInventoryFilterOptions();
+  } = useInventoryDashboard(
+    effectiveFilters,
+    !pendingFilterValidation && !hasBlockedCatalogFilter,
+  );
 
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
 
@@ -120,26 +271,49 @@ export function InventoryDashboardPage() {
     });
   };
 
+  const handleClearBlockedFilters = () => {
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      for (const key of blockedFilterKeys) {
+        nextParams.delete(key);
+      }
+      return nextParams;
+    });
+  };
+
   const handleResetFilters = () => {
-    committedSearch.current = "";
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    prevUrlSearchRef.current = "";
     setSearchText("");
     setParams(new URLSearchParams());
   };
 
-  const categoryOptions = [
-    { value: "all", label: "Todas las categorías" },
-    ...categories.map((c) => ({ value: c.id, label: c.name })),
-  ];
+  const categoryOptions = withPendingSelectOption(
+    [
+      { value: "all", label: "Todas las categorías" },
+      ...categories.map((c) => ({ value: c.id, label: c.name })),
+    ],
+    filters.category,
+  );
 
-  const brandOptions = [
-    { value: "all", label: "Todas las marcas" },
-    ...brands.map((b) => ({ value: b.id, label: b.name })),
-  ];
+  const brandOptions = withPendingSelectOption(
+    [
+      { value: "all", label: "Todas las marcas" },
+      ...brands.map((b) => ({ value: b.id, label: b.name })),
+    ],
+    filters.brand,
+  );
 
-  const locationOptions = [
-    { value: "all", label: "Todas las ubicaciones" },
-    ...locations.map((l) => ({ value: l.id, label: l.name })),
-  ];
+  const locationOptions = withPendingSelectOption(
+    [
+      { value: "all", label: "Todas las ubicaciones" },
+      ...locations.map((l) => ({ value: l.id, label: l.name })),
+    ],
+    filters.locationId,
+  );
 
   const columns: TableColumn<StockItem>[] = [
     {
@@ -230,7 +404,7 @@ export function InventoryDashboardPage() {
     {
       key: "status",
       header: "Estado",
-      width: 120,
+      width: 140,
       render: (row) => {
         const semantic =
           row.status === "DISPONIBLE"
@@ -240,7 +414,9 @@ export function InventoryDashboardPage() {
               : "error";
         return (
           <StatusBadge semantic={semantic} size="sm">
-            {row.status}
+            <span style={{ whiteSpace: "nowrap" }}>
+              {row.status === "STOCK_BAJO" ? "Stock bajo" : row.status}
+            </span>
           </StatusBadge>
         );
       },
@@ -264,10 +440,25 @@ export function InventoryDashboardPage() {
     },
   ];
 
-  const tableState = detailLoading
-    ? { status: "loading" as const }
-    : sections.stockItems.error
-      ? {
+  const tableState = hasBlockedCatalogFilter
+    ? {
+      status: "error" as const,
+      message: "No se consultó inventario mientras un filtro activo dependa de un catálogo con error.",
+      action: (
+        <Group gap="xs">
+          <Button size="xs" variant="outline" onClick={reloadCatalogOptions}>
+            Reintentar filtros
+          </Button>
+          <Button size="xs" variant="subtle" onClick={handleClearBlockedFilters}>
+            Retirar filtros pendientes
+          </Button>
+        </Group>
+      ),
+    }
+    : detailLoading
+      ? { status: "loading" as const }
+      : sections.stockItems.error
+        ? {
           status: "error" as const,
           message: sections.stockItems.error,
           action: (
@@ -280,14 +471,14 @@ export function InventoryDashboardPage() {
             </Button>
           ),
         }
-      : { status: "success" as const };
+        : { status: "success" as const };
 
   return (
     <>
       <InventoryPageHeader view="dashboard" />
 
-      <Stack gap="xl" aria-busy={loading || refreshing} data-skeleton-variant={aggregateLoading ? "inventory-dashboard" : undefined}>
-        <Group justify="space-between" wrap="nowrap" gap="xs">
+      <Stack gap="xl" aria-busy={(!hasBlockedCatalogFilter && loading) || refreshing} data-skeleton-variant={!hasBlockedCatalogFilter && aggregateLoading ? "inventory-dashboard" : undefined}>
+        <Group justify="space-between" gap="xs">
           <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600} truncate>
             Panel de solo lectura
           </Text>
@@ -296,6 +487,10 @@ export function InventoryDashboardPage() {
               Actualizando datos de inventario…
             </Text>
           )}
+          <DashboardPersonalization value={preferences} onChange={next => {
+            setPreferences(next);
+            writePreferences(next);
+          }} />
         </Group>
 
         {isRevisionMode && <DevScenarioSelector />}
@@ -304,33 +499,46 @@ export function InventoryDashboardPage() {
         {(catalogErrors.categories ||
           catalogErrors.brands ||
           catalogErrors.locations) && (
-          <FeedbackAlert
-            semantic="warning"
-            title="No se pudieron cargar algunas opciones de filtro"
-            actions={
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={reloadCatalogOptions}
-              >
-                Reintentar filtros
-              </Button>
-            }
-          >
-            {catalogErrors.categories && (
-              <Text size="sm">Categorías: {catalogErrors.categories}</Text>
-            )}
-            {catalogErrors.brands && (
-              <Text size="sm">Marcas: {catalogErrors.brands}</Text>
-            )}
-            {catalogErrors.locations && (
-              <Text size="sm">Ubicaciones: {catalogErrors.locations}</Text>
-            )}
-            <Text size="sm" mt={4}>
-              Los filtros que sí cargaron siguen operativos.
-            </Text>
-          </FeedbackAlert>
-        )}
+            <FeedbackAlert
+              semantic="warning"
+              title="No se pudieron cargar algunas opciones de filtro"
+              actions={
+                <Group gap="xs">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={reloadCatalogOptions}
+                  >
+                    Reintentar filtros
+                  </Button>
+                  {hasBlockedCatalogFilter && (
+                    <Button
+                      size="xs"
+                      variant="subtle"
+                      onClick={handleClearBlockedFilters}
+                    >
+                      Retirar filtros pendientes
+                    </Button>
+                  )}
+                </Group>
+              }
+            >
+              {catalogErrors.categories && (
+                <Text size="sm">Categorías: {catalogErrors.categories}</Text>
+              )}
+              {catalogErrors.brands && (
+                <Text size="sm">Marcas: {catalogErrors.brands}</Text>
+              )}
+              {catalogErrors.locations && (
+                <Text size="sm">Ubicaciones: {catalogErrors.locations}</Text>
+              )}
+              <Text size="sm" mt={4}>
+                {hasBlockedCatalogFilter
+                  ? "Las consultas con filtros pendientes quedaron en pausa hasta validar o retirar esos criterios."
+                  : "Los filtros que sí cargaron siguen operativos."}
+              </Text>
+            </FeedbackAlert>
+          )}
 
         {/* Zona 2: Alertas activas */}
         <div>
@@ -338,12 +546,16 @@ export function InventoryDashboardPage() {
             Alertas operativas de inventario
           </Title>
           <DashboardAlerts
-            alerts={alerts}
+            alerts={hasBlockedCatalogFilter ? [] : alerts}
             filtered={hasAlertFilters}
-            loading={detailLoading}
-            error={sections.alerts.error}
-            blockedReason={sections.alerts.blockedReason}
-            onRetry={refetch}
+            loading={!hasBlockedCatalogFilter && detailLoading}
+            error={
+              hasBlockedCatalogFilter
+                ? "Las alertas quedan en pausa mientras un filtro activo dependa de un catálogo sin validar."
+                : sections.alerts.error
+            }
+            blockedReason={hasBlockedCatalogFilter ? null : sections.alerts.blockedReason}
+            onRetry={hasBlockedCatalogFilter ? reloadCatalogOptions : refetch}
           />
         </div>
 
@@ -368,21 +580,31 @@ export function InventoryDashboardPage() {
               : "Los indicadores y la distribución admiten categoría, marca y ubicación."}
           </Text>
           <DashboardKpiGrid
-            kpis={kpis}
-            loading={aggregateLoading}
-            error={sections.kpis.error}
-            blockedReason={sections.kpis.blockedReason}
-            onRetry={refetch}
+            preferences={preferences}
+            kpis={hasBlockedCatalogFilter ? null : kpis}
+            loading={!hasBlockedCatalogFilter && aggregateLoading}
+            error={
+              hasBlockedCatalogFilter
+                ? "Los indicadores quedan en pausa mientras un filtro activo dependa de un catálogo sin validar."
+                : sections.kpis.error
+            }
+            blockedReason={hasBlockedCatalogFilter ? null : sections.kpis.blockedReason}
+            onRetry={hasBlockedCatalogFilter ? reloadCatalogOptions : refetch}
           />
         </div>
 
         {/* Zona 4: Distribución por ubicación */}
         <LocationDistributionTable
-          distribution={distribution}
-          loading={aggregateLoading}
-          error={sections.distribution.error}
-          blockedReason={sections.distribution.blockedReason}
-          onRetry={refetch}
+          filtered={filters.locationId !== "all" || (mode !== "api" && (filters.category !== "all" || filters.brand !== "all"))}
+          distribution={hasBlockedCatalogFilter ? [] : distribution}
+          loading={!hasBlockedCatalogFilter && aggregateLoading}
+          error={
+            hasBlockedCatalogFilter
+              ? "La distribución por ubicación queda en pausa hasta validar o retirar los filtros pendientes."
+              : sections.distribution.error
+          }
+          blockedReason={hasBlockedCatalogFilter ? null : sections.distribution.blockedReason}
+          onRetry={hasBlockedCatalogFilter ? reloadCatalogOptions : refetch}
         />
 
         {/* Zona 5: Tabla analítica de inventario */}
@@ -393,7 +615,7 @@ export function InventoryDashboardPage() {
                 placeholder="Buscar SKU o producto..."
                 leftSection={<IconSearch size={16} />}
                 value={searchText}
-                onChange={(e) => setSearchText(e.currentTarget.value)}
+                onChange={(e) => handleSearchChange(e.currentTarget.value)}
                 style={{ flex: 1, minWidth: 220 }}
                 aria-label="Buscar en inventario"
               />
@@ -459,14 +681,13 @@ export function InventoryDashboardPage() {
             <EntityTable
               caption="Existencias detalladas filtrables en almacenes y tiendas"
               columns={columns}
-              rows={stockItems}
+              rows={hasBlockedCatalogFilter ? [] : stockItems}
               rowKey={(row) => `${row.sku}:${row.locationId}`}
               state={tableState}
               empty={{
                 title: "No se encontraron saldos de stock",
-                description:
-                  "No se encontraron SKUs para los criterios seleccionados.",
-                action: (
+                description: hasAlertFilters ? "No se encontraron SKUs para los criterios seleccionados." : "Todavía no hay saldos registrados en inventario.",
+                action: hasAlertFilters && (
                   <Button variant="outline" size="xs" onClick={handleResetFilters}>
                     Limpiar filtros
                   </Button>

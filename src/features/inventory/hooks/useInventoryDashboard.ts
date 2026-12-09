@@ -61,7 +61,7 @@ function fulfilled<T>(result: PromiseSettledResult<T>, fallback: T): T {
   return result.status === "fulfilled" ? result.value : fallback;
 }
 
-export function useInventoryDashboard(filters: DashboardFiltersQuery) {
+export function useInventoryDashboard(filters: DashboardFiltersQuery, enabled = true) {
   const mode = useContext(DataModeContext);
   const revision = useInventoryChangeSignal();
   const { search, category, brand, locationId, status } = filters;
@@ -92,6 +92,7 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
   }>();
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const filters = mode === "mock"
       ? { category: aggregateCategory, brand: aggregateBrand, locationId }
@@ -113,9 +114,10 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
       });
     });
     return () => { active = false; };
-  }, [mode, aggregateCategory, aggregateBrand, locationId, aggregateKey, requestRevision]);
+  }, [enabled, mode, aggregateCategory, aggregateBrand, locationId, aggregateKey, requestRevision]);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const filters = { search, category, brand, locationId, status };
     const repository = getInventoryRepository();
@@ -134,12 +136,12 @@ export function useInventoryDashboard(filters: DashboardFiltersQuery) {
       });
     });
     return () => controller.abort();
-  }, [search, category, brand, locationId, status, detailKey, requestRevision]);
+  }, [enabled, search, category, brand, locationId, status, detailKey, requestRevision]);
 
-  const currentAggregate = aggregate?.key === aggregateKey ? aggregate : undefined;
-  const currentDetail = detail?.key === detailKey ? detail : undefined;
-  const aggregateLoading = !currentAggregate;
-  const detailLoading = !currentDetail;
+  const currentAggregate = enabled && aggregate?.key === aggregateKey ? aggregate : undefined;
+  const currentDetail = enabled && detail?.key === detailKey ? detail : undefined;
+  const aggregateLoading = !enabled || !currentAggregate;
+  const detailLoading = !enabled || !currentDetail;
 
   return {
     kpis: currentAggregate?.kpis ?? null,

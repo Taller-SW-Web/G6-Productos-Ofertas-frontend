@@ -1,6 +1,10 @@
+import { destinations, getSupportedFavoriteRoutes, readPreferences } from "../services/dashboardPreferences";
 import { useContext } from "react";
-import { Box, Group, Paper, Skeleton, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
+import { Box, Button, Group, Paper, Skeleton, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
+import { AdminApiContext } from "../../../app/config/AdminApiContext";
 import { DataModeContext } from "../../../app/config/DataModeContext";
+import { useAuthSession } from "../../../app/config/useAuthSession";
+import { canAdminister } from "../../auth/authorization";
 import { FilterBar, TableSkeleton } from "../../../components/shared";
 import { DashboardAlerts } from "./DashboardAlerts";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
@@ -12,8 +16,16 @@ import { ThresholdsLoading } from "./ThresholdsLayout";
 import { stockLoadingTable } from "./stockLoadingLayout";
 
 export function InventoryRouteLoading({ view }: { view: InventoryView }) {
-  const isApi = useContext(DataModeContext) === "api";
+  const mode = useContext(DataModeContext);
+  const isApi = mode === "api";
+  const adminApiEnabled = useContext(AdminApiContext);
+  const { session, view: sessionView } = useAuthSession();
   const isStock = view === "stock";
+  const preferences = readPreferences();
+  const sessionAuthorized = mode === "mock" || !session || canAdminister(sessionView.user);
+  const favoriteRoutes = getSupportedFavoriteRoutes(mode, adminApiEnabled, sessionAuthorized).filter(
+    (path) => preferences.favorites.includes(path),
+  );
 
   return (
     <div data-inventory-route-loading={view}>
@@ -23,7 +35,23 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
         <ThresholdsLoading />
       ) : view === "dashboard" ? (
         <Stack gap="xl" aria-busy="true">
-          <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600}>Panel de solo lectura</Text>
+          <Group justify="space-between" gap="xs">
+            <Text size="sm" c="var(--po-secondary)" lh="20px" fw={600} truncate>Panel de solo lectura</Text>
+            <Group gap="xs" aria-hidden="true">
+              {favoriteRoutes.map((path) => (
+                <Skeleton key={path} visible width="auto" radius="sm">
+                  <Button component="span" size="compact-sm" variant="subtle" tabIndex={-1}>
+                    {destinations[path]}
+                  </Button>
+                </Skeleton>
+              ))}
+              <Skeleton visible width="auto" radius="sm">
+                <Button component="span" size="compact-sm" variant="outline" tabIndex={-1}>
+                  Personalizar panel
+                </Button>
+              </Skeleton>
+            </Group>
+          </Group>
           <div>
             <Title order={2} size="h3" mb="sm">Alertas operativas de inventario</Title>
             <DashboardAlerts alerts={[]} filtered={false} loading />
@@ -37,7 +65,7 @@ export function InventoryRouteLoading({ view }: { view: InventoryView }) {
             <Box mb="sm" h={42} aria-hidden="true">
               <Skeleton height={16} width="80%" />
             </Box>
-            <DashboardKpiGrid kpis={null} loading />
+            <DashboardKpiGrid preferences={preferences} kpis={null} loading />
           </div>
           <LocationDistributionTable distribution={[]} loading />
           <DashboardStockLoading />

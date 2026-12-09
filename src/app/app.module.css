@@ -32,7 +32,7 @@
 .sessionName { min-width: 0; max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (width < 48em) {
-  .navbar[data-authenticated][data-menu-opened="false"] { visibility: hidden; }
+  .navbar[data-menu-opened="false"] { visibility: hidden; }
   .headerContent[data-authenticated] {
     display: grid;
     grid-template-columns: 32px 48px minmax(0, 1fr);
@@ -43,4 +43,10 @@
   .headerContent[data-authenticated] .brand { padding-right: 8px; }
   .headerContent[data-authenticated] .brandLogo { width: 40px; height: 32px; }
   .headerContent[data-authenticated] .identity { grid-column: 1 / -1; width: 100%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .navbar nav a {
+    transition: background-color 140ms ease-out, color 140ms ease-out;
+  }
 }

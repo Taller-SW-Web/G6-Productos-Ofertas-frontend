@@ -1,3 +1,4 @@
+import { clearDashboardPreferences } from "./features/inventory/services/dashboardPreferences";
 import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
@@ -55,6 +56,7 @@ session?.subscribe(() => {
     // Expiration closes protected routes through RequireSession while keeping
     // in-memory drafts for reauthentication by this same identity. Explicit
     // logout or a different authenticated identity discards the whole realm.
+    clearDashboardPreferences();
     if (!user && session.snapshot().noticeSemantic !== "info") return;
     try { sessionStorage.setItem("g6:session-notice", session.snapshot().noticeSemantic === "info" ? "logout" : "expired"); } catch { /* Optional feedback only. */ }
     history.replaceState(null, "", "/login");
@@ -75,6 +77,7 @@ async function bootstrap() {
     root.render(<p role="status">Restaurando sesión…</p>);
     await session.restore();
     if (identity) return;
+    clearDashboardPreferences();
   }
   if (!publicDemo && location.pathname !== "/login") {
     const from = location.pathname + location.search + location.hash;

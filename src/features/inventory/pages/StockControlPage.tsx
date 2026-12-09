@@ -1,5 +1,5 @@
 import { InventoryPageHeader } from "../components/InventoryPageHeader";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ActionIcon, Button, Group, Pagination, Stack, Text } from "@mantine/core";
 import {
@@ -18,6 +18,7 @@ import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
+import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
 import type { StockFiltersQuery, StockItem } from "../services/inventoryTypes";
 import { DataModeContext } from "../../../app/config/DataModeContext";
 
@@ -25,24 +26,75 @@ export function StockControlPage() {
   const [params, setParams] = useSearchParams();
   const isApi = useContext(DataModeContext) === "api";
 
-  const filters: StockFiltersQuery = useMemo(
-    () => ({
-      search: params.get("search") ?? params.get("sku") ?? "",
-      locationId: params.get("locationId") ?? "all",
-      status: params.get("status") ?? "all",
-    }),
-    [params],
-  );
-
-  const requestedPage = Number(params.get("pagina"));
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(filters, isApi ? page : undefined);
   const {
     locations,
     loading: catalogLoading,
     errors: { locations: locationsError },
     reload: reloadLocations,
   } = useInventoryFilterOptions();
+
+  const locationState = useMemo(
+    () =>
+      evaluateUrlFilter(
+        params.get("locationId"),
+        locations.map((l) => l.id),
+        catalogLoading,
+        locationsError,
+      ),
+    [params, locations, catalogLoading, locationsError],
+  );
+
+  const statusState = useMemo(
+    () =>
+      evaluateUrlFilter(
+        params.get("status"),
+        ["DISPONIBLE", "STOCK_BAJO", "AGOTADO"],
+        false,
+      ),
+    [params],
+  );
+
+  const filters: StockFiltersQuery = useMemo(
+    () => ({
+      search: params.get("search") ?? params.get("sku") ?? "",
+      locationId: locationState.displayValue,
+      status: statusState.displayValue,
+    }),
+    [params, locationState.displayValue, statusState.displayValue],
+  );
+
+  const effectiveFilters: StockFiltersQuery = useMemo(
+    () => ({
+      search: params.get("search") ?? params.get("sku") ?? "",
+      locationId: locationState.effectiveValue,
+      status: statusState.effectiveValue,
+    }),
+    [params, locationState.effectiveValue, statusState.effectiveValue],
+  );
+
+  useEffect(() => {
+    if (catalogLoading) return;
+    const cleaned = pruneEvaluatedFilterParams(
+      params,
+      {
+        locationId: locationState,
+        status: statusState,
+      },
+      { resetPageOnChange: true },
+    );
+    if (cleaned) setParams(cleaned, { replace: true });
+  }, [catalogLoading, params, locationState, statusState, setParams]);
+
+  const blockedByCatalogError =
+    !locationState.pendingValidation && locationState.blockedByError;
+
+  const requestedPage = Number(params.get("pagina"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const { items, total, pages, loading, error, expectedPageRows, refetch } = useInventoryStock(
+    effectiveFilters,
+    isApi ? page : undefined,
+    !locationState.pendingValidation && !locationState.blockedByError,
+  );
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
 
@@ -74,6 +126,15 @@ export function StockControlPage() {
 
   const handleResetFilters = () => {
     setParams(new URLSearchParams());
+  };
+
+  const handleClearBlockedLocation = () => {
+    setParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      nextParams.delete("locationId");
+      nextParams.delete("pagina");
+      return nextParams;
+    });
   };
 
   const columns: TableColumn<StockItem>[] = [
@@ -165,7 +226,7 @@ export function StockControlPage() {
     {
       key: "status",
       header: "Estado",
-      width: 130,
+      width: 140,
       render: (row) => {
         const semantic =
           row.status === "DISPONIBLE"
@@ -175,7 +236,9 @@ export function StockControlPage() {
               : "error";
         return (
           <StatusBadge semantic={semantic} size="sm">
-            {row.status}
+            <span style={{ whiteSpace: "nowrap" }}>
+              {row.status === "STOCK_BAJO" ? "Stock bajo" : row.status}
+            </span>
           </StatusBadge>
         );
       },
@@ -199,23 +262,38 @@ export function StockControlPage() {
     },
   ];
 
-  const tableState = loading
-    ? { status: "loading" as const, ...stockLoadingTable, rows: expectedPageRows }
-    : error
-      ? {
-          status: "error" as const,
-          message: error,
-          action: (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={refetch}
-            >
-              Reintentar consulta
+  const tableState = blockedByCatalogError
+    ? {
+        status: "error" as const,
+        message: "No se consultaron saldos porque la ubicación solicitada no pudo validarse.",
+        action: (
+          <Group gap="xs">
+            <Button size="xs" variant="outline" onClick={reloadLocations}>
+              Reintentar filtros
             </Button>
-          ),
-        }
-      : { status: "success" as const };
+            <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
+              Retirar filtro de ubicación
+            </Button>
+          </Group>
+        ),
+      }
+    : loading
+      ? { status: "loading" as const, ...stockLoadingTable, rows: expectedPageRows }
+      : error
+        ? {
+            status: "error" as const,
+            message: error,
+            action: (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={refetch}
+              >
+                Reintentar consulta
+              </Button>
+            ),
+          }
+        : { status: "success" as const };
 
   return (
     <>
@@ -229,12 +307,22 @@ export function StockControlPage() {
             semantic="warning"
             title="No se pudo cargar el filtro de ubicación"
             actions={
-              <Button size="xs" variant="outline" onClick={reloadLocations}>
-                Reintentar filtros
-              </Button>
+              <Group gap="xs">
+                <Button size="xs" variant="outline" onClick={reloadLocations}>
+                  Reintentar filtros
+                </Button>
+                {blockedByCatalogError && (
+                  <Button size="xs" variant="subtle" onClick={handleClearBlockedLocation}>
+                    Retirar filtro de ubicación
+                  </Button>
+                )}
+              </Group>
             }
           >
-            {locationsError} Puedes seguir buscando por SKU y filtrando por estado.
+            {locationsError}{" "}
+            {blockedByCatalogError
+              ? "La consulta de saldos quedó en pausa hasta validar o retirar la ubicación pendiente."
+              : "Puedes seguir buscando por SKU y filtrando por estado."}
           </FeedbackAlert>
         )}
         <StockFilters
@@ -249,7 +337,7 @@ export function StockControlPage() {
         <EntityTable
           caption="Tabla de inventario por SKU y ubicación física"
           columns={columns}
-          rows={items}
+          rows={blockedByCatalogError ? [] : items}
           rowKey={(row) => JSON.stringify([row.sku, row.locationId])}
           state={tableState}
           empty={{
