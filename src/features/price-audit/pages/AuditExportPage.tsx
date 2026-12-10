@@ -174,7 +174,7 @@ function AuditExportFlow({
             )}
             {exportation.exportOutcomeUncertain && !id && (
               <FeedbackAlert semantic="warning" title="Solicitud pendiente de reconciliación">
-                Ya se envió una solicitud con estos filtros y no se confirmó su resultado. No vuelvas a enviarla. Revisa el historial de exportaciones con la hora aproximada; el contrato no ofrece búsqueda por correlación para recuperar automáticamente la referencia.
+                No pudimos confirmar una solicitud anterior con estos filtros. No la repitas. Pide a soporte que revise la fecha aproximada, el formato y los filtros. Si se generó un archivo, podrás recuperarlo con su referencia de exportación.
               </FeedbackAlert>
             )}
             {!id && !job && (

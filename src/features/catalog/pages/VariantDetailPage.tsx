@@ -31,7 +31,7 @@ import {
   StatusBadge,
 } from "../../../components/shared";
 import { useVariantDetail } from "../hooks/useVariantDetail";
-import { formatAttributeValue } from "../services/catalogPresentation";
+import { formatAttributeValue, preparationStatusLabel } from "../services/catalogPresentation";
 import { VariantDeactivationDialog } from "../components/VariantDeactivationDialog";
 import { VariantReactivationDialog } from "../components/VariantReactivationDialog";
 import { VariantActivationDialog } from "../components/VariantActivationDialog";
@@ -184,7 +184,7 @@ export function VariantDetailPage() {
                   {variant.status}
                 </StatusBadge>
                 <StatusBadge semantic={prepSemantic}>
-                  Inventario: {variant.inventoryStatus}
+                  Inventario: {preparationStatusLabel(variant.inventoryStatus)}
                 </StatusBadge>
               </Group>
               <Text size="xs" c="dimmed" mt={4}>
@@ -356,7 +356,7 @@ export function VariantDetailPage() {
                     <Text size="xs" c="dimmed">
                       Estado en Inventario:
                     </Text>
-                    <StatusBadge semantic={prepSemantic}>{variant.inventoryStatus}</StatusBadge>
+                    <StatusBadge semantic={prepSemantic}>{preparationStatusLabel(variant.inventoryStatus)}</StatusBadge>
                   </Group>
                   <Text size="xs" c="dimmed">
                     {variant.inventoryStatus === "COMPLETED"
