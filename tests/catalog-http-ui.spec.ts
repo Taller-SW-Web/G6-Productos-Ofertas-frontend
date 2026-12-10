@@ -62,7 +62,7 @@ test("UI API: lectura administrativa bloqueada conserva preparación independien
   await expect(page.getByRole("heading", { name: "Preparación del producto" })).toBeVisible();
   await expect(page.getByText("Estado administrativo no disponible", { exact: true })).toBeVisible();
   await expect(page.getByText("Pricing: En preparación", { exact: true })).toBeVisible();
-  await expect(page.getByText("Inventario: Rechazado", { exact: true })).toBeVisible();
+  await expect(page.getByText("Inventario: Preparación no completada. Consulta el detalle", { exact: true })).toBeVisible();
   await expect(page.getByText("404 - Producto inexistente", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Reintentar preparación/ })).toHaveCount(0);
   if (process.env.G6_H5_DISABLE_SCREENSHOTS !== "1")
@@ -100,7 +100,7 @@ test("UI Catalog: HTTP 202 comunica admisión y conserva PENDING hasta consultar
   });
 
   await page.goto(`/tests/harness/catalog-http.html?path=/productos/${productId}/preparacion`);
-  await expect(page.getByText("Pricing: Rechazado", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pricing: Preparación no completada. Consulta el detalle", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Reintentar preparación de Pricing" }).click();
   await expect(page.getByText("Solicitud admitida. Consulte la preparación para conocer el resultado final.", { exact: true })).toBeVisible();
   await expect(page.getByText("Pricing: En preparación", { exact: true })).toBeVisible();

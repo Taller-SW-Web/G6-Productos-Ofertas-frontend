@@ -51,7 +51,7 @@ export function preparationStatusLabel(status: string | null | undefined): strin
     case "PENDING":
       return "En preparación";
     case "REJECTED":
-      return "Preparación no completada. Consulta el detalle de inventario";
+      return "Preparación no completada. Consulta el detalle";
     case "IN_PROGRESS": case "PROCESSING": return "En proceso";
     default: return "Preparación pendiente de confirmar";
   }
