@@ -12,6 +12,9 @@ export function useCreateCharacteristic() {
   const [phase, setPhase] = useState<CreateCharacteristicPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [creado, setCreado] = useState<CharacteristicCreateResult | null>(null);
+  // Distingue cada alta confirmada para que un resultado repetido vuelva a
+  // notificarse tras un descarte.
+  const [secuencia, setSecuencia] = useState(0);
   const [pendingInput, setPendingInput] = useState<CharacteristicCreateInput | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -29,6 +32,7 @@ export function useCreateCharacteristic() {
         if (controller.signal.aborted) return;
         setCreado(result);
         setPendingInput(null);
+        setSecuencia((actual) => actual + 1);
         setPhase("creado");
       },
       (err: unknown) => {
@@ -59,17 +63,17 @@ export function useCreateCharacteristic() {
           unidad: detail?.unidad ?? matches[0].unidad,
           ...(detail?.valores ? { valores: detail.valores } : {}),
         });
-        setPendingInput(null); setPhase("creado");
+        setPendingInput(null); setSecuencia((actual) => actual + 1); setPhase("creado");
       } else setError(matches.length > 1 ? "La consulta encontró varias características coincidentes; la mutación sigue protegida." : "No se encontró una coincidencia en Taxonomía. El resultado sigue incierto y no se reenviará.");
     } catch (err) { setError(err instanceof Error ? err.message : "No se pudo reconciliar la característica."); }
   };
 
-  const reiniciar = () => {
+  const cerrarResultado = () => {
     controllerRef.current?.abort();
     setError(null);
     setCreado(null);
     setPhase("idle");
   };
 
-  return { phase, error, creado, crear, reiniciar, reconciliar };
+  return { phase, error, creado, secuencia, crear, cerrarResultado, reconciliar };
 }

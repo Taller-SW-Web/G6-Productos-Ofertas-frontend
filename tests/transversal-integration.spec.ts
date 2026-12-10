@@ -28,7 +28,7 @@ test.describe("P0 — Integración transversal completa de módulos con persiste
     await page.getByRole("button", { name: "Guardar borrador" }).click();
 
     await expect(page).toHaveURL(/\/productos\/PROD-.*\/preparacion/);
-    await expect(page.getByText("Borrador guardado.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Borrador guardado", { exact: true })).toBeVisible();
 
     // 2. Verificar identidad en Pricing
     await page.goto("/precios");

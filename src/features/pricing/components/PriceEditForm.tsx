@@ -16,6 +16,7 @@ import {
   FormErrorSummary,
   FeedbackAlert,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { tokens } from "../../../theme/tokens";
 import { usePriceEdit } from "../hooks/usePriceEdit";
@@ -63,6 +64,7 @@ export function PriceEditForm({
     edit.change({ ...edit.draft, [field]: value });
   }
   const failure = edit.mutation.error;
+  const successNotice = useDismissibleValue(edit.mutation.result);
   const offerGroupError =
     edit.draft.offerAction === "ESTABLECER" ? undefined : edit.errors.offer;
   return (
@@ -72,8 +74,12 @@ export function PriceEditForm({
         busy={edit.mutation.busy || edit.refresh.busy}
       />
       <PriceSummary price={edit.mutation.result ?? edit.readPrice} />
-      {edit.mutation.result && (
-        <FeedbackAlert semantic="success" title="Precio actualizado">
+      {edit.mutation.result && successNotice.visible && (
+        <FeedbackAlert
+          semantic="success"
+          title="Precio actualizado"
+          onDismiss={successNotice.dismiss}
+        >
           La respuesta confirmó la versión {edit.mutation.result.version}.{" "}
           <Link to={back}>Consultar el precio vigente</Link>.
         </FeedbackAlert>

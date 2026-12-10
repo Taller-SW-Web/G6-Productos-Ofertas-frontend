@@ -5,6 +5,7 @@ import { Stack } from "@mantine/core";
 import {
   FeedbackAlert,
   UnsavedChangesModal,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { ThresholdConfigForm } from "../components/ThresholdConfigForm";
 import { ThresholdsLoading } from "../components/ThresholdsLayout";
@@ -36,6 +37,9 @@ export function ThresholdsPage() {
 
   const guard = useUnsavedChangesGuard(formDirty, saving);
   const { items: stockItems } = useInventoryStock({} as StockFiltersQuery);
+  // Solo se descarta la confirmación de una escritura acreditada. El resultado
+  // incierto o el error de la operación permanecen visibles.
+  const dismissibleFeedback = useDismissibleValue(feedback);
 
   return (
     <>
@@ -61,8 +65,16 @@ export function ThresholdsPage() {
           </FeedbackAlert>
         )}
 
-        {feedback && (
-          <FeedbackAlert semantic={feedback.semantic} title={feedback.title}>
+        {feedback && dismissibleFeedback.visible && (
+          <FeedbackAlert
+            semantic={feedback.semantic}
+            title={feedback.title}
+            onDismiss={
+              feedback.semantic === "success"
+                ? dismissibleFeedback.dismiss
+                : undefined
+            }
+          >
             {feedback.message}
           </FeedbackAlert>
         )}

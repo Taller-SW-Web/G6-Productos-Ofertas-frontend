@@ -11,15 +11,21 @@ export type CategoryDetailState =
 export function useCategoryDetail(id: string): {
   state: CategoryDetailState;
   reload: () => void;
+  refreshing: boolean;
 } {
   const [state, setState] = useState<CategoryDetailState>({ status: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
+  // Una recarga conserva el detalle anterior mientras llega la lectura nueva.
+  // Así la pantalla no se desmonta ni pierde avisos de operaciones ya
+  // confirmadas (por ejemplo, una reactivación).
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     void categoryService.obtener(id, controller.signal).then(
       (detalle) => {
         if (controller.signal.aborted) return;
+        setRefreshing(false);
         if (detalle) {
           setState({ status: "success", detalle });
         } else {
@@ -28,6 +34,7 @@ export function useCategoryDetail(id: string): {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        setRefreshing(false);
         setState({
           status: "error",
           message:
@@ -40,7 +47,10 @@ export function useCategoryDetail(id: string): {
     return () => controller.abort();
   }, [id, reloadToken]);
 
-  const reload = useCallback(() => { setState({ status: "loading" }); setReloadToken((token) => token + 1); }, []);
+  const reload = useCallback(() => {
+    setRefreshing(true);
+    setReloadToken((token) => token + 1);
+  }, []);
 
-  return { state, reload };
+  return { state, reload, refreshing };
 }

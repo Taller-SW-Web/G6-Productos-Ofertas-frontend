@@ -2,6 +2,8 @@ export { PageHeader } from "./PageHeader";
 export { SectionCard } from "./SectionCard";
 export { StatusBadge } from "./StatusBadge";
 export { FeedbackAlert } from "./FeedbackAlert";
+export { useDismissibleLocationState } from "./useDismissibleLocationState";
+export { useDismissibleValue } from "./useDismissibleValue";
 export { ContextNote } from "./ContextNote";
 export { EmptyState } from "./EmptyState";
 export { SearchField } from "./SearchField";

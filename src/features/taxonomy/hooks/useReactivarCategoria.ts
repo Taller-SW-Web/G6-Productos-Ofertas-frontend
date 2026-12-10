@@ -11,6 +11,9 @@ export type ReactivarState =
 
 export function useReactivarCategoria() {
   const [state, setState] = useState<ReactivarState>({ status: "idle" });
+  // Identifica cada intento para que una reactivación posterior vuelva a
+  // notificarse aunque el resultado sea equivalente.
+  const [secuencia, setSecuencia] = useState(0);
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -28,6 +31,7 @@ export function useReactivarCategoria() {
             ? { status: "reactivada", result }
             : { status: "bloqueada", result },
         );
+        setSecuencia((actual) => actual + 1);
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -38,6 +42,7 @@ export function useReactivarCategoria() {
               ? error.message
               : "No se pudo reactivar la categoría.",
         });
+        setSecuencia((actual) => actual + 1);
       },
     );
   };
@@ -47,5 +52,5 @@ export function useReactivarCategoria() {
     setState({ status: "idle" });
   };
 
-  return { state, reactivar, reiniciar };
+  return { state, secuencia, reactivar, reiniciar };
 }

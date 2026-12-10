@@ -6,6 +6,7 @@ import {
   FeedbackAlert,
   PageHeader,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { useCreateCharacteristic } from "../hooks/useCreateCharacteristic";
 import { characteristicConfigDefaults } from "../services/characteristicRepository";
@@ -26,7 +27,17 @@ const tipos: { value: CharacteristicType; label: string }[] = [
 export function CharacteristicCreatePage() {
   const navigate = useNavigate();
 
-  const { phase, error, creado, crear, reiniciar, reconciliar } = useCreateCharacteristic();
+  const {
+    phase,
+    error,
+    creado,
+    secuencia,
+    crear,
+    cerrarResultado,
+    reconciliar,
+  } = useCreateCharacteristic();
+
+  const creada = useDismissibleValue(creado, secuencia);
 
   const [nombre, setNombre] = useState("");
   const [tipo, setTipo] = useState<CharacteristicType>("TEXTO");
@@ -91,7 +102,7 @@ export function CharacteristicCreatePage() {
     setValorError(null);
     setNombreError(null);
     setUnidadError(null);
-    reiniciar();
+    cerrarResultado();
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -124,6 +135,37 @@ export function CharacteristicCreatePage() {
 
   const guardando = phase === "guardando";
 
+  const contenidoCreada = creado ? (
+    <Stack gap="xs">
+      <Text size="sm">
+        {`Se creó «${creado.nombre}» de tipo ${etiquetaTipoCaracteristica[creado.tipo]} en estado Activo.`}
+      </Text>
+      {creado.tipo === "LISTA" && creado.valores && creado.valores.length > 0 && (
+        <Group gap="xs" aria-label="Valores iniciales confirmados">
+          <Text size="xs" fw={600}>
+            Valores confirmados:
+          </Text>
+          {creado.valores.map((item) => (
+            <Badge key={item.valorId} variant="light">
+              {item.nombre}
+            </Badge>
+          ))}
+        </Group>
+      )}
+    </Stack>
+  ) : null;
+
+  const accionesCreada = creado ? (
+    <Group gap="sm">
+      <Button onClick={() => navigate("/caracteristicas")}>
+        Volver al listado
+      </Button>
+      <Button variant="outline" onClick={reiniciarFormulario}>
+        Crear otra característica
+      </Button>
+    </Group>
+  ) : null;
+
   return (
     <>
       <PageHeader
@@ -135,39 +177,24 @@ export function CharacteristicCreatePage() {
         ]}
       />
       <Stack gap="lg">
-        {creado ? (
+        {creado && creada.visible ? (
           <FeedbackAlert
             semantic="success"
             title="Característica creada"
-            actions={
-              <Group gap="sm">
-                <Button onClick={() => navigate("/caracteristicas")}>
-                  Volver al listado
-                </Button>
-                <Button variant="outline" onClick={reiniciarFormulario}>
-                  Crear otra característica
-                </Button>
-              </Group>
-            }
+            onDismiss={creada.dismiss}
+            actions={accionesCreada}
           >
-            <Stack gap="xs">
-              <Text size="sm">
-                {`Se creó «${creado.nombre}» de tipo ${etiquetaTipoCaracteristica[creado.tipo]} en estado Activo.`}
-              </Text>
-              {creado.tipo === "LISTA" && creado.valores && creado.valores.length > 0 && (
-                <Group gap="xs" aria-label="Valores iniciales confirmados">
-                  <Text size="xs" fw={600}>
-                    Valores confirmados:
-                  </Text>
-                  {creado.valores.map((item) => (
-                    <Badge key={item.valorId} variant="light">
-                      {item.nombre}
-                    </Badge>
-                  ))}
-                </Group>
-              )}
-            </Stack>
+            {contenidoCreada}
           </FeedbackAlert>
+        ) : creado ? (
+          <SectionCard
+            title="Comprobante de creación"
+          >
+            <Stack gap="sm">
+              {contenidoCreada}
+              {accionesCreada}
+            </Stack>
+          </SectionCard>
         ) : (
           <>
             <SectionCard

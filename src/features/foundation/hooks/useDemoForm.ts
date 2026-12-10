@@ -62,6 +62,7 @@ export function useDemoForm() {
     confirmed,
     review,
     confirm,
+    dismissConfirmed: () => setConfirmed(false),
     cancel: () => {
       if (!submitting) setOpened(false);
     },

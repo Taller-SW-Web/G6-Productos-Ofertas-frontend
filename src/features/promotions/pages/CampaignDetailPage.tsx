@@ -16,6 +16,7 @@ import {
   PageSkeleton,
   SectionCard,
   StatusBadge,
+  useDismissibleLocationState,
 } from "../../../components/shared";
 import { AdministrationStateDialog } from "../components/AdministrationStateDialog";
 import { CampaignScope } from "../components/CampaignScope";
@@ -44,6 +45,7 @@ export function CampaignDetailPage({
   const trigger = useRef<HTMLButtonElement>(null),
     location = useLocation(),
     navigate = useNavigate();
+  const savedNotice = useDismissibleLocationState("saved");
   const read = useCallback(
     (signal: AbortSignal) =>
       services.campaigns.read(promotionId, signal),
@@ -95,15 +97,15 @@ export function CampaignDetailPage({
       />
       <Stack gap="lg">
         <PromotionDataNotice kind="campaign-detail" />
-        {location.state?.saved && (
+        {savedNotice.visible && (
           location.state?.reconciled
             ? <FeedbackAlert semantic="warning" title="Estado final conciliado">La lectura administrativa coincide con los campos esperados. Esto acredita el estado observado, no que la solicitud anterior haya sido su causa.</FeedbackAlert>
-            : <FeedbackAlert semantic="success" title="Promoción guardada">La configuración fue confirmada.</FeedbackAlert>
+            : <FeedbackAlert semantic="success" title="Promoción guardada" onDismiss={savedNotice.dismiss}>La configuración fue confirmada.</FeedbackAlert>
         )}
         {updated && (
           statusReconciled
             ? <FeedbackAlert semantic="warning" title="Estado final conciliado">El estado solicitado se observa en la lectura administrativa; no se atribuye a la petición original. Los pedidos históricos no se modifican.</FeedbackAlert>
-            : <FeedbackAlert semantic="success" title="Estado actualizado">El cambio fue confirmado. Los pedidos históricos no se modifican.</FeedbackAlert>
+            : <FeedbackAlert semantic="success" title="Estado actualizado" onDismiss={() => setUpdated(false)}>El cambio fue confirmado. Los pedidos históricos no se modifican.</FeedbackAlert>
         )}
         {state.status === "loading" && !record && (
           <PageSkeleton variant="campaign" withHeader={false} label="Cargando promoción…" />
