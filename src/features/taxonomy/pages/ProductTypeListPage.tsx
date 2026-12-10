@@ -16,7 +16,6 @@ import { useProductTypeList } from "../hooks/useProductTypeList";
 import { estadoSemantic } from "../services/estadoSemantic";
 import type { ProductTypeListItem } from "../types";
 import { useMockStateRevision } from "../../shared/useMockStateRevision";
-import { ProductTypeAttributeCount } from "../components/ProductTypeAttributeCount";
 
 export function ProductTypeListPage() {
   const navigate = useNavigate();
@@ -68,9 +67,7 @@ export function ProductTypeListPage() {
       header: "Características",
       width: 160,
       render: (item) => (
-        item.caracteristicasAsignadas === null
-          ? <ProductTypeAttributeCount key={`${item.tipoProductoId}:${item.schemaVersion}:${revision}`} id={item.tipoProductoId} />
-          : <Text size="sm">{item.limiteCaracteristicas === null ? `${item.caracteristicasAsignadas}` : `${item.caracteristicasAsignadas} de ${item.limiteCaracteristicas}`}</Text>
+        <Text size="sm">{item.caracteristicasAsignadas === null ? "Conteo no disponible" : `${item.caracteristicasAsignadas} ${item.caracteristicasAsignadas === 1 ? "asociada" : "asociadas"}`}</Text>
       ),
     },
     {
@@ -87,11 +84,9 @@ export function ProductTypeListPage() {
       align: "right",
       render: (item) => (
           <ActionIcon
-            aria-label={`${mode === "api" ? "Ver esquema" : "Ver detalle"} de ${item.nombre}`}
-            title={mode === "api" ? "Ver esquema" : "Ver detalle"}
-            onClick={() => navigate(mode === "api"
-              ? `/tipos-producto/${encodeURIComponent(item.tipoProductoId)}/esquema`
-              : `/tipos-producto/${encodeURIComponent(item.tipoProductoId)}`)}
+            aria-label={`Ver detalle de ${item.nombre}`}
+            title="Ver detalle"
+            onClick={() => navigate(`/tipos-producto/${encodeURIComponent(item.tipoProductoId)}`)}
           >
             <IconEye size={16} stroke={2} aria-hidden="true" />
           </ActionIcon>

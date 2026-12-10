@@ -25,6 +25,13 @@ const page = (
 afterEach(() => vi.restoreAllMocks());
 
 describe("listado HTTP de tipos de producto", () => {
+  it("usa el conteo agregado sin consultar esquemas por fila", async () => {
+    const request = vi.fn().mockResolvedValue(page(1, [{ ...row("type-1"), caracteristicasAsignadas: 2 }, { ...row("type-2"), caracteristicasAsignadas: 0 }], 2));
+    const result = await createHttpProductTypeAdapter({ request }).list();
+    expect(result.items.map(item => item.caracteristicasAsignadas)).toEqual([2, 0]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]![0]).not.toContain("/caracteristicas");
+  });
   it("mapea elementos contractuales sin inventar conteos ni límites", async () => {
     const request = vi.fn().mockResolvedValue(page(1, [row("type-1")], 1));
     const result = await createHttpProductTypeAdapter({ request }).list();

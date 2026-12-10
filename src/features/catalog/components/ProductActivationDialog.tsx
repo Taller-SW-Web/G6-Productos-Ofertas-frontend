@@ -1,5 +1,6 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { useContext, useEffect, useState } from "react";
-import { Alert, Badge, Group, List, Stack, Text, ThemeIcon } from "@mantine/core";
+import {  Badge, Group, List, Stack, Text, ThemeIcon  } from "@mantine/core";
 import { IconAlertCircle, IconAlertTriangle, IconCheck, IconClock, IconX } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
 import { ImageAvailabilityError } from "./ImageAvailabilityError";

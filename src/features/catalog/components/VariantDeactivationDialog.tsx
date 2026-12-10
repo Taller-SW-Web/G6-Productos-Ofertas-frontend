@@ -1,4 +1,5 @@
-import { Alert, Badge, Group, Stack, Text } from "@mantine/core";
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
+import {  Badge, Group, Stack, Text  } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
 import type {

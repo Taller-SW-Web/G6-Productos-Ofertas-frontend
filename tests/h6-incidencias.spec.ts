@@ -24,7 +24,7 @@ test.describe("Cierre integral H6 — Verificación E2E en 1440x900", () => {
     await expect(page.getByRole("link", { name: "Exportar catálogo completo" })).toBeVisible();
 
     await page.goto("/carga-masiva/descargas");
-    await expect(page.getByText("Plantillas de importación (v2)")).toBeVisible();
+    await expect(page.getByText("Plantillas de importación")).toBeVisible();
     await page.getByRole("radio", { name: "Vacía (solo encabezados)" }).check();
     await expect(
       page.getByRole("button", { name: "Descargar CSV vacío", exact: true }),

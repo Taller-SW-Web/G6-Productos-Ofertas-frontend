@@ -1,8 +1,8 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ActionIcon,
-  Alert,
   Badge,
   Box,
   Button,
@@ -13,7 +13,7 @@ import {
   Select,
   Table,
   Text,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconAlertCircle,
   IconCheck,

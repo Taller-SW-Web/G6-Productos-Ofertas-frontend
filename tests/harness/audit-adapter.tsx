@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { createHttpAuditRepository } from "../../src/features/price-audit/adapters/httpAuditRepository";
 import { MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import "@fontsource/inter/latin-400.css";
@@ -37,7 +38,7 @@ const runtime = await createAuditRuntime("api", {
   api:
     params.get("missing") === "1"
       ? undefined
-      : async () => createAlternateAuditRepository(control),
+      : async () => params.get("http") === "1" ? createHttpAuditRepository({ request: (path, init) => fetch(path, init) }) : createAlternateAuditRepository(control),
 });
 const pricing = await createPricingRuntime("api");
 history.replaceState(null, "", params.get("path") ?? "/precios/auditoria");

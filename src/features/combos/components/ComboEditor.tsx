@@ -1,5 +1,6 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Group, NumberInput, Pagination, Select, Table, Text, TextInput, Textarea } from "@mantine/core";
+import {  Button, Group, NumberInput, Pagination, Select, Table, Text, TextInput, Textarea  } from "@mantine/core";
 import { IconInfoCircle, IconTrash } from "@tabler/icons-react";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 import { ConfirmDialog, FeedbackAlert, SectionCard } from "../../../components/shared";

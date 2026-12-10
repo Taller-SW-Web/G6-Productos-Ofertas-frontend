@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useAuthSession } from "../../../app/config/useAuthSession";
+import { canAdminister } from "../../auth/authorization";
+import { useContext } from "react";
+import { DataModeContext } from "../../../app/config/DataModeContext";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 import { IconPlus, IconPower, IconRefresh } from "@tabler/icons-react";
@@ -24,6 +28,7 @@ import type { ProductTypeAssociation } from "../types";
 
 export function ProductTypeDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { view } = useAuthSession();
   if (!id) {
     return (
       <FeedbackAlert semantic="error" title="Tipo de producto no encontrado">
@@ -31,11 +36,14 @@ export function ProductTypeDetailPage() {
       </FeedbackAlert>
     );
   }
-  return <ProductTypeDetailContent key={id} id={id} />;
+  return <ProductTypeDetailContent key={`${id}:${view.user?.id ?? "anonymous"}`} id={id} />;
 }
 
 function ProductTypeDetailContent({ id }: { id: string }) {
   const navigate = useNavigate();
+  const { view } = useAuthSession();
+  const mode = useContext(DataModeContext);
+  const canManage = mode !== "api" || canAdminister(view.user);
   const { state, reload } = useProductTypeDetail(id);
   const desasociar = useDesasociarCaracteristica(id, (result) => {
     if (result.resultado === "exito") reload();
@@ -117,7 +125,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
             aria-label={`Condición obligatoria de ${asoc.caracteristica?.nombre ?? `ID ${asoc.caracteristicaId} · detalles no disponibles`}`}
             checked={asoc.obligatoria}
             disabled={
-              !tipoActivo || obligatoriedad.state.status === "enviando"
+              !canManage || !tipoActivo || obligatoriedad.state.status === "enviando"
             }
             onChange={(event) =>
               obligatoriedad.enviar(
@@ -138,7 +146,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
       width: 120,
       align: "right",
       render: (asoc) =>
-        tipoActivo ? (
+        canManage && tipoActivo ? (
           <Button
             variant="outline"
             size="xs"
@@ -166,6 +174,16 @@ function ProductTypeDetailContent({ id }: { id: string }) {
     desactivar.state.result.resultado === "pendiente"
       ? desactivar.state.result.operacionId
       : undefined;
+  const { seguimiento: seguimientoDesactivar, consultarEstado: consultarDesactivacion } = desactivar;
+  useEffect(() => {
+    if (!desactivarPendiente || seguimientoDesactivar.status === "consultando" ||
+      (seguimientoDesactivar.status === "success" && seguimientoDesactivar.result.estado !== "pendiente") ||
+      seguimientoDesactivar.status === "error") return;
+    const timer = setTimeout(() => consultarDesactivacion(desactivarPendiente, (result) => {
+      if (result.estado === "confirmada") reload();
+    }), 2000);
+    return () => clearTimeout(timer);
+  }, [desactivarPendiente, seguimientoDesactivar, consultarDesactivacion, reload]);
   const obligatoriedadSuccess =
     obligatoriedad.state.status === "success" ? obligatoriedad.state : undefined;
   const caracteristicaActualizada = obligatoriedadSuccess
@@ -570,7 +588,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
                 <StatusBadge semantic="neutral">
                   v{detalle.schemaVersion}
                 </StatusBadge>
-                {tipoActivo && (
+                {canManage && tipoActivo && (
                   <Button
                     variant="outline"
                     leftSection={
@@ -584,12 +602,13 @@ function ProductTypeDetailContent({ id }: { id: string }) {
                     Asociar característica
                   </Button>
                 )}
-                {tipoActivo ? (
+                {canManage && detalle.estado !== "Verificando baja" && (tipoActivo ? (
                   <Button
                     variant="outline"
                     leftSection={
                       <IconPower size={16} stroke={2} aria-hidden="true" />
                     }
+                    disabled={desactivar.state.status === "enviando" || Boolean(desactivarPendiente)}
                     onClick={() => setConfirmDesactivar(true)}
                   >
                     Desactivar tipo
@@ -604,7 +623,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
                   >
                     Reactivar tipo
                   </Button>
-                )}
+                ))}
               </Group>
             }
           >

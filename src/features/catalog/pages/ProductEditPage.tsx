@@ -170,8 +170,10 @@ function ProductEditFormContent({
     allowExitRef.current = guard.allowNavigation;
   }, [guard.allowNavigation]);
 
+  const focusedAttempt = useRef(0);
   useEffect(() => {
-    if (validationAttempt === 0) return;
+    if (validationAttempt === 0 || focusedAttempt.current === validationAttempt) return;
+    focusedAttempt.current = validationAttempt;
     focusFirstFormError(formRef.current, errors, EDIT_FIELD_ORDER);
   }, [validationAttempt, errors]);
 
@@ -230,7 +232,10 @@ function ProductEditFormContent({
           </Button>
         </FeedbackAlert>
       )}
-      <form ref={formRef} noValidate onSubmit={handleSubmit}>
+      <form ref={formRef} noValidate onKeyDown={(event) => {
+        // Enter in an editable input must not implicitly submit and move focus.
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) event.preventDefault();
+      }} onSubmit={handleSubmit}>
         <Stack gap="xl">
           <ProductFormFields
             formData={formData}

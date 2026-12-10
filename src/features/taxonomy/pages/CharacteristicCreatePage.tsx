@@ -1,3 +1,4 @@
+import classes from "./CharacteristicCreatePage.module.css";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ActionIcon, Badge, Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
@@ -160,7 +161,7 @@ export function CharacteristicCreatePage() {
                     Valores confirmados:
                   </Text>
                   {creado.valores.map((item) => (
-                    <Badge key={item.valorId} variant="light">
+                    <Badge key={item.valorId} variant="default" classNames={{ root: classes.valueBadge, label: classes.valueLabel }}>
                       {item.nombre}
                     </Badge>
                   ))}
@@ -222,14 +223,15 @@ export function CharacteristicCreatePage() {
                   )}
                   {tipo === "LISTA" && (
                     <Stack gap="xs">
-                      <Group align="flex-end" gap="sm" wrap="nowrap">
+                      <Text component="label" htmlFor="initial-characteristic-value" size="sm" fw={500}>Valores permitidos iniciales *</Text>
+                      <Text id="initial-value-help" size="xs" c="dimmed">{`Agrega al menos un valor y ordénalos antes de guardar (máximo ${characteristicConfigDefaults.maxValoresLista ?? 50}).`}</Text>
+                      <div className={classes.valueRow}>
                         <TextInput
                           style={{ flex: 1 }}
-                          label="Valores permitidos iniciales"
-                          withAsterisk
-                          description={`Agrega al menos un valor y ordénalos antes de guardar (máximo ${characteristicConfigDefaults.maxValoresLista ?? 50}).`}
+                          id="initial-characteristic-value"
+                          aria-describedby="initial-value-help initial-value-error"
                           value={nuevoValor}
-                          error={valorError}
+                          error={Boolean(valorError)}
                           placeholder="Ej. Rojo, Verde, Azul"
                           disabled={guardando}
                           onChange={(event) => {
@@ -252,12 +254,13 @@ export function CharacteristicCreatePage() {
                         >
                           Agregar valor
                         </Button>
-                      </Group>
+                      </div>
+                      {valorError && <Text id="initial-value-error" size="xs" c="red" role="alert">{valorError}</Text>}
                       {valores.length > 0 ? (
                         <Stack gap="xs">
                           {valores.map((val, idx) => (
                             <Group key={val} gap="xs" align="center">
-                              <Badge variant="light" size="lg">
+                              <Badge variant="default" size="lg" classNames={{ root: classes.valueBadge, label: classes.valueLabel }}>
                                 {`${idx + 1}. ${val}`}
                               </Badge>
                               <ActionIcon

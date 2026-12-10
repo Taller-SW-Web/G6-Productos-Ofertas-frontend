@@ -151,7 +151,7 @@ export const componentDefaults = {
     classNames: { table: classes.table, th: classes.th, td: classes.td },
   }),
   Pagination: Pagination.extend({
-    defaultProps: { size: 32, radius: "sm", gap: 8 },
+    defaultProps: { size: "sm", radius: "sm", gap: 4 },
     classNames: { control: classes.pagination },
   }),
   Modal: Modal.extend({

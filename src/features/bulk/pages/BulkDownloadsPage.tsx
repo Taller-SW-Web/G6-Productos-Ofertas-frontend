@@ -143,7 +143,7 @@ export function BulkDownloadsPage() {
 
         {/* Template Downloads Section */}
         <SectionCard
-          title="Plantillas de importación (v2)"
+          title="Plantillas de importación"
           description="Estructura oficial con las 16 columnas obligatorias: descargable vacía o como plantilla ilustrativa (requiere completar los UUIDs de Taxonomía)"
         >
           <Stack gap="md">

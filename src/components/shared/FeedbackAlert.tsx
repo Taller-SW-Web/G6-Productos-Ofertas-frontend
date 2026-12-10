@@ -1,5 +1,6 @@
+import { DismissibleAlert as Alert } from "./DismissibleAlert";
 import type { ReactNode } from "react";
-import { Alert, Box } from "@mantine/core";
+import {  Box  } from "@mantine/core";
 import {
   IconAlertCircle,
   IconAlertTriangle,

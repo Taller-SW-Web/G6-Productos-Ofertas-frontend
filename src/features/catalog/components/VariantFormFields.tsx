@@ -1,5 +1,5 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import {
-  Alert,
   Badge,
   Box,
   Button,
@@ -11,7 +11,7 @@ import {
   Stack,
   Text,
   TextInput,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconAlertCircle,
   IconCoins,
