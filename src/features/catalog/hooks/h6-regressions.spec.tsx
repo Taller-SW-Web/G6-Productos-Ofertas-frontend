@@ -917,7 +917,7 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
       </DataModeContext.Provider>,
     );
     expect(
-      await screen.findByText(/Sin verificar — reemplaza con imagen subida/i),
+      await screen.findByText(/Sube una imagen válida para completar este requisito/i),
     ).toBeTruthy();
     expect(screen.queryByText(/^Verificada$/i)).toBeNull();
     expect(getVariantById).toHaveBeenCalledWith(
@@ -944,7 +944,7 @@ describe("Cierre integral H6 — Regresiones unitarias y de componentes", () => 
       </DataModeContext.Provider>,
     );
     expect(
-      await screen.findByText(/Sin verificar — reemplaza con imagen subida/i),
+      await screen.findByText(/Sube una imagen válida para completar este requisito/i),
     ).toBeTruthy();
     expect(screen.queryByText(/^Verificada$/i)).toBeNull();
   });
