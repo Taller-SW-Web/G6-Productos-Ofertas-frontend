@@ -6,6 +6,7 @@ import {
   NumberInput,
   Select,
   Stack,
+  Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
@@ -14,6 +15,7 @@ import {
   PageHeader,
   PageSkeleton,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { useCategoryDetail } from "../hooks/useCategoryDetail";
 import { useCategoryTree } from "../hooks/useCategoryTree";
@@ -95,10 +97,16 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
     phase,
     error,
     resultado,
+    secuencia,
     isUnknownIntent,
     actualizar,
     reconciliar,
+    reconciliarUltimo,
+    cerrarResultado,
   } = useUpdateCategory();
+
+  // La X solo oculta la confirmación; el resultado y el bloqueo se conservan.
+  const confirmacion = useDismissibleValue(resultado, secuencia);
 
   const [nombre, setNombre] = useState(detalle.nombre);
   const [padreId, setPadreId] = useState<string | null>(detalle.padreId ?? null);
@@ -106,6 +114,7 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
   const [orden, setOrden] = useState<number | string>(detalle.orden ?? "");
   const [ordenDirty, setOrdenDirty] = useState(false);
   const [nombreError, setNombreError] = useState<string | null>(null);
+  const [reconciliando, setReconciliando] = useState(false);
 
   const parsedOrden = parseNonNegativeOrder(orden);
   const ordenError =
@@ -139,27 +148,88 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
     });
   };
 
+  const requiereLectura = Boolean(resultado?.actualizadaSinLectura);
+
+  const mensajeResultado = resultado
+    ? `Se actualizaron los datos de «${resultado.nombre}». El slug se administra por separado en SEO.`
+    : null;
+
+  // Inicia otra edición de forma explícita. La X del aviso nunca llega aquí.
+  const editarDeNuevo = () => {
+    if (resultado) {
+      setNombre(resultado.nombre);
+      setPadreId(resultado.padreId ?? null);
+      setDescripcion(resultado.descripcion ?? "");
+      setOrden(resultado.orden ?? "");
+    }
+    setOrdenDirty(false);
+    setNombreError(null);
+    cerrarResultado();
+  };
+
+  const accionesResultado = resultado ? (
+    <Group gap="sm">
+      <Button onClick={() => navigate(`/categorias/${resultado.id}`)}>
+        Ver categoría
+      </Button>
+      <Button variant="outline" onClick={() => navigate("/categorias")}>
+        Volver al árbol
+      </Button>
+      <Button variant="subtle" onClick={() => editarDeNuevo()}>
+        Editar de nuevo
+      </Button>
+    </Group>
+  ) : null;
+
+  const handleReconciliarLectura = async () => {
+    setReconciliando(true);
+    try {
+      await reconciliarUltimo();
+    } finally {
+      setReconciliando(false);
+    }
+  };
+
   return (
     <>
       {resultado ? (
-        <FeedbackAlert
-          semantic="success"
-          title="Categoría actualizada"
-          actions={
-            <Group gap="sm">
-              <Button onClick={() => navigate(`/categorias/${resultado.id}`)}>
-                Ver categoría
+        requiereLectura ? (
+          <FeedbackAlert
+            semantic="warning"
+            title="Cambios confirmados, lectura pendiente"
+            actions={
+              <Button
+                loading={reconciliando}
+                onClick={() => void handleReconciliarLectura()}
+              >
+                Reconciliar lectura
               </Button>
-              <Button variant="outline" onClick={() => navigate("/categorias")}>
-                Volver al árbol
-              </Button>
-            </Group>
-          }
-        >
-          {resultado.actualizadaSinLectura
-            ? `Se confirmó el cambio de «${resultado.nombre}», pero no se pudo actualizar la lectura. Refresca o abre el detalle para reconciliarlo antes de otra modificación. El slug se administra por separado en SEO.`
-            : `Se actualizaron los datos de «${resultado.nombre}». El slug se administra por separado en SEO.`}
-        </FeedbackAlert>
+            }
+          >
+            <Stack gap="sm">
+              <Text size="sm">
+                {`Se confirmó el cambio de «${resultado.nombre}», pero no se pudo actualizar la lectura. El formulario permanece bloqueado para no reenviar una operación ya confirmada; reconcilia el detalle antes de otra modificación. El slug se administra por separado en SEO.`}
+              </Text>
+              {error && <Text size="sm">{error}</Text>}
+            </Stack>
+          </FeedbackAlert>
+        ) : confirmacion.visible ? (
+          <FeedbackAlert
+            semantic="success"
+            title="Categoría actualizada"
+            onDismiss={confirmacion.dismiss}
+            actions={accionesResultado}
+          >
+            {mensajeResultado}
+          </FeedbackAlert>
+        ) : (
+          <SectionCard
+            title="Comprobante de edición"
+            actions={accionesResultado}
+          >
+            <Text size="sm">{mensajeResultado}</Text>
+          </SectionCard>
+        )
       ) : (
         <>
           <SectionCard

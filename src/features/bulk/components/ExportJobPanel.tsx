@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Badge, Button, Group, Radio, Stack, Text } from "@mantine/core";
 import { IconDownload, IconFileSpreadsheet, IconRefresh } from "@tabler/icons-react";
-import { FeedbackAlert, SectionCard, StatusBadge } from "../../../components/shared";
+import { FeedbackAlert, SectionCard, StatusBadge, useDismissibleValue } from "../../../components/shared";
 import type {
   BulkExportFilters,
   BulkExportFormat,
@@ -72,6 +72,11 @@ export function ExportJobPanel({
   // downloaded. Mock mode exposes a real CSV artifact and never fakes XLSX.
   const supportsFormat = dataMode === "api" || job?.format === "CSV";
   const canDownload = isCompleted && !stale && supportsFormat;
+  // La tarjeta del trabajo y la descarga permanecen: solo se descarta la
+  // confirmación redundante de la exportación terminada.
+  const completedNotice = useDismissibleValue(
+    isCompleted && supportsFormat && job ? job.export_id : null,
+  );
 
   return (
     <SectionCard
@@ -232,6 +237,11 @@ export function ExportJobPanel({
                       job.format === "CSV" || dataMode === "api"
                         ? "Exportación terminada"
                         : "XLSX completado sin archivo descargable"
+                    }
+                    onDismiss={
+                      job.format === "CSV" || dataMode === "api"
+                        ? completedNotice.dismiss
+                        : undefined
                     }
                   >
                     {supportsFormat

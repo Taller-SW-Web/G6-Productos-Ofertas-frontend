@@ -31,7 +31,7 @@
     "test:e2e:pricing": "playwright test --config src/features/pricing/testing/playwright.config.ts",
     "test:unit:bulk": "vitest run --config vitest.bulk.config.ts",
     "test:unit:combos": "vitest run --config vitest.config.ts",
-    "test:unit:inventory": "vitest run --config src/features/inventory/adapters/vitest.config.ts && vitest run --config src/features/inventory/hooks/vitest.config.ts",
+    "test:unit:inventory": "vitest run --config src/features/inventory/adapters/vitest.config.ts && vitest run --config src/features/inventory/hooks/vitest.config.ts && vitest run --config src/features/inventory/services/vitest.config.ts",
     "test:smoke:combos": "playwright test --config playwright.combos.config.ts"
   },
   "dependencies": {

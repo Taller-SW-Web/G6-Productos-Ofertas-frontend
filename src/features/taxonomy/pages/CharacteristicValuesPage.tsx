@@ -612,7 +612,11 @@ function CharacteristicValuesContent({
           </FeedbackAlert>
         )}
         {renamingMessage && (
-          <FeedbackAlert semantic="success" title="Valor renombrado">
+          <FeedbackAlert
+            semantic="success"
+            title="Valor renombrado"
+            onDismiss={() => setRenamingMessage(null)}
+          >
             {renamingMessage}
           </FeedbackAlert>
         )}
@@ -708,6 +712,7 @@ function CharacteristicValuesContent({
           <FeedbackAlert
             semantic="success"
             title="Baja de valor confirmada"
+            onDismiss={cancelarBaja}
             actions={
               <Button onClick={cancelarBaja}>Continuar</Button>
             }

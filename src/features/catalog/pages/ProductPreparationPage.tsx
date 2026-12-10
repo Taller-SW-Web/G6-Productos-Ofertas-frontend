@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -27,6 +27,7 @@ import {
   PageSkeleton,
   SectionCard,
   StatusBadge,
+  useDismissibleLocationState,
 } from "../../../components/shared";
 import { useProductDetail } from "../hooks/useProductDetail";
 import { CatalogReadError } from "../components/CatalogReadError";
@@ -40,9 +41,9 @@ import { ProductActivationDialog } from "../components/ProductActivationDialog";
 export function ProductPreparationPage() {
   const { productId } = useParams<{ productId: string }>();
   const [params] = useSearchParams();
-  const location = useLocation();
   const scenario = readCatalogScenario(params);
-  const justCreated = location.state?.justCreated;
+  const createdNotice = useDismissibleLocationState("justCreated");
+  const justCreated = createdNotice.visible;
 
   const [revision, setRevision] = useState(0);
   const [activateOpened, setActivateOpened] = useState(false);
@@ -95,7 +96,7 @@ export function ProductPreparationPage() {
           {prep.hasVariants && <Text size="sm">El producto padre no tiene preparación física propia.</Text>}
           {prep.variantes.map(v => <Text key={v.variantId}>{v.sku}: {preparationStatusLabel(v.inventario.status)}{v.inventario.code ? ` · ${v.inventario.code}` : ""}</Text>)}
           {prepState.retryError && <FeedbackAlert semantic="error" title="No se pudo solicitar el reintento">{prepState.retryError}</FeedbackAlert>}
-          {prepState.retrySuccess && <FeedbackAlert semantic="info" title="Solicitud recibida">{prepState.retrySuccess}</FeedbackAlert>}
+          {prepState.retrySuccess && <FeedbackAlert semantic="info" title="Solicitud recibida" onDismiss={prepState.clearRetrySuccess}>{prepState.retrySuccess}</FeedbackAlert>}
           <Button variant="outline" onClick={() => setRevision(r => r + 1)}>Consultar nuevamente</Button>
         </Stack>
       </SectionCard> : <FeedbackAlert semantic="error" title="Preparación no disponible">{prepState.error}</FeedbackAlert>}
@@ -206,13 +207,21 @@ export function ProductPreparationPage() {
       />
 
       {justCreated && (
-        <Alert icon={<IconCheck size={16} />} color="green" variant="light">
-          <strong>Borrador guardado.</strong> El producto permanecerá en BORRADOR hasta que completes los requisitos y confirmes su activación.
-        </Alert>
+        <FeedbackAlert
+          semantic="success"
+          title="Borrador guardado"
+          onDismiss={createdNotice.dismiss}
+        >
+          El producto permanecerá en BORRADOR hasta que completes los requisitos y confirmes su activación.
+        </FeedbackAlert>
       )}
 
       {prepState.retrySuccess && (
-        <FeedbackAlert semantic="info" title="Reintento solicitado">
+        <FeedbackAlert
+          semantic="info"
+          title="Reintento solicitado"
+          onDismiss={prepState.clearRetrySuccess}
+        >
           {prepState.retrySuccess}
         </FeedbackAlert>
       )}

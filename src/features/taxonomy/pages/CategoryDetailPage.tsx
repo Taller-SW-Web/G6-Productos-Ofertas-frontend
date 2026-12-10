@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ActionIcon, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { IconEye, IconPencil, IconPower, IconRefresh } from "@tabler/icons-react";
@@ -8,6 +9,7 @@ import {
   PageSkeleton,
   SectionCard,
   StatusBadge,
+  useDismissibleValue,
   type TableColumn,
 } from "../../../components/shared";
 import { CampoDato } from "../components/CampoDato";
@@ -79,7 +81,28 @@ export function CategoryDetailPage() {
 
 function CategoryDetailLoader({ id }: { id: string }) {
   const navigate = useNavigate();
-  const { state, reload } = useCategoryDetail(id);
+  const { state, reload, refreshing } = useCategoryDetail(id);
+  const reactivacion = useReactivarCategoria();
+
+  // La X solo oculta el aviso: el resultado confirmado y el estado vigente se
+  // conservan. La secuencia permite volver a notificar otra reactivación.
+  const aviso = useDismissibleValue(
+    reactivacion.state.status === "reactivada"
+      ? reactivacion.state.result
+      : null,
+    reactivacion.secuencia,
+  );
+
+  const estadoReactivacion = reactivacion.state.status;
+  // Tras confirmar la reactivación se relee el detalle para mostrar el estado
+  // vigente; nunca se repite la mutación.
+  useEffect(() => {
+    if (estadoReactivacion === "reactivada") reload();
+  }, [estadoReactivacion, reload]);
+
+  // Mientras la reactivación esté confirmada, no se vuelve a ofrecer el botón
+  // Reactivar: la conciliación se hace leyendo el detalle.
+  const reactivacionConfirmada = estadoReactivacion === "reactivada";
 
   const titulo =
     state.status === "success" ? state.detalle.nombre : "Detalle de categoría";
@@ -107,6 +130,113 @@ function CategoryDetailLoader({ id }: { id: string }) {
         ]}
       />
       <Stack gap="lg">
+        {reactivacion.state.status === "reactivada" && refreshing && (
+          <FeedbackAlert semantic="info" title="Reactivación confirmada">
+            Se confirmó la reactivación. Actualizando el detalle para mostrar el
+            estado vigente…
+          </FeedbackAlert>
+        )}
+        {reactivacion.state.status === "reactivada" &&
+          !refreshing &&
+          state.status !== "success" && (
+            <FeedbackAlert
+              semantic="warning"
+              title="Reactivación confirmada, lectura pendiente"
+              actions={
+                <Button variant="outline" onClick={reload}>
+                  Reintentar lectura
+                </Button>
+              }
+            >
+              La categoría se reactivó, pero no se pudo leer el detalle
+              actualizado. Reintenta la lectura; la reactivación no se repetirá.
+            </FeedbackAlert>
+          )}
+        {reactivacion.state.status === "reactivada" &&
+          !refreshing &&
+          state.status === "success" &&
+          state.detalle.estado !== "Activo" && (
+            <FeedbackAlert
+              semantic="warning"
+              title="Reactivación confirmada, detalle desactualizado"
+              actions={
+                <Group gap="sm">
+                  <Button variant="outline" onClick={reload}>
+                    Actualizar estado
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate("/categorias")}
+                  >
+                    Volver al árbol
+                  </Button>
+                </Group>
+              }
+            >
+              {`La reactivación se confirmó, pero el detalle aún muestra «${state.detalle.estado}». Actualiza el estado para conciliar la lectura; la reactivación no se repetirá.`}
+            </FeedbackAlert>
+          )}
+        {reactivacion.state.status === "reactivada" &&
+          !refreshing &&
+          state.status === "success" &&
+          state.detalle.estado === "Activo" &&
+          aviso.visible && (
+            <FeedbackAlert
+              semantic="success"
+              title="Categoría reactivada"
+              onDismiss={aviso.dismiss}
+              actions={
+                <Button
+                  variant="outline"
+                  onClick={() => navigate("/categorias")}
+                >
+                  Volver al árbol
+                </Button>
+              }
+            >
+              {reactivacion.state.result.mensaje}
+            </FeedbackAlert>
+          )}
+
+        {reactivacion.state.status === "bloqueada" && (
+          <FeedbackAlert
+            semantic="error"
+            title="Reactivación bloqueada"
+            actions={
+              <Group gap="sm">
+                <Button variant="outline" onClick={reactivacion.reiniciar}>
+                  Entendido
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => navigate("/categorias")}
+                >
+                  Volver al árbol
+                </Button>
+              </Group>
+            }
+          >
+            <Stack gap="sm">
+              <Text size="sm">{reactivacion.state.result.mensaje}</Text>
+              <ListaBloqueos bloqueos={reactivacion.state.result.bloqueos} />
+            </Stack>
+          </FeedbackAlert>
+        )}
+
+        {reactivacion.state.status === "error" && (
+          <FeedbackAlert
+            semantic="error"
+            title="No se pudo reactivar la categoría"
+            actions={
+              <Button variant="outline" onClick={reactivacion.reiniciar}>
+                Entendido
+              </Button>
+            }
+          >
+            {reactivacion.state.message}
+          </FeedbackAlert>
+        )}
+
         {state.status === "loading" && (
           <PageSkeleton variant="category" withHeader={false} label="Cargando categoría…" />
         )}
@@ -129,7 +259,12 @@ function CategoryDetailLoader({ id }: { id: string }) {
           </FeedbackAlert>
         )}
         {state.status === "success" && (
-          <CategoryDetailContent detalle={state.detalle} onReload={reload} />
+          <CategoryDetailContent
+            detalle={state.detalle}
+            reactivando={estadoReactivacion === "enviando"}
+            puedeReactivar={!reactivacionConfirmada}
+            onReactivar={() => reactivacion.reactivar(state.detalle.id)}
+          />
         )}
       </Stack>
     </>
@@ -138,78 +273,21 @@ function CategoryDetailLoader({ id }: { id: string }) {
 
 function CategoryDetailContent({
   detalle,
-  onReload,
+  onReactivar,
+  reactivando,
+  puedeReactivar,
 }: {
   detalle: CategoryDetail;
-  onReload: () => void;
+  onReactivar: () => void;
+  reactivando: boolean;
+  puedeReactivar: boolean;
 }) {
   const navigate = useNavigate();
-  const { state, reactivar, reiniciar } = useReactivarCategoria();
 
   const esActivo = detalle.estado === "Activo";
 
   return (
     <>
-      {state.status === "reactivada" && (
-        <FeedbackAlert
-          semantic="success"
-          title="Categoría reactivada"
-          actions={
-            <Group gap="sm">
-              <Button
-                onClick={() => {
-                  onReload();
-                  reiniciar();
-                }}
-              >
-                Actualizar estado
-              </Button>
-              <Button variant="outline" onClick={() => navigate("/categorias")}>
-                Volver al árbol
-              </Button>
-            </Group>
-          }
-        >
-          {state.result.mensaje}
-        </FeedbackAlert>
-      )}
-
-      {state.status === "bloqueada" && (
-        <FeedbackAlert
-          semantic="error"
-          title="Reactivación bloqueada"
-          actions={
-            <Group gap="sm">
-              <Button variant="outline" onClick={reiniciar}>
-                Entendido
-              </Button>
-              <Button variant="outline" onClick={() => navigate("/categorias")}>
-                Volver al árbol
-              </Button>
-            </Group>
-          }
-        >
-          <Stack gap="sm">
-            <Text size="sm">{state.result.mensaje}</Text>
-            <ListaBloqueos bloqueos={state.result.bloqueos} />
-          </Stack>
-        </FeedbackAlert>
-      )}
-
-      {state.status === "error" && (
-        <FeedbackAlert
-          semantic="error"
-          title="No se pudo reactivar la categoría"
-          actions={
-            <Button variant="outline" onClick={reiniciar}>
-              Entendido
-            </Button>
-          }
-        >
-          {state.message}
-        </FeedbackAlert>
-      )}
-
       <SectionCard
         title="Información general"
         description="Datos de la categoría en la taxonomía."
@@ -229,16 +307,16 @@ function CategoryDetailContent({
               >
                 Desactivar
               </Button>
-            ) : (
+            ) : puedeReactivar ? (
               <Button
                 variant="outline"
                 leftSection={<IconRefresh size={16} stroke={2} aria-hidden="true" />}
-                loading={state.status === "enviando"}
-                onClick={() => reactivar(detalle.id)}
+                loading={reactivando}
+                onClick={onReactivar}
               >
                 Reactivar
               </Button>
-            )}
+            ) : null}
           </Group>
         }
       >

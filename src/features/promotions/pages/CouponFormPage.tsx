@@ -14,6 +14,7 @@ import {
   FeedbackAlert,
   PageHeader,
   PageSkeleton,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { CouponForm } from "../components/CouponForm";
 import { CouponSummary } from "../components/CouponSummary";
@@ -80,6 +81,7 @@ function CouponFormContent({ initial }: { initial: CouponView | null }) {
   const [revision, setRevision] = useState(0);
   const suffix = params.size ? `?${params.toString()}` : "";
   const form = useCouponForm(initial, services.coupons, confirmedServices.coupons);
+  const confirmedNotice = useDismissibleValue(form.confirmed?.id ?? null);
   const guard = useUnsavedChanges(
     form.dirty && !form.confirmed,
     form.submitting,
@@ -110,9 +112,15 @@ function CouponFormContent({ initial }: { initial: CouponView | null }) {
       return (
         <Stack gap="lg">
           <PageHeader title={`Cupón — ${form.confirmed.code}`} />
-          <FeedbackAlert semantic="success" title="Cupón guardado">
-            La propuesta quedó guardada.
-          </FeedbackAlert>
+          {confirmedNotice.visible && (
+            <FeedbackAlert
+              semantic="success"
+              title="Cupón guardado"
+              onDismiss={confirmedNotice.dismiss}
+            >
+              La propuesta quedó guardada.
+            </FeedbackAlert>
+          )}
           <FeedbackAlert semantic="warning" title="Datos relacionados no disponibles">
             El cambio del cupón fue confirmado. No se pudieron consultar los
             datos actuales de su promoción. Puedes consultar el detalle sin
@@ -128,7 +136,15 @@ function CouponFormContent({ initial }: { initial: CouponView | null }) {
       return (
         <Stack gap="lg">
           <PageHeader title={`Cupón — ${form.confirmed.code}`} />
-          <FeedbackAlert semantic="success" title="Cupón guardado">La escritura fue confirmada por Backend.</FeedbackAlert>
+          {confirmedNotice.visible && (
+            <FeedbackAlert
+              semantic="success"
+              title="Cupón guardado"
+              onDismiss={confirmedNotice.dismiss}
+            >
+              La escritura fue confirmada por Backend.
+            </FeedbackAlert>
+          )}
           <FeedbackAlert semantic="error" title={form.confirmed.relatedDataAccess === "session" ? "Sesión requerida" : "Acceso auxiliar denegado"}>{form.confirmed.relatedDataAccess === "session" ? "El cupón se guardó; vuelve a identificarte para consultar su promoción asociada." : "El cupón se guardó; tu cuenta no tiene permiso para consultar su promoción asociada."}</FeedbackAlert>
           <CouponSummary coupon={form.confirmed} />
         </Stack>

@@ -38,7 +38,11 @@ export function FormDemo() {
           interfaz y no guarda datos comerciales.
         </FeedbackAlert>
         {form.confirmed && (
-          <FeedbackAlert semantic="success" title="Ejemplo confirmado">
+          <FeedbackAlert
+            semantic="success"
+            title="Ejemplo confirmado"
+            onDismiss={form.dismissConfirmed}
+          >
             Se completó la demostración local. Puedes seguir editando los
             valores.
           </FeedbackAlert>

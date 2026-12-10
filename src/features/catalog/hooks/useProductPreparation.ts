@@ -46,6 +46,14 @@ export function useProductPreparation(
     setRefreshRevision((current) => current + 1);
   }, []);
 
+  const clearRetrySuccess = useCallback(() => {
+    setState((prev) =>
+      prev.retrySuccess === undefined
+        ? prev
+        : { ...prev, retrySuccess: undefined },
+    );
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -155,5 +163,6 @@ export function useProductPreparation(
     ...currentState,
     retry,
     reload,
+    clearRetrySuccess,
   };
 }

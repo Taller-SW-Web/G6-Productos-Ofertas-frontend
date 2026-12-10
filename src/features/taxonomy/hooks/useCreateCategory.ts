@@ -22,6 +22,9 @@ export function useCreateCategory() {
   const [slug, setSlug] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [creado, setCreado] = useState<CategoryCreateResult | null>(null);
+  // Identifica la operación confirmada. Permite que un alta posterior con el
+  // mismo resultado vuelva a mostrar la notificación aunque el valor coincida.
+  const [secuencia, setSecuencia] = useState(0);
   const [pendingInput, setPendingInput] = useState<CategoryCreateInput | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -66,6 +69,7 @@ export function useCreateCategory() {
       (result) => {
         if (controller.signal.aborted) return;
         setPendingInput(null); setCreado(result);
+        setSecuencia((actual) => actual + 1);
         setPhase("creado");
       },
       (err: unknown) => {
@@ -87,7 +91,7 @@ export function useCreateCategory() {
       const found: CategoryCreateResult[] = [];
       const visit = (items: import("../types").CategoryNode[]) => { for (const item of items) { if (item.nombre === pendingInput.nombre && item.slug === pendingInput.slug) found.push({ id: item.id, nombre: item.nombre, slug: pendingInput.slug }); if (item.hijas) visit(item.hijas); } };
       visit(tree.nodos);
-      if (found.length === 1 && found[0]) { setCreado(found[0]); setPendingInput(null); setPhase("creado"); }
+      if (found.length === 1 && found[0]) { setCreado(found[0]); setPendingInput(null); setSecuencia((actual) => actual + 1); setPhase("creado"); }
       else setError(found.length > 1 ? "El árbol muestra más de una coincidencia. Conservamos el bloqueo de envío." : "El árbol no muestra aún una coincidencia. El resultado sigue incierto y no se reenviará.");
     } catch (err) { setError(err instanceof Error ? err.message : "No se pudo reconciliar la categoría."); }
   };
@@ -100,5 +104,25 @@ export function useCreateCategory() {
     setPhase("idle");
   };
 
-  return { phase, slugCheck, slug, error, creado, setSlug, comprobar, confirmar, cerrar, reconciliar };
+  // Descarta el comprobante confirmado para iniciar otra alta. No se usa para
+  // cerrar el aviso: la X solo oculta la notificación y conserva el resultado.
+  const cerrarResultado = () => {
+    cerrar();
+    setCreado(null);
+  };
+
+  return {
+    phase,
+    slugCheck,
+    slug,
+    error,
+    creado,
+    secuencia,
+    setSlug,
+    comprobar,
+    confirmar,
+    cerrar,
+    cerrarResultado,
+    reconciliar,
+  };
 }

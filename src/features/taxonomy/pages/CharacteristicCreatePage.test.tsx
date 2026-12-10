@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +11,7 @@ beforeAll(() => {
 
 const useCreateState = vi.hoisted(() => ({
   crearMock: vi.fn(),
+  cerrarResultadoMock: vi.fn(),
   creado: null as null | {
     id: string;
     nombre: string;
@@ -24,8 +26,9 @@ vi.mock("../hooks/useCreateCharacteristic", () => ({
     phase: useCreateState.creado ? "creado" : "editando",
     error: null,
     creado: useCreateState.creado,
+    secuencia: 0,
     crear: useCreateState.crearMock,
-    reiniciar: vi.fn(),
+    cerrarResultado: useCreateState.cerrarResultadoMock,
     reconciliar: vi.fn(),
   }),
 }));
@@ -53,6 +56,7 @@ globalThis.ResizeObserver = class {
 describe("CharacteristicCreatePage (G6-16 / P1-03 / P2-01)", () => {
   beforeEach(() => {
     useCreateState.crearMock.mockReset();
+    useCreateState.cerrarResultadoMock.mockReset();
     useCreateState.creado = null;
   });
 
@@ -145,5 +149,60 @@ describe("CharacteristicCreatePage (G6-16 / P1-03 / P2-01)", () => {
     expect(confirmedGroup.textContent).toContain("Azul");
     expect(confirmedGroup.textContent).toContain("Rojo");
     expect(confirmedGroup.textContent).toContain("Verde");
+  });
+
+  it("la X oculta el aviso y conserva el comprobante sin reabrir el formulario", async () => {
+    useCreateState.creado = {
+      id: "char-1",
+      nombre: "Acabado",
+      tipo: "LISTA",
+      estado: "Activo",
+      valores: [{ valorId: "v1", nombre: "Azul", estado: "Activo", version: 0 }],
+    };
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <MantineProvider>
+          <CharacteristicCreatePage />
+        </MantineProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Cerrar mensaje: Característica creada" }),
+    );
+
+    expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Comprobante de creación" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Valores iniciales confirmados").textContent,
+    ).toContain("Azul");
+    expect(screen.queryByLabelText(/Nombre/)).toBeNull();
+    expect(useCreateState.cerrarResultadoMock).not.toHaveBeenCalled();
+  });
+
+  it("«Crear otra característica» descarta el comprobante y reabre el formulario", async () => {
+    useCreateState.creado = {
+      id: "char-1",
+      nombre: "Acabado",
+      tipo: "LISTA",
+      estado: "Activo",
+      valores: [{ valorId: "v1", nombre: "Azul", estado: "Activo", version: 0 }],
+    };
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <MantineProvider>
+          <CharacteristicCreatePage />
+        </MantineProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Crear otra característica" }),
+    );
+    expect(useCreateState.cerrarResultadoMock).toHaveBeenCalledOnce();
   });
 });

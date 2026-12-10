@@ -125,7 +125,7 @@ test.describe("MK-003 Gestión de productos (CRUD principal)", () => {
     await expect(
       page.getByRole("heading", { name: "Preparación del producto" }),
     ).toBeVisible();
-    await expect(page.getByText("Borrador guardado.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Borrador guardado", { exact: true })).toBeVisible();
     await noPageOverflow(page);
   });
 

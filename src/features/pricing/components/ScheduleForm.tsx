@@ -12,6 +12,7 @@ import {
   ConfirmDialog,
   FeedbackAlert,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { tokens } from "../../../theme/tokens";
 import { useScheduleForm } from "../hooks/usePriceSchedules";
@@ -35,6 +36,7 @@ export function ScheduleForm({
 }) {
   const form = useScheduleForm(targetId, currency, channel, onCreated);
   const locked = form.action.busy || !!form.action.result;
+  const successNotice = useDismissibleValue(form.action.result);
   const blocker = useUnsavedPriceNavigation(form.dirty, form.action.busy);
   function change<K extends keyof ScheduleDraft>(
     key: K,
@@ -182,8 +184,12 @@ export function ScheduleForm({
                   " El formulario se conserva. Consulta la lista para comprobar el resultado antes de volver a enviar."}
               </FeedbackAlert>
             )}
-            {form.action.result && (
-              <FeedbackAlert semantic="success" title="Precio programado">
+            {form.action.result && successNotice.visible && (
+              <FeedbackAlert
+                semantic="success"
+                title="Precio programado"
+                onDismiss={successNotice.dismiss}
+              >
                 Vigencia pendiente: {displayInstant(form.action.result.start)} →{" "}
                 {form.action.result.end
                   ? displayInstant(form.action.result.end)

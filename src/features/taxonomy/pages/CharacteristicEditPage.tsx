@@ -4,6 +4,7 @@ import {
   Button,
   Group,
   Stack,
+  Text,
   TextInput,
 } from "@mantine/core";
 import {
@@ -11,6 +12,7 @@ import {
   PageHeader,
   PageSkeleton,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { useCharacteristicDetail } from "../hooks/useCharacteristicDetail";
 import { useUpdateCharacteristic } from "../hooks/useUpdateCharacteristic";
@@ -83,7 +85,11 @@ function CharacteristicEditLoader({ id }: { id: string }) {
 
 function CharacteristicEditForm({ detalle }: { detalle: CharacteristicDetail }) {
   const navigate = useNavigate();
-  const { phase, error, resultado, actualizar } = useUpdateCharacteristic();
+  const { phase, error, resultado, secuencia, actualizar } = useUpdateCharacteristic();
+
+  // La X solo oculta el aviso: el resultado confirmado se conserva y no se
+  // vuelve al formulario, evitando un reenvío accidental de la misma edición.
+  const confirmacion = useDismissibleValue(resultado, secuencia);
 
   const [nombre, setNombre] = useState(detalle.nombre);
   const [unidad, setUnidad] = useState(detalle.unidad ?? "");
@@ -117,23 +123,35 @@ function CharacteristicEditForm({ detalle }: { detalle: CharacteristicDetail }) 
   const guardando = phase === "guardando";
 
   if (resultado) {
-    return (
+    const mensaje = `Se actualizó «${resultado.nombre}».`;
+    const acciones = (
+      <Group gap="sm">
+        <Button onClick={() => navigate(`/caracteristicas/${resultado.id}`)}>
+          Ver detalle
+        </Button>
+        <Button variant="outline" onClick={() => navigate("/caracteristicas")}>
+          Volver al listado
+        </Button>
+      </Group>
+    );
+    return confirmacion.visible ? (
       <FeedbackAlert
         semantic="success"
         title="Característica actualizada"
-        actions={
-          <Group gap="sm">
-            <Button onClick={() => navigate(`/caracteristicas/${resultado.id}`)}>
-              Ver detalle
-            </Button>
-            <Button variant="outline" onClick={() => navigate("/caracteristicas")}>
-              Volver al listado
-            </Button>
-          </Group>
-        }
+        onDismiss={confirmacion.dismiss}
+        actions={acciones}
       >
-        {`Se actualizó «${resultado.nombre}».`}
+        {mensaje}
       </FeedbackAlert>
+    ) : (
+      <SectionCard
+        title="Comprobante de edición"
+      >
+        <Stack gap="sm">
+          <Text size="sm">{mensaje}</Text>
+          {acciones}
+        </Stack>
+      </SectionCard>
     );
   }
 

@@ -38,19 +38,26 @@ test("recepción conserva el borrador, enfoca la cantidad inválida y admite des
   await expect(quantity).toHaveValue(original);
 });
 
-test("dashboard recuerda los grupos y favoritos válidos en la pestaña y permite restablecerlos", async ({ page }) => {
+test("dashboard recuerda el orden y favoritos válidos en la pestaña y permite restablecerlos", async ({ page }) => {
   await page.goto("/inventario/dashboard");
   const personalize = page.getByRole("button", { name: "Personalizar panel" });
   const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
   await personalize.focus();
   await page.keyboard.press("Enter");
-  await dialog.getByLabel("Mostrar primero").selectOption("traslados");
+  for (let step = 0; step < 3; step += 1) {
+    await dialog.getByRole("button", { name: "Subir Traslados", exact: true }).click();
+  }
   await dialog.getByLabel("Saldos", { exact: true }).uncheck();
   await dialog.getByLabel("Umbrales", { exact: true }).check();
   await page.keyboard.press("Escape");
   await expect(personalize).toBeFocused();
   const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("g6:inventario:vista:v1")!));
-  expect(stored).toEqual({ version: 1, first: "traslados", hidden: ["saldos"], favorites: ["/inventario/umbrales"] });
+  expect(stored).toEqual({
+    version: 2,
+    order: ["traslados", "saldos", "sku", "reservas"],
+    hidden: ["saldos"],
+    favorites: ["/inventario/umbrales"],
+  });
   await page.reload();
   const grid = page.getByLabel("Indicadores de inventario");
   await expect(grid).toBeVisible();
@@ -63,13 +70,92 @@ test("dashboard recuerda los grupos y favoritos válidos en la pestaña y permit
   await dialog.getByRole("button", { name: "Restablecer vista" }).click();
   await dialog.getByRole("button", { name: "Listo" }).click();
   await expect(grid.getByText("Unidades disponibles", { exact: true })).toBeVisible();
+  await expect(grid.locator(":scope > *").first()).toContainText("Unidades disponibles");
   await expect(page.getByRole("main").getByRole("link", { name: "Umbrales" })).toHaveCount(0);
   await page.evaluate(() => sessionStorage.setItem("g6:inventario:vista:v1", JSON.stringify({
-    version: 1, first: "saldos", hidden: [], favorites: ["https://example.invalid/privado"],
+    version: 2, order: ["saldos", "saldos", "desconocido"], hidden: [], favorites: ["https://example.invalid/privado"],
   })));
   await page.reload();
   await expect(personalize).toBeVisible();
+  await expect(grid.locator(":scope > *")).toHaveCount(12);
+  await expect(grid.locator(":scope > *").first()).toContainText("Unidades disponibles");
   await expect(page.locator('a[href*="example.invalid"]')).toHaveCount(0);
+});
+
+test("reordenar con teclado conserva el foco, anuncia la posición y respeta el orden al ocultar", async ({ page }) => {
+  await page.goto("/inventario/dashboard");
+  const personalize = page.getByRole("button", { name: "Personalizar panel" });
+  await personalize.click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  const upReservas = dialog.getByRole("button", { name: "Subir Riesgos y reservas", exact: true });
+  await upReservas.focus();
+  await page.keyboard.press("Enter");
+  await expect(upReservas).toBeFocused();
+  await expect(dialog.getByRole("status")).toContainText("Riesgos y reservas está ahora en la posición 2 de 4.");
+
+  // Ocultar y volver a mostrar debe conservar la posición elegida.
+  await dialog.getByLabel("Riesgos y reservas", { exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await personalize.click();
+  await dialog.getByLabel("Riesgos y reservas", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Listo" }).click();
+  const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("g6:inventario:vista:v1")!));
+  expect(stored.order).toEqual(["saldos", "reservas", "sku", "traslados"]);
+});
+
+test("mover un grupo hacia abajo conserva el foco y anuncia la posición", async ({ page }) => {
+  await page.goto("/inventario/dashboard");
+  await page.getByRole("button", { name: "Personalizar panel" }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  const downSaldos = dialog.getByRole("button", { name: "Bajar Saldos", exact: true });
+  await downSaldos.focus();
+  await page.keyboard.press("Enter");
+  await expect(downSaldos).toBeFocused();
+  await expect(dialog.getByRole("status")).toContainText("Saldos está ahora en la posición 2 de 4.");
+  const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("g6:inventario:vista:v1")!));
+  expect(stored.order).toEqual(["sku", "saldos", "reservas", "traslados"]);
+});
+
+test("el foco pasa al botón opuesto al alcanzar los extremos del orden", async ({ page }) => {
+  await page.goto("/inventario/dashboard");
+  await page.getByRole("button", { name: "Personalizar panel" }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  const upTraslados = dialog.getByRole("button", { name: "Subir Traslados", exact: true });
+  const downTraslados = dialog.getByRole("button", { name: "Bajar Traslados", exact: true });
+
+  for (let step = 0; step < 3; step += 1) await upTraslados.click();
+  await expect(upTraslados).toBeDisabled();
+  await expect(downTraslados).toBeFocused();
+
+  for (let step = 0; step < 3; step += 1) await downTraslados.click();
+  await expect(downTraslados).toBeDisabled();
+  await expect(upTraslados).toBeFocused();
+});
+
+test("restablecer el orden se anuncia en la región de estado", async ({ page }) => {
+  await page.goto("/inventario/dashboard");
+  await page.getByRole("button", { name: "Personalizar panel" }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  await dialog.getByRole("button", { name: "Bajar Saldos", exact: true }).click();
+  await dialog.getByRole("button", { name: "Restablecer vista" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Vista restablecida al orden predeterminado.");
+  const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("g6:inventario:vista:v1")!));
+  expect(stored.order).toEqual(["saldos", "sku", "reservas", "traslados"]);
+});
+
+test("el panel de orden se opera en viewport estrecho sin desbordamiento horizontal", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventario/dashboard");
+  await page.getByRole("button", { name: "Personalizar panel" }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar panel" });
+  await expect(dialog.getByText("Orden de los grupos", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Subir Traslados", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("Traslados está ahora en la posición 3 de 4.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });
 
 test("recepción limpia el error obsoleto al editar la cantidad sin perder el borrador", async ({ page }) => {
