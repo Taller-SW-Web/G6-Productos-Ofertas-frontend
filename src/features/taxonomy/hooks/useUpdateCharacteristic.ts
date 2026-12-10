@@ -11,6 +11,9 @@ export function useUpdateCharacteristic() {
   const [phase, setPhase] = useState<UpdateCharacteristicPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<CharacteristicDetail | null>(null);
+  // Identifica la operación confirmada para que una edición posterior con el
+  // mismo resultado vuelva a notificarse tras un descarte.
+  const [secuencia, setSecuencia] = useState(0);
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -27,6 +30,7 @@ export function useUpdateCharacteristic() {
         (result) => {
           if (controller.signal.aborted) return;
           setResultado(result);
+          setSecuencia((actual) => actual + 1);
           setPhase("actualizado");
         },
         (err: unknown) => {
@@ -48,5 +52,5 @@ export function useUpdateCharacteristic() {
     setPhase("idle");
   };
 
-  return { phase, error, resultado, actualizar, reiniciar };
+  return { phase, error, resultado, secuencia, actualizar, reiniciar };
 }

@@ -21,6 +21,12 @@ export function useUpdateCategory() {
   const [slug, setSlug] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<CategoryDetail | null>(null);
+  // Identifica la operación confirmada. Permite volver a notificar una
+  // actualización posterior aunque el resultado tenga el mismo id.
+  const [secuencia, setSecuencia] = useState(0);
+  // Última intención confirmada: permite repetir la lectura sin reenviar la
+  // mutación cuando la respuesta quedó sin lectura fiable.
+  const ultimoInputRef = useRef<CategoryUpdateInput | null>(null);
   const [unknownIntent, setUnknownIntent] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -64,7 +70,9 @@ export function useUpdateCategory() {
     void categoryService.actualizar(input, controller.signal).then(
       (detalle) => {
         if (controller.signal.aborted) return;
+        ultimoInputRef.current = input;
         setResultado(detalle);
+        setSecuencia((actual) => actual + 1);
         setPhase("actualizado");
       },
       (err: unknown) => {
@@ -83,8 +91,20 @@ export function useUpdateCategory() {
   const reconciliar = async (input: CategoryUpdateInput) => {
     try {
       const current = await categoryService.obtener(input.id);
-      if (current && current.nombre === input.nombre && current.padreId === input.padreId && (current.descripcion ?? "") === (input.descripcion ?? "") && current.orden === input.orden) {
-        setResultado(current); setError(null); setPhase("actualizado"); return true;
+      if (
+        current &&
+        current.id === input.id &&
+        !current.actualizadaSinLectura &&
+        current.nombre === input.nombre &&
+        (current.padreId ?? null) === (input.padreId ?? null) &&
+        (current.descripcion ?? "") === (input.descripcion ?? "") &&
+        current.orden === input.orden
+      ) {
+        setResultado(current);
+        setSecuencia((actual) => actual + 1);
+        setError(null);
+        setPhase("actualizado");
+        return true;
       }
       setError("La lectura actual no confirma todos los campos enviados. Conservamos el bloqueo de esta intención; revisa el detalle antes de continuar.");
     } catch (err) { setError(err instanceof Error ? err.message : "No se pudo reconciliar la categoría."); }
@@ -105,17 +125,27 @@ export function useUpdateCategory() {
     setPhase("idle");
   };
 
+  // Repite la lectura de la última actualización confirmada sin reenviar la
+  // mutación. Devuelve true cuando la lectura ya es fiable.
+  const reconciliarUltimo = async () => {
+    const input = ultimoInputRef.current;
+    if (!input) return false;
+    return reconciliar(input);
+  };
+
   return {
     phase,
     slugCheck,
     slug,
     error,
     resultado,
+    secuencia,
     isUnknownIntent: (input: CategoryUpdateInput) => unknownIntent === JSON.stringify(input),
     setSlug,
     comprobar,
     actualizar,
     reconciliar,
+    reconciliarUltimo,
     cerrar,
     cerrarResultado,
   };

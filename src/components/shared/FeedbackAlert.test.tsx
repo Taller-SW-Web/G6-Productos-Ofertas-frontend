@@ -50,9 +50,30 @@ function PanelDeOperaciones() {
   );
 }
 
+function PanelConResultadoRepetido() {
+  const [token, setToken] = useState(0);
+  const aviso = useDismissibleValue("mismo-id", token);
+  return (
+    <main>
+      <h1>Panel de reintentos</h1>
+      <button onClick={() => setToken((actual) => actual + 1)}>
+        Registrar operación
+      </button>
+      {aviso.visible && (
+        <FeedbackAlert
+          semantic="success"
+          title="Resultado confirmado"
+          onDismiss={aviso.dismiss}
+        >
+          Resultado repetido.
+        </FeedbackAlert>
+      )}
+    </main>
+  );
+}
+
 describe("FeedbackAlert descartable", () => {
-  it("no dibuja el botón de cierre cuando no hay acción de descarte", () => {
-    render(
+  it("no dibuja el botón de cierre cuando no hay acción de descarte", () => {    render(
       <RenderizaConMantine>
         <FeedbackAlert semantic="error" title="Consulta no disponible">
           Error persistente.
@@ -225,5 +246,23 @@ describe("FeedbackAlert descartable", () => {
     expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Volver a consultar" }));
     expect(recuperar).toHaveBeenCalledOnce();
+  });
+
+  it("vuelve a notificar operaciones sucesivas aunque el valor sea el mismo", async () => {
+    const user = userEvent.setup();
+    render(
+      <RenderizaConMantine>
+        <PanelConResultadoRepetido />
+      </RenderizaConMantine>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Cerrar mensaje: Resultado confirmado" }),
+    );
+    expect(screen.queryByText("Resultado repetido.")).toBeNull();
+
+    // Nueva operación con el mismo valor: el token cambia y el aviso reaparece.
+    await user.click(screen.getByRole("button", { name: "Registrar operación" }));
+    expect(screen.getByText("Resultado repetido.")).toBeTruthy();
   });
 });
