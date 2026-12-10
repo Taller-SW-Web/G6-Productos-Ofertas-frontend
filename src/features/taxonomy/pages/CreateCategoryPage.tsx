@@ -93,6 +93,7 @@ export function CreateCategoryPage() {
           <FeedbackAlert
             semantic="success"
             title="Categoría creada"
+            onDismiss={reiniciar}
             actions={
               <Group gap="sm">
                 <Button onClick={() => navigate(`/categorias/${creado.id}`)}>

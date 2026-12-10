@@ -190,7 +190,7 @@ function BrandDetailContent({
         </FeedbackAlert>
       )}
       {resultado !== null && resultado.resultado !== "pendiente" && (
-        <FeedbackAlert semantic={resultado.resultado === "exito" ? "success" : resultado.resultado === "rechazada" ? "error" : "warning"} title={resultado.resultado === "exito" ? "Baja confirmada" : resultado.resultado === "rechazada" ? "Baja rechazada" : "Verificación no concluyente"} actions={<Button onClick={cerrar}>Entendido</Button>}>
+        <FeedbackAlert semantic={resultado.resultado === "exito" ? "success" : resultado.resultado === "rechazada" ? "error" : "warning"} title={resultado.resultado === "exito" ? "Baja confirmada" : resultado.resultado === "rechazada" ? "Baja rechazada" : "Verificación no concluyente"} onDismiss={resultado.resultado === "exito" ? cerrar : undefined} actions={<Button onClick={cerrar}>Entendido</Button>}>
           {resultado.mensaje}
         </FeedbackAlert>
       )}

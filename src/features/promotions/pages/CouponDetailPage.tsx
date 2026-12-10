@@ -14,6 +14,7 @@ import {
   FeedbackAlert,
   PageHeader,
   PageSkeleton,
+  useDismissibleLocationState,
 } from "../../../components/shared";
 import { CouponSummary } from "../components/CouponSummary";
 import { CouponStateDialog } from "../components/CouponStateDialog";
@@ -42,6 +43,7 @@ export function CouponDetailPage({
   const trigger = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const savedNotice = useDismissibleLocationState("couponSaved");
   const state = useCoupon(couponId, services.coupons, revision + queryRevision);
   const [cachedCoupon, setCachedCoupon] = useState<CouponView | null>(null);
   const [prevResult, setPrevResult] = useState<CouponView | null>(null);
@@ -95,13 +97,21 @@ export function CouponDetailPage({
       />
       <Stack gap="lg">
         <PromotionDataNotice kind="coupons" />
-        {location.state?.couponSaved && (
-          <FeedbackAlert semantic="success" title="Cupón guardado">
+        {savedNotice.visible && (
+          <FeedbackAlert
+            semantic="success"
+            title="Cupón guardado"
+            onDismiss={savedNotice.dismiss}
+          >
             La propuesta quedó guardada.
           </FeedbackAlert>
         )}
         {stateUpdated && (
-          <FeedbackAlert semantic="success" title="Estado actualizado">
+          <FeedbackAlert
+            semantic="success"
+            title="Estado actualizado"
+            onDismiss={() => setStateUpdated(false)}
+          >
             El nuevo estado fue confirmado. Los usos registrados se conservan.
           </FeedbackAlert>
         )}

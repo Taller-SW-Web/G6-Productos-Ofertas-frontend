@@ -16,6 +16,7 @@ import {
   PageSkeleton,
   SectionCard,
   StatusBadge,
+  useDismissibleLocationState,
 } from "../../../components/shared";
 import { AdministrationStateDialog } from "../components/AdministrationStateDialog";
 import { RecommendationCandidates } from "../components/RecommendationCandidates";
@@ -47,6 +48,7 @@ export function RecommendationDetailPage({
   const trigger = useRef<HTMLButtonElement>(null),
     location = useLocation(),
     navigate = useNavigate();
+  const savedNotice = useDismissibleLocationState("saved");
   const read = useCallback(
     (signal: AbortSignal) =>
       services.recommendations.read(ruleId, signal),
@@ -124,15 +126,15 @@ export function RecommendationDetailPage({
         <PromotionDataNotice kind="recommendation-detail" />
         {catalog.status === "success" && catalog.result.errors.length > 0 && <FeedbackAlert semantic="warning" title="Referencias auxiliares parciales">La información de productos y categorías se consultó por separado; la fuente disponible se conserva.</FeedbackAlert>}
         {catalog.status === "success" && catalog.result.accessErrors.length > 0 && <FeedbackAlert semantic="error" title="Autorización requerida para referencias">Una consulta respondió con error de sesión o permisos; la referencia no se presenta como una lista vacía.</FeedbackAlert>}
-        {location.state?.saved && (
+        {savedNotice.visible && (
           location.state?.reconciled
             ? <FeedbackAlert semantic="warning" title="Estado final conciliado">La lectura administrativa coincide con los campos esperados. Esto acredita el estado observado, no que la solicitud anterior haya sido su causa.</FeedbackAlert>
-            : <FeedbackAlert semantic="success" title="Regla guardada">La configuración fue confirmada.</FeedbackAlert>
+            : <FeedbackAlert semantic="success" title="Regla guardada" onDismiss={savedNotice.dismiss}>La configuración fue confirmada.</FeedbackAlert>
         )}
         {updated && (
           statusReconciled
             ? <FeedbackAlert semantic="warning" title="Estado final conciliado">El estado solicitado se observa en la lectura administrativa; no se atribuye a la petición original. Los candidatos se conservan.</FeedbackAlert>
-            : <FeedbackAlert semantic="success" title="Estado actualizado">El cambio fue confirmado y los candidatos se conservan.</FeedbackAlert>
+            : <FeedbackAlert semantic="success" title="Estado actualizado" onDismiss={() => setUpdated(false)}>El cambio fue confirmado y los candidatos se conservan.</FeedbackAlert>
         )}
         {state.status === "loading" && (
           <PageSkeleton variant="recommendation" withHeader={false} label="Cargando regla…" />

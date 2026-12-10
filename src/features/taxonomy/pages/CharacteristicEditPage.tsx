@@ -83,7 +83,7 @@ function CharacteristicEditLoader({ id }: { id: string }) {
 
 function CharacteristicEditForm({ detalle }: { detalle: CharacteristicDetail }) {
   const navigate = useNavigate();
-  const { phase, error, resultado, actualizar } = useUpdateCharacteristic();
+  const { phase, error, resultado, actualizar, reiniciar } = useUpdateCharacteristic();
 
   const [nombre, setNombre] = useState(detalle.nombre);
   const [unidad, setUnidad] = useState(detalle.unidad ?? "");
@@ -121,6 +121,7 @@ function CharacteristicEditForm({ detalle }: { detalle: CharacteristicDetail }) 
       <FeedbackAlert
         semantic="success"
         title="Característica actualizada"
+        onDismiss={reiniciar}
         actions={
           <Group gap="sm">
             <Button onClick={() => navigate(`/caracteristicas/${resultado.id}`)}>

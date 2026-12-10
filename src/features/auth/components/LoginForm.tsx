@@ -33,7 +33,7 @@ export function LoginForm({ session, view }: { session: G7Session | null; view: 
     }}>
       <Stack gap="lg" className={classes.fields}>
         {!session && <FeedbackAlert semantic="error" title="Acceso no disponible">El servicio de inicio de sesión no está configurado. No es posible acceder al panel.</FeedbackAlert>}
-        {view.notice && <div ref={feedback} tabIndex={-1}><FeedbackAlert semantic={view.noticeSemantic ?? "info"} title={view.noticeSemantic === "error" ? "No se pudo completar el acceso" : "Sesión"}>{view.notice}</FeedbackAlert></div>}
+        {view.notice && <div ref={feedback} tabIndex={-1}><FeedbackAlert semantic={view.noticeSemantic ?? "info"} title={view.noticeSemantic === "error" ? "No se pudo completar el acceso" : "Sesión"} onDismiss={view.noticeSemantic === "error" ? undefined : () => session?.dismissNotice()}>{view.notice}</FeedbackAlert></div>}
         {view.mfa ? <>
           <Button variant="outline" className={classes.secondaryButton} disabled={disabled} onClick={() => { void session?.sendCode(); }}>Enviar código al correo</Button>
           <TextInput ref={codeInput} label="Código de verificación" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={codigo} onChange={event => setCodigo(event.currentTarget.value)} disabled={disabled} />

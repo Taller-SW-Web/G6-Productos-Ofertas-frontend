@@ -248,6 +248,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
             <FeedbackAlert
               semantic="success"
               title="Desasociación confirmada"
+              onDismiss={desasociar.reiniciar}
               actions={<Button onClick={desasociar.reiniciar}>Entendido</Button>}
             >
               {desasociar.seguimiento.result.mensaje}
@@ -377,6 +378,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
             <FeedbackAlert
               semantic="success"
               title="Tipo de producto desactivado"
+              onDismiss={desactivar.reiniciar}
               actions={<Button onClick={desactivar.reiniciar}>Entendido</Button>}
             >
               {desactivar.seguimiento.result.mensaje}
@@ -467,6 +469,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
           <FeedbackAlert
             semantic="success"
             title="Condición actualizada"
+            onDismiss={obligatoriedad.reiniciar}
             actions={
               <Button onClick={obligatoriedad.reiniciar}>Entendido</Button>
             }
@@ -511,6 +514,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
           <FeedbackAlert
             semantic="success"
             title="Tipo de producto reactivado"
+            onDismiss={reactivar.reiniciar}
             actions={<Button onClick={reactivar.reiniciar}>Entendido</Button>}
           >
             Se reactivó el tipo {reactivar.state.detalle.nombre} con el mismo

@@ -98,6 +98,13 @@ export function useUpdateCategory() {
     setPhase("idle");
   };
 
+  // Descarta únicamente la confirmación ya presentada; conserva los datos
+  // confirmados y devuelve la pantalla al formulario con los valores actuales.
+  const cerrarResultado = () => {
+    setResultado(null);
+    setPhase("idle");
+  };
+
   return {
     phase,
     slugCheck,
@@ -110,5 +117,6 @@ export function useUpdateCategory() {
     actualizar,
     reconciliar,
     cerrar,
+    cerrarResultado,
   };
 }

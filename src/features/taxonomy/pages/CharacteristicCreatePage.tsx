@@ -139,6 +139,7 @@ export function CharacteristicCreatePage() {
           <FeedbackAlert
             semantic="success"
             title="Característica creada"
+            onDismiss={reiniciar}
             actions={
               <Group gap="sm">
                 <Button onClick={() => navigate("/caracteristicas")}>

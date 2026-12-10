@@ -14,6 +14,7 @@ import {
   FeedbackAlert,
   FileSelection,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import {
   buildEmptyPriceImportCsv,
@@ -49,6 +50,7 @@ function ImportPricesPreview() {
     form.busy,
   );
   const previewResult = form.preview.result;
+  const admittedNotice = useDismissibleValue(form.admit.result);
   const isCsvSelected =
     !!form.file &&
     (form.file.name.toLowerCase().endsWith(".csv") ||
@@ -101,22 +103,31 @@ function ImportPricesPreview() {
           {form.admit.error.message}
         </FeedbackAlert>
       )}
-      {form.admit.result && (
+      {form.admit.result && admittedNotice.visible && (
         <FeedbackAlert
           semantic="success"
           title="Lote de importación admitido"
-          actions={
-            <Button
-              component={Link}
-              to={`/precios/importaciones/${encodeURIComponent(form.admit.result.id)}${context.suffix}`}
-            >
-              Consultar estado del lote
-            </Button>
-          }
+          onDismiss={admittedNotice.dismiss}
         >
           Referencia del lote: {form.admit.result.id} · Estado inicial:{" "}
           {form.admit.result.status}.
         </FeedbackAlert>
+      )}
+      {form.admit.result && (
+        <Group gap="sm" wrap="wrap">
+          <Text size="sm">
+            Lote admitido: {form.admit.result.id} ·{" "}
+            {form.admit.result.status}.
+          </Text>
+          <Button
+            component={Link}
+            size="xs"
+            variant="outline"
+            to={`/precios/importaciones/${encodeURIComponent(form.admit.result.id)}${context.suffix}`}
+          >
+            Consultar estado del lote
+          </Button>
+        </Group>
       )}
       <Stepper active={form.admit.result ? 2 : form.step}>
         <Stepper.Step

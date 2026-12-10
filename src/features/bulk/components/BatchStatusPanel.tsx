@@ -6,6 +6,7 @@ import {
   MetricCard,
   SectionCard,
   StatusBadge,
+  useDismissibleValue,
 } from "../../../components/shared";
 import type { BulkImportBatch } from "../types/bulk";
 import {
@@ -50,6 +51,11 @@ export function BatchStatusPanel({
     batch.reanudacion?.protocol === "BULK_RETRY_V1" &&
     batch.reanudacion.eligible && batch.reanudacion.steps.length > 0 &&
     batch.reanudacion.blockedReason === null,
+  );
+  // El estado terminal y las métricas siguen visibles: solo se descarta la
+  // confirmación redundante de la importación completa.
+  const successNotice = useDismissibleValue(
+    isSuccess ? `${batch.batch_id}:${batch.status}` : null,
   );
 
   // Semantic presentation for StatusBadge
@@ -141,8 +147,12 @@ export function BatchStatusPanel({
         </SimpleGrid>
 
         {/* Feedback Alert according to batch state */}
-        {isSuccess && (
-          <FeedbackAlert semantic="success" title="Importación completada satisfactoriamente">
+        {isSuccess && successNotice.visible && (
+          <FeedbackAlert
+            semantic="success"
+            title="Importación completada satisfactoriamente"
+            onDismiss={successNotice.dismiss}
+          >
             Todas las {batch.total_rows ?? batch.completed_rows} filas del catálogo fueron inicializadas correctamente en Catálogo, Precios e Inventario.
           </FeedbackAlert>
         )}

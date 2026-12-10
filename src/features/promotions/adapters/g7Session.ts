@@ -134,6 +134,11 @@ export class G7Session {
   }
   snapshot = (): SessionView => this.#view;
   getSessionVersion = () => this.#generation;
+  /** Cierra un aviso no bloqueante sin alterar la sesión ni sus credenciales. */
+  dismissNotice = () => {
+    if (this.#view.noticeSemantic === "error") return;
+    this.#publish({ notice: "" });
+  };
   subscribe = (notify: () => void) => {
     this.#listeners.add(notify);
     return () => {

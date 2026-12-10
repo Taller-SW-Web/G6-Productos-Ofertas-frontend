@@ -154,6 +154,7 @@ function CategoryDetailContent({
         <FeedbackAlert
           semantic="success"
           title="Categoría reactivada"
+          onDismiss={reiniciar}
           actions={
             <Group gap="sm">
               <Button

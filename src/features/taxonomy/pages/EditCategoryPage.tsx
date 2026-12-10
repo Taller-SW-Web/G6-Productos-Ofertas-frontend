@@ -98,6 +98,7 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
     isUnknownIntent,
     actualizar,
     reconciliar,
+    cerrarResultado,
   } = useUpdateCategory();
 
   const [nombre, setNombre] = useState(detalle.nombre);
@@ -145,6 +146,7 @@ function EditCategoryForm({ detalle }: { detalle: CategoryDetail }) {
         <FeedbackAlert
           semantic="success"
           title="Categoría actualizada"
+          onDismiss={cerrarResultado}
           actions={
             <Group gap="sm">
               <Button onClick={() => navigate(`/categorias/${resultado.id}`)}>
