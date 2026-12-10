@@ -262,7 +262,7 @@ export function VariantReactivationDialog({
           </List>
         </div>
 
-        <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
+        <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
           <Text size="xs">
             <strong>Independencia del Padre:</strong> Reactivar esta variante <strong>no reactiva</strong>{" "}
             automáticamente al producto padre si este se encuentra INACTIVO o BORRADOR. El padre debe activarse

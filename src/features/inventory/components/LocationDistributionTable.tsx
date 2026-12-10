@@ -84,7 +84,16 @@ export function LocationDistributionTable({
       title="Distribución de stock por ubicación física"
       description="Consolidado de unidades físicas, reservas y disponibilidad por centro logístico."
     >
+      <Text size="xs" c="dimmed" hiddenFrom="md">
+        Desplaza horizontalmente para ver todos los saldos y estados por ubicación.
+      </Text>
+      <Table.ScrollContainer minWidth={840} type="native" role="region" aria-label="Desplazar distribución por ubicación" tabIndex={0}>
       <Table highlightOnHover>
+        <colgroup>
+          <col style={{ width: 240 }} />
+          <col span={4} style={{ width: 95 }} />
+          <col style={{ width: 220 }} />
+        </colgroup>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Ubicación</Table.Th>
@@ -145,6 +154,7 @@ export function LocationDistributionTable({
           ))}
         </Table.Tbody>
       </Table>
+      </Table.ScrollContainer>
       <Text size="xs" c="dimmed" mt="sm">
         &quot;Sin datos&quot; indica que la operación del contrato no publica ese
         valor para la ubicación; no equivale a cero.

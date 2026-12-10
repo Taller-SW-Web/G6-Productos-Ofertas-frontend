@@ -214,13 +214,13 @@ export function ExportJobPanel({
           >
             <Stack gap="md">
               {isQueued && (
-                <FeedbackAlert semantic="info" title="Solicitud recibida en cola">
+                <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Solicitud recibida en cola">
                   "La solicitud fue recibida y está pendiente de consolidación."
                 </FeedbackAlert>
               )}
 
               {isProcessing && (
-                <FeedbackAlert semantic="info" title="Consolidando catálogo">
+                <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Consolidando catálogo">
                   'La exportación está en proceso. Seleccione "Actualizar estado" para consultar el avance.'
                 </FeedbackAlert>
               )}

@@ -369,7 +369,7 @@ export function VariantDetailPage() {
               </SectionCard>
 
               {/* Price Inheritance Card */}
-              <Alert
+              <Alert dismissBehavior="dismiss"
                 icon={<IconCoins size={18} />}
                 title="Precio inicial de Catálogo"
                 color="blue"

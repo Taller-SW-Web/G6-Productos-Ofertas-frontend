@@ -8,11 +8,16 @@ function contentText(node: ReactNode): string {
   }).join(" ");
 }
 
-/** Collapse presentation only. Keep a summary and a way to restore recovery actions. */
-export function DismissibleAlert({ children, title, ...props }: AlertProps) {
-  const signature = `${contentText(title)}:${contentText(children)}`;
+export interface DismissibleAlertProps extends AlertProps {
+  dismissBehavior?: "dismiss" | "collapse";
+}
+
+/** Presentation only: never invoke domain reset callbacks when closing a message. */
+export function DismissibleAlert({ children, title, dismissBehavior = "collapse", ...props }: DismissibleAlertProps) {
+  const signature = `${dismissBehavior}:${props.role ?? ""}:${contentText(title)}:${contentText(children)}`;
   const [hiddenSignature, setHiddenSignature] = useState<string | null>(null);
   const hidden = hiddenSignature === signature;
+  if (hidden && dismissBehavior === "dismiss") return null;
   return <MantineAlert {...props} title={hidden && !title ? contentText(children).slice(0, 160) : title} withCloseButton={!hidden}
     closeButtonLabel="Cerrar mensaje" onClose={() => setHiddenSignature(signature)}>
     {hidden ? <Button variant="subtle" size="compact-sm" onClick={() => setHiddenSignature(null)}>

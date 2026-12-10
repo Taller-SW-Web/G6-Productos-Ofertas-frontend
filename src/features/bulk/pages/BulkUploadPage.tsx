@@ -78,7 +78,7 @@ export function BulkUploadPage() {
             />
 
             {checking && (
-              <FeedbackAlert semantic="info" title="Analizando archivo">
+              <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Analizando archivo">
                 Comprobando estructura preliminar del archivo seleccionado…
               </FeedbackAlert>
             )}

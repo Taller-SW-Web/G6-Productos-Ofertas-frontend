@@ -59,7 +59,7 @@ function SchedulesContent() {
           onCreated={list.refresh}
         />
       ) : (
-        <FeedbackAlert semantic="info" title="Lectura del objetivo requerida">
+        <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Lectura del objetivo requerida">
           {objective.state.status === "loading"
             ? "Cargando contexto…"
             : "La creación está bloqueada hasta disponer de una lectura del objetivo."}

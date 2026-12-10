@@ -119,7 +119,7 @@ export function AuditHistoryPage() {
           state.previous ? (
             <>
               <Text role="status">Cargando historial de auditoría…</Text>
-              <FeedbackAlert
+              <FeedbackAlert dismissBehavior="collapse"
                 semantic="info"
                 title="Última consulta disponible"
               >

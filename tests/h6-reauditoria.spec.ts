@@ -5,8 +5,16 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const capture = async (name: string) => {
       await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('dialog').evaluateAll(async dialogs => {
+        const finiteAnimations = dialogs.flatMap(dialog => dialog.getAnimations({ subtree: true }))
+          .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity);
+        await Promise.all(finiteAnimations.map(animation => animation.finished.catch(() => undefined)));
+      });
+      for (const dialog of await page.getByRole('dialog').all()) {
+        await expect(dialog).toHaveCSS('opacity', '1');
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true });
+      await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true, animations: 'disabled' });
     };
     await page.goto('/productos/nuevo');
     const price = page.getByLabel(/Precio base inicial/i);
@@ -31,7 +39,28 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('link', { name: 'Ir a Control de stock', exact: true }).first()).toBeVisible();
     await expect(page.getByLabel('Indicadores de inventario')).toBeVisible();
     await expect(page.getByText('Consultando alertas…', { exact: true })).toHaveCount(0);
+    const distribution = page.getByRole('region', { name: 'Desplazar distribución por ubicación' });
+    await expect(distribution.getByRole('row')).toHaveCount(5);
+    const locationSize = await distribution.getByRole('cell', { name: /Almacén Central Lima/ }).boundingBox();
+    expect(locationSize!.width).toBeGreaterThanOrEqual(230);
+    const dimensions = await distribution.evaluate(element => ({ viewport: element.clientWidth, content: element.scrollWidth }));
+    expect(dimensions.content > dimensions.viewport).toBe(width === 390);
     await capture('qa07-dashboard');
+    const distributionSection = page.getByRole('region', { name: 'Distribución de stock por ubicación física', exact: true });
+    await distributionSection.screenshot({ path: info.outputPath(`p101-distribucion-${width}.png`), animations: 'disabled' });
+    if (width === 390) {
+      await distribution.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await distribution.getByRole('columnheader', { name: 'SKUs por estado' }).scrollIntoViewIfNeeded();
+      await expect(distribution.getByRole('columnheader', { name: 'SKUs por estado' })).toBeInViewport();
+      expect(await distribution.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+      await distributionSection.screenshot({ path: info.outputPath(`p101-distribucion-desplazada-${width}.png`), animations: 'disabled' });
+    }
+    await page.goto('/caracteristicas/nueva');
+    const infoAlert = page.getByRole('status').filter({ hasText: 'Datos simulados' });
+    await expect(infoAlert).toBeVisible();
+    await infoAlert.getByRole('button', { name: 'Cerrar mensaje' }).click();
+    await expect(infoAlert).toHaveCount(0);
+    await capture('p102-informativo-cerrado');
     await page.goto('/inventario');
     await expect(page.getByRole('columnheader', { name: 'SKU', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ver detalle', exact: true }).first()).toBeVisible();
@@ -78,16 +107,20 @@ for (const width of [390, 1440]) {
     await page.goto(address());
     await expect(page.getByRole('button', { name: 'Solicitar PDF', exact: true })).toBeDisabled();
     expect(posts).toBe(1);
-    await page.screenshot({ path: info.outputPath(`qa06-x01-incertidumbre-${width}.png`), fullPage: true });
+    await page.screenshot({ path: info.outputPath(`qa06-x01-incertidumbre-${width}.png`), fullPage: true, animations: 'disabled' });
     await warning.getByRole('button', { name: 'Cerrar mensaje' }).click();
     await expect(page.getByRole('button', { name: 'Solicitar PDF', exact: true })).toBeDisabled();
-    await page.screenshot({ path: info.outputPath(`x01-cerrado-con-bloqueo-${width}.png`), fullPage: true });
+    await page.screenshot({ path: info.outputPath(`x01-cerrado-con-bloqueo-${width}.png`), fullPage: true, animations: 'disabled' });
+    await warning.getByRole('button', { name: 'Mostrar mensaje' }).click();
+    await expect(warning).toContainText('No la repitas');
+    await expect(page.getByRole('button', { name: 'Solicitar PDF', exact: true })).toBeDisabled();
+    expect(posts).toBe(1);
     await page.goto(address(`?exportId=${id}`));
     await expect(page.getByText(`Referencia: ${id}`, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Solicitar PDF', exact: true })).toHaveCount(0);
     expect(posts).toBe(1);
     expect(await page.evaluate(key => sessionStorage.getItem(key), marker)).toBe('1');
     expect(await page.evaluate(() => sessionStorage.getItem('g6:audit-export:uncertain:otro-usuario:CSV:otros-filtros'))).toBe('1');
-    await page.screenshot({ path: info.outputPath(`qa06-recuperacion-get-${width}.png`), fullPage: true });
+    await page.screenshot({ path: info.outputPath(`qa06-recuperacion-get-${width}.png`), fullPage: true, animations: 'disabled' });
   });
 }

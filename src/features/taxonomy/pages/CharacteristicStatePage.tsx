@@ -174,7 +174,7 @@ function CharacteristicStateContent({
             description={`Estado actual: ${detalle.estado}`}
           >
             <Stack gap="md">
-              <FeedbackAlert semantic="info" title="Cambio propuesto">
+              <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Cambio propuesto">
                 El cambio propuesto es: <strong>{detalle.estado}</strong> →{" "}
                 <strong>{destino}</strong>.
               </FeedbackAlert>

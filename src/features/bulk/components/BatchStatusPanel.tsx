@@ -188,13 +188,13 @@ export function BatchStatusPanel({
         )}
 
         {isProcessing && typeof batch.total_rows === "number" && (
-          <FeedbackAlert semantic="info" title="Lote en procesamiento asíncrono">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Lote en procesamiento asíncrono">
             El lote sigue en proceso. Selecciona &quot;Actualizar estado&quot; para comprobar el avance.
           </FeedbackAlert>
         )}
 
         {isQueued && typeof batch.total_rows === "number" && (
-          <FeedbackAlert semantic="info" title="Solicitud en cola">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Solicitud en cola">
             {getQueuedBatchDescription()}
           </FeedbackAlert>
         )}

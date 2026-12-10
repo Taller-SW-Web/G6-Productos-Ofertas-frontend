@@ -206,13 +206,13 @@ export function ProductPreparationPage() {
       />
 
       {justCreated && (
-        <Alert icon={<IconCheck size={16} />} color="green" variant="light">
+        <Alert dismissBehavior="dismiss" icon={<IconCheck size={16} />} color="green" variant="light">
           <strong>Borrador guardado.</strong> El producto permanecerá en BORRADOR hasta que completes los requisitos y confirmes su activación.
         </Alert>
       )}
 
       {prepState.retrySuccess && (
-        <FeedbackAlert semantic="info" title="Reintento solicitado">
+        <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Reintento solicitado">
           {prepState.retrySuccess}
         </FeedbackAlert>
       )}
@@ -251,7 +251,7 @@ export function ProductPreparationPage() {
               </Text>
 
               {prep.pricing.status === "COMPLETED" && (
-                <Alert icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
+                <Alert dismissBehavior="dismiss" icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
                   <Text size="xs">
                     Precio regular base inicializado correctamente en Pricing. Estado terminal confirmado.
                   </Text>
@@ -325,7 +325,7 @@ export function ProductPreparationPage() {
               {!p.hasVariants && prep.inventario ? (
                 <>
                   {prep.inventario.status === "COMPLETED" && (
-                    <Alert icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
+                    <Alert dismissBehavior="dismiss" icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
                       <Text size="xs">
                         SKU simple inicializado correctamente.
                       </Text>
@@ -365,7 +365,7 @@ export function ProductPreparationPage() {
                 </>
               ) : (
                 <Stack gap="xs">
-                  <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
+                  <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
                     <Text size="xs">
                       El producto padre con variantes no tiene stock físico directo ni reintento global de inventario. La inicialización y reintentos se gestionan individualmente en cada variante vendible.
                     </Text>

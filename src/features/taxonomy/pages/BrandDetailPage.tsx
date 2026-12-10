@@ -171,7 +171,7 @@ function BrandDetailContent({
 
       {reactivacionError && <FeedbackAlert semantic="error" title="No se pudo reactivar la marca">{reactivacionError}</FeedbackAlert>}
       {baja.state.status === "enviando" && (
-        <FeedbackAlert
+        <FeedbackAlert dismissBehavior="collapse"
           semantic="info"
           title="Enviando solicitud de baja…"
         >

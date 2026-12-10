@@ -140,7 +140,7 @@ export function VariantPreparationPage() {
 
       <Stack gap="lg" mt="md">
         {retryMessage && (
-          <Alert icon={<IconCheck size={18} />} color="teal" variant="light">
+          <Alert dismissBehavior="collapse" icon={<IconCheck size={18} />} color="teal" variant="light">
             <Text size="sm">{retryMessage}</Text>
           </Alert>
         )}
@@ -193,7 +193,7 @@ export function VariantPreparationPage() {
             >
               <Stack gap="md">
                 {inventoryStatus === "COMPLETED" && (
-                  <Alert icon={<IconCheck size={20} />} color="teal" variant="light">
+                  <Alert dismissBehavior="dismiss" icon={<IconCheck size={20} />} color="teal" variant="light">
                     <Text size="sm" fw={600}>
                       Preparación completada
                     </Text>

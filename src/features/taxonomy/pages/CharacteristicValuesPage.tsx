@@ -606,7 +606,7 @@ function CharacteristicValuesContent({
       />
       <Stack gap="lg">
         {soloLectura && (
-          <FeedbackAlert semantic="info" title="Característica inactiva">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Característica inactiva">
             Los valores se muestran en modo de solo lectura. No se admiten nuevas
             altas, renombrados ni bajas.
           </FeedbackAlert>
@@ -618,7 +618,7 @@ function CharacteristicValuesContent({
         )}
 
         {baja.status === "verificando" && (
-          <FeedbackAlert
+          <FeedbackAlert dismissBehavior="collapse"
             semantic="info"
             title="Comprobando uso del valor"
             actions={

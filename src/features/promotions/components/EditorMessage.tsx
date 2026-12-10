@@ -44,7 +44,7 @@ export function EditorMessage({
         )}
       </FeedbackAlert>
       {recoveryMessage && (
-        <FeedbackAlert
+        <FeedbackAlert dismissBehavior="collapse"
           semantic="info"
           title="Consulta del resultado"
           actions={

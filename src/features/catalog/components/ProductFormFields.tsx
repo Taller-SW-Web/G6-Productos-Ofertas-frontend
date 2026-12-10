@@ -259,7 +259,7 @@ export function ProductFormFields({
         }
       >
         {formData.tieneVariantes ? (
-          <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light">
+          <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light">
             Las dimensiones y el peso se gestionan en cada variante.
           </Alert>
         ) : (

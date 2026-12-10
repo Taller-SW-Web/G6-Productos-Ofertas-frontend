@@ -36,9 +36,9 @@ test('QA-08/09/12 y X-01: lista legible, alineación, paginación y cierre segur
   await expect(page.getByText('1. Valor legible', { exact: true })).toBeVisible();
   const alert = page.getByRole('status').filter({ hasText: 'Regla del tipo seleccionado' });
   await alert.getByRole('button', { name: 'Cerrar mensaje' }).click();
-  await expect(alert.getByRole('button', { name: /Mostrar mensaje/ })).toBeVisible();
-  await alert.getByRole('button', { name: /Mostrar mensaje/ }).click();
-  await expect(alert).toContainText('Regla del tipo seleccionado');
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Mostrar mensaje/ })).toHaveCount(0);
+  await expect(page.getByText('1. Valor legible', { exact: true })).toBeVisible();
   await page.goto('/productos?tamanio=1');
   const number = page.getByRole('button', { name: '1', exact: true });
   await expect(number).toBeVisible();

@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: [
+      "src/components/shared/*.test.tsx",
       "src/features/combos/**/*.test.ts",
       "src/features/promotions/**/*.test.tsx",
       "src/features/auth/**/*.test.ts",

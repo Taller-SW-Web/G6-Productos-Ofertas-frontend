@@ -272,7 +272,7 @@ export function VariantActivationDialog({
           </Alert>
         )}
 
-        <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
+        <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
           <Text size="xs">
             <strong>Disponibilidad Comercial:</strong> Una variante puede estar administrativamente{" "}
             <strong>ACTIVA</strong>, pero solo se venderá comercialmente en canales cuando el producto

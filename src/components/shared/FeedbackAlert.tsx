@@ -1,4 +1,4 @@
-import { DismissibleAlert as Alert } from "./DismissibleAlert";
+import { DismissibleAlert as Alert, type DismissibleAlertProps } from "./DismissibleAlert";
 import type { ReactNode } from "react";
 import {  Box  } from "@mantine/core";
 import {
@@ -21,17 +21,20 @@ export interface FeedbackAlertProps {
   title: string;
   children: ReactNode;
   actions?: ReactNode;
+  dismissBehavior?: DismissibleAlertProps["dismissBehavior"];
 }
 export function FeedbackAlert({
   semantic,
   title,
   children,
   actions,
+  dismissBehavior = semantic === "info" || semantic === "success" ? "dismiss" : "collapse",
 }: FeedbackAlertProps) {
   const colors = semanticTokens[semantic];
   const Icon = icons[semantic];
   return (
     <Alert
+      dismissBehavior={dismissBehavior}
       title={title}
       icon={<Icon size={20} stroke={2} aria-hidden="true" />}
       role={semantic === "error" ? "alert" : "status"}

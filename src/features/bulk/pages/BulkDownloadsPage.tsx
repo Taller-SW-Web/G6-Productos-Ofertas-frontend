@@ -108,7 +108,7 @@ export function BulkDownloadsPage() {
 
       <Stack gap="lg">
         {initialQueryStatus === "loading" && (
-          <FeedbackAlert semantic="info" title="Consultando exportación">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Consultando exportación">
             Consultando el trabajo {initialExportId}…
           </FeedbackAlert>
         )}
