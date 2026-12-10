@@ -1714,7 +1714,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     const varActDialog = page.getByRole("dialog");
     await expect(varActDialog).toBeVisible({ timeout: 15_000 });
     await expect(
-      varActDialog.getByText(/Sin verificar — reemplaza con imagen subida/i),
+      varActDialog.getByText(/Sube una imagen válida para completar este requisito/i),
     ).toBeVisible({ timeout: 15_000 });
     await expect(varActDialog.getByText(/^Verificada$/i)).toHaveCount(0);
 
@@ -1729,7 +1729,7 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     const varReactDialog = page.getByRole("dialog");
     await expect(varReactDialog).toBeVisible({ timeout: 15_000 });
     await expect(
-      varReactDialog.getByText(/Sin verificar — reemplaza con imagen subida/i),
+      varReactDialog.getByText(/Sube una imagen válida para completar este requisito/i),
     ).toBeVisible({ timeout: 15_000 });
     await expect(varReactDialog.getByText(/^Verificada$/i)).toHaveCount(0);
 

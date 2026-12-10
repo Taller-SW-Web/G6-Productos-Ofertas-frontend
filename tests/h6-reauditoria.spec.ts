@@ -36,6 +36,12 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('columnheader', { name: 'SKU', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ver detalle', exact: true }).first()).toBeVisible();
     await capture('qa12-control-stock');
+    await page.goto('/productos?tamanio=1');
+    const pagination = page.getByRole('button', { name: '1', exact: true });
+    await expect(pagination).toBeVisible();
+    const size = await pagination.boundingBox();
+    expect(size!.width).toBeLessThan(45); expect(size!.height).toBeGreaterThanOrEqual(32);
+    await capture('qa12-paginacion');
     await page.goto('/tipos-producto');
     await expect(page.getByRole('button', { name: 'Consultar cantidad' })).toHaveCount(0);
     await expect(page.getByText(/\d+ asociada/).first()).toBeVisible();

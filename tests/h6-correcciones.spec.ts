@@ -39,11 +39,10 @@ test('QA-08/09/12 y X-01: lista legible, alineación, paginación y cierre segur
   await expect(alert.getByRole('button', { name: /Mostrar mensaje/ })).toBeVisible();
   await alert.getByRole('button', { name: /Mostrar mensaje/ }).click();
   await expect(alert).toContainText('Regla del tipo seleccionado');
-  await page.goto('/productos');
-  const number = page.getByRole('button', { name: /página 1|page 1/i }).first();
-  if (await number.count()) {
-    const box = await number.boundingBox(); expect(box!.width).toBeLessThan(45); expect(box!.height).toBeGreaterThanOrEqual(24);
-  }
+  await page.goto('/productos?tamanio=1');
+  const number = page.getByRole('button', { name: '1', exact: true });
+  await expect(number).toBeVisible();
+  const box = await number.boundingBox(); expect(box!.width).toBeLessThan(45); expect(box!.height).toBeGreaterThanOrEqual(32);
 });
 
 for (const status of [500, 503]) {
