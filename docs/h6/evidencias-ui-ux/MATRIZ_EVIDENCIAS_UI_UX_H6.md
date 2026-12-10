@@ -58,6 +58,20 @@ Se distingue explícitamente entre **implementación nueva** en `#124` y **compo
 
 **UX-P1-09 — condiciones de la evidencia.** [`P1/mensajes-descartables.gif`](P1/mensajes-descartables.gif) (960 × 600, Chromium, `VITE_DATA_MODE=mock`) se grabó sobre `b44aa64` desde `/foundation/estados`: confirmación con X → foco por teclado sobre la X → cierre y foco al encabezado de la sección → aviso no verificable que permanece → nueva operación que vuelve a mostrar el mensaje → validación sin X que solo se corrige al escribir un dato válido. [`P1/mensajes-descartables-estrecho.png`](P1/mensajes-descartables-estrecho.png) documenta el mismo estado a 390 × 844 con `scrollWidth == clientWidth` (sin desbordamiento horizontal). El escenario es una demo local: no acredita integración real.
 
+
+### Reauditoría de Taxonomía en el PR #125
+
+Código y regresiones de este bloque en `1d53f995168d66870c1d1a2fc494902b1d540d4f`. Se probaron los formularios de la aplicación en Chromium a 1440 × 900, con repositorios mock. Para la edición de categoría, la prueba fuerza una escritura confirmada, una lectura fallida y otra obsoleta antes de recuperar una lectura válida. Las láminas combinan dos capturas de cada recorrido. La validación de teclado comprueba el foco visible y el cierre con Enter. Queda pendiente la revisión humana con lector de pantalla.
+
+| Hallazgo | Comportamiento verificado | Evidencia |
+| --- | --- | --- |
+| P1-01 | Cerrar el aviso de alta conserva el comprobante. «Crear otra categoría» abre un formulario vacío como acción explícita. | [Alta de categoría](P1/taxonomia-alta-categoria.png) |
+| P1-02 | Una reactivación confirmada relee el detalle. El cierre conserva el estado Activo. Una lectura fallida u obsoleta mantiene una advertencia con un reintento de lectura. | [Reactivación](P1/taxonomia-reactivacion.png) |
+| P1-03 | Alta y edición de característica, y edición de categoría, conservan el comprobante al cerrar la notificación. Dos ediciones explícitas con los mismos datos pueden generar avisos sucesivos. | [Características](P1/taxonomia-caracteristicas.png) · [Edición de categoría](P1/taxonomia-conciliacion.png) |
+| P1-04 | Una edición confirmada con lectura pendiente conserva la advertencia y bloquea el formulario. La conciliación exige un detalle fiable con los campos enviados. El reintento de lectura conserva una sola escritura. | [Conciliación](P1/taxonomia-conciliacion.png) |
+
+Las pruebas de componentes cubren el foco al cerrar, la repetición del mismo resultado y los estados sin lectura. `tests/taxonomy-dismissals.spec.ts` verifica los recorridos de la aplicación. Los GIF históricos documentan la demo general de mensajes y el orden de Dashboard.
+
 ## P2 — Personalización
 
 | ID | Estado y origen | Alcance demostrado | Evidencia local | Resultado y límite real |
