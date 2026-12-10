@@ -630,6 +630,16 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
     request,
   }) => {
     const env = assertRealStackPreflight();
+    // The isolated storage publishes a synthetic hostname. Serve the actual file
+    // persisted by Catalog, instead of racing a failed external DNS request.
+    await page.route("https://catalog-assets.isolated.test/**", async route => {
+      expect(env.catalogImageDir).toBeTruthy();
+      const root = resolve(env.catalogImageDir!);
+      expect(root).toMatch(/g6-e2e-catalog-images-/);
+      const target = resolve(root, decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/+/, ""));
+      expect(target.startsWith(root + sep)).toBe(true);
+      await route.fulfill({ contentType: "image/png", body: readFileSync(target) });
+    });
     const token = await issueTokenFromTrustedG7(
       env.g7ApiBase,
       "gestor@example.test",
@@ -685,6 +695,10 @@ test.describe("Integración cruzada H6 coordinada (Frontend #120 + Backend #362 
       imageId: string;
       url: string;
     };
+    await expect.poll(() => page.locator('[data-field="imageUrl"] img').evaluate(image => {
+      const preview = image as HTMLImageElement;
+      return preview.complete && preview.naturalWidth > 0;
+    })).toBe(true);
     await expect(
       page.getByText("Archivo validado · pendiente de guardar/asociar", { exact: true }),
     ).toBeVisible({
