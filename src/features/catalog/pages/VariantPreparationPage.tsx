@@ -39,6 +39,7 @@ export function VariantPreparationPage() {
     canRetry,
     reload,
     retry,
+    clearRetryMessage,
   } = useVariantPreparation(productId, variantId);
 
   if (loading && (!product || !variant)) {
@@ -140,9 +141,14 @@ export function VariantPreparationPage() {
 
       <Stack gap="lg" mt="md">
         {retryMessage && (
-          <Alert dismissBehavior="collapse" icon={<IconCheck size={18} />} color="teal" variant="light">
-            <Text size="sm">{retryMessage}</Text>
-          </Alert>
+          <FeedbackAlert
+            semantic="success"
+            title="Reintento solicitado"
+          dismissBehavior="collapse"
+            onDismiss={clearRetryMessage}
+          >
+            {retryMessage}
+          </FeedbackAlert>
         )}
 
         {error && (

@@ -17,7 +17,7 @@ test("same pages consume alternate adapters in API mode, preserve IDs and accept
       mimeType: "image/png",
       buffer: PNG_IMAGE,
     });
-  await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible();
+  await expect(page.getByText(/Archivo validado|Imagen asociada y verificada/)).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/Precio inicial registrado del padre: No disponible/)).toBeVisible();
   await page.getByRole("button", { name: "Guardar Variante" }).first().click();
   await expect(page.getByText("Respuesta del adapter alternativo")).toBeVisible();

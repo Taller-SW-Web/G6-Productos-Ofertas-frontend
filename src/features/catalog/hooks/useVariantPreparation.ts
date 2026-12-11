@@ -19,6 +19,7 @@ export interface UseVariantPreparationResult {
   canRetry: boolean;
   reload: () => Promise<void>;
   retry: () => Promise<void>;
+  clearRetryMessage: () => void;
 }
 
 export function useVariantPreparation(
@@ -209,5 +210,6 @@ export function useVariantPreparation(
     canRetry,
     reload,
     retry,
+    clearRetryMessage: () => setRetryMessage(null),
   };
 }

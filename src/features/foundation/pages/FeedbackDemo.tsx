@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Button, Group, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
 import {
   ConfirmDialog,
   EmptyState,
@@ -7,6 +7,7 @@ import {
   PageHeader,
   SectionCard,
   StatusBadge,
+  useDismissibleValue,
 } from "../../../components/shared";
 import type { Semantic } from "../../../theme/tokens";
 
@@ -21,6 +22,10 @@ const badges: { semantic: Semantic; label: string }[] = [
 export function FeedbackDemo() {
   const [dialog, setDialog] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [operation, setOperation] = useState<{ id: number; message: string } | null>(null);
+  const [exampleName, setExampleName] = useState("");
+  const [exampleError, setExampleError] = useState<string | null>(null);
+  const successNotice = useDismissibleValue(operation?.id ?? null);
   return (
     <>
       <PageHeader
@@ -61,6 +66,71 @@ export function FeedbackDemo() {
             «Agotado».
           </FeedbackAlert>
         </SimpleGrid>
+        <SectionCard
+          title="Mensajes descartables (UX-P1-09)"
+          description="Solo las confirmaciones temporales muestran la X. El resultado de la operación y los avisos no verificables permanecen visibles."
+        >
+          <Group gap="sm">
+            <Button
+              onClick={() =>
+                setOperation({
+                  id: (operation?.id ?? 0) + 1,
+                  message: `Operación de ejemplo confirmada (${(operation?.id ?? 0) + 1}).`,
+                })
+              }
+            >
+              Simular operación confirmada
+            </Button>
+          </Group>
+          <Stack gap="md" mt="md">
+            {operation && successNotice.visible && (
+              <FeedbackAlert
+                semantic="success"
+                title="Operación confirmada"
+                onDismiss={successNotice.dismiss}
+              >
+                {operation.message} El resultado confirmado se conserva aunque
+                cierres este aviso.
+              </FeedbackAlert>
+            )}
+            <FeedbackAlert
+              semantic="warning"
+              title="Información parcial no verificable"
+            >
+              Este aviso no es descartable: la pantalla no puede verificar el
+              dato y debe explicarlo mientras exista esa condición.
+            </FeedbackAlert>
+          </Stack>
+        </SectionCard>
+        <SectionCard
+          title="Validación que no se descarta"
+          description="El error de un campo desaparece cuando el dato es válido, no mediante un botón de cierre."
+        >
+          <Stack gap="sm" maw={420}>
+            <TextInput
+              label="Nombre del ejemplo"
+              required
+              value={exampleName}
+              error={exampleError ?? undefined}
+              onChange={(event) => {
+                setExampleName(event.currentTarget.value);
+                setExampleError(null);
+              }}
+            />
+            <Button
+              variant="outline"
+              onClick={() =>
+                setExampleError(
+                  exampleName.trim()
+                    ? null
+                    : "Ingresa un nombre para continuar.",
+                )
+              }
+            >
+              Validar ejemplo
+            </Button>
+          </Stack>
+        </SectionCard>
         <SectionCard title="Acciones y carga localizada">
           <Group gap="sm">
             <Button onClick={() => setDialog(true)}>Abrir confirmación</Button>

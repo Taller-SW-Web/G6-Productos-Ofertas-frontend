@@ -112,5 +112,11 @@ export function useSeguimientoBaja(tipo: Tipo, id: string) {
   const reintentar = () => {
     if (actual.operacionId) { setSnapshot({ ...actual, estado: "pendiente" }); setIntento((value) => value + 1); }
   };
-  return { estado: actual.estado, operacionId: actual.operacionId, mensaje: actual.mensaje, registrar, reintentar };
+  // Descarta el aviso de un resultado terminal ya confirmado; el seguimiento
+  // persistente de la entidad no se modifica.
+  const descartar = () => {
+    if (actual.estado === "confirmada")
+      setSnapshot({ ...actual, estado: "idle", operacionId: null, mensaje: "" });
+  };
+  return { estado: actual.estado, operacionId: actual.operacionId, mensaje: actual.mensaje, registrar, reintentar, descartar };
 }

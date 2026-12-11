@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildReadPath, createReadOnlyClient, isValidDateTime, type ReadSession } from "../reads/readOnlyClient";
 import { readOperations } from "../reads/readOperations";
-import { resolveGatewayOrigin, resolveG7ApiBase } from "../../app/config/gatewayOrigin";
+import {
+  APIM_GATEWAY_ORIGIN,
+  DIRECT_GATEWAY_ORIGIN,
+  resolveGatewayOrigin,
+  resolveG7ApiBase,
+} from "../../app/config/gatewayOrigin";
 
 const origin = "https://frontend.example.test";
 function setup(responses: Response[] = [Response.json({ items: [] })]) {
@@ -127,17 +132,27 @@ describe("consultas contractuales de lectura", () => {
     expect(fileResult.kind).toBe("file");
     if (fileResult.kind === "file") expect(fileResult.filename).toBe("errores.csv");
   });
-  it("en Vercel utiliza el proxy al mismo origen y mantiene el destino explícito fuera de Vercel", () => {
-    const azure = "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io";
-    expect(resolveGatewayOrigin(azure, { hostname: "fork.vercel.app", origin }, true)).toBe(origin);
-    expect(resolveGatewayOrigin(azure, { hostname: "localhost", origin }, false)).toBe(azure);
-    expect(resolveGatewayOrigin("https://otro.example.test", { hostname: "fork.vercel.app", origin }, true)).toBe("https://otro.example.test");
-    expect(resolveG7ApiBase("https://g7-auth-service.onrender.com/api/v1", { hostname: "fork.vercel.app", origin }, true)).toBe(origin + "/g7/api/v1");
+  it("en Vercel utiliza el proxy al mismo origen hacia APIM y mantiene el destino explícito fuera de producción", () => {
+    const vercelLoc = { hostname: "fork.vercel.app", origin: "https://fork.vercel.app" };
+    const customLoc = { hostname: "productos.ejemplo.pe", origin: "https://productos.ejemplo.pe" };
+    expect(resolveGatewayOrigin(APIM_GATEWAY_ORIGIN, vercelLoc, true)).toBe(vercelLoc.origin);
+    expect(resolveGatewayOrigin(APIM_GATEWAY_ORIGIN, customLoc, true, { productionOrigin: customLoc.origin })).toBe(customLoc.origin);
+    expect(resolveGatewayOrigin(APIM_GATEWAY_ORIGIN, { hostname: "localhost", origin: "http://localhost:5173" }, false)).toBe(APIM_GATEWAY_ORIGIN);
+    expect(resolveGatewayOrigin(APIM_GATEWAY_ORIGIN, { hostname: "127.0.0.1", origin: "http://127.0.0.1:5174" }, true)).toBe(APIM_GATEWAY_ORIGIN);
+    expect(resolveGatewayOrigin(DIRECT_GATEWAY_ORIGIN, vercelLoc, true)).toBe(DIRECT_GATEWAY_ORIGIN);
+    expect(resolveGatewayOrigin(DIRECT_GATEWAY_ORIGIN, vercelLoc, true, { rewriteGatewayOrigin: DIRECT_GATEWAY_ORIGIN })).toBe(vercelLoc.origin);
+    expect(resolveGatewayOrigin("https://otro.example.test", vercelLoc, true)).toBe("https://otro.example.test");
+    expect(resolveG7ApiBase("https://g7-auth-service.onrender.com/api/v1", vercelLoc, true)).toBe(vercelLoc.origin + "/g7/api/v1");
+    expect(resolveG7ApiBase("https://g7-auth-service.onrender.com/api/v1", customLoc, true, { productionOrigin: customLoc.origin })).toBe(customLoc.origin + "/g7/api/v1");
   });
-  it("rechaza configuración inválida sin interrumpir la pantalla de acceso", () => {
+  it("rechaza configuración inválida o hosts APIM no autorizados sin interrumpir la pantalla de acceso", () => {
+    const vercelLoc = { hostname: "fork.vercel.app", origin: "https://fork.vercel.app" };
     for (const value of ["http://gateway.example.test", "invalid", "https://user:secret@example.test"]) {
-      expect(resolveGatewayOrigin(value, { hostname: "fork.vercel.app", origin }, true)).toBeUndefined();
-      expect(resolveG7ApiBase(value, { hostname: "fork.vercel.app", origin }, true)).toBeUndefined();
+      expect(resolveGatewayOrigin(value, vercelLoc, true)).toBeUndefined();
+      expect(resolveG7ApiBase(value, vercelLoc, true)).toBeUndefined();
+    }
+    for (const value of ["https://old.azure-api.net", `${APIM_GATEWAY_ORIGIN}/api/v1`, `${APIM_GATEWAY_ORIGIN}.`]) {
+      expect(resolveGatewayOrigin(value, vercelLoc, true)).toBeUndefined();
     }
   });
 });

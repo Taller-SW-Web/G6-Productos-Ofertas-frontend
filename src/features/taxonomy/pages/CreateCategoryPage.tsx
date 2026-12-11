@@ -14,6 +14,7 @@ import {
   FeedbackAlert,
   PageHeader,
   SectionCard,
+  useDismissibleValue,
 } from "../../../components/shared";
 import { SufijoResaltado } from "../components/SufijoResaltado";
 import { useCategoryTree } from "../hooks/useCategoryTree";
@@ -26,8 +27,25 @@ export function CreateCategoryPage() {
   const navigate = useNavigate();
   const { state: treeState } = useCategoryTree();
 
-  const { phase, slugCheck, slug, error, creado, setSlug, comprobar, confirmar, cerrar, reconciliar } =
-    useCreateCategory();
+  const {
+    phase,
+    slugCheck,
+    slug,
+    error,
+    creado,
+    secuencia,
+    setSlug,
+    comprobar,
+    confirmar,
+    cerrar,
+    cerrarResultado,
+    reconciliar,
+  } = useCreateCategory();
+
+  // La X solo oculta el aviso; el resultado confirmado y los campos escritos
+  // se conservan. La secuencia permite que un alta posterior con el mismo
+  // resultado vuelva a notificarse.
+  const creacion = useDismissibleValue(creado, secuencia);
 
   const [nombre, setNombre] = useState("");
   const [padreId, setPadreId] = useState<string | null>(null);
@@ -70,13 +88,33 @@ export function CreateCategoryPage() {
     });
   };
 
-  const reiniciar = () => {
+  // Acción explícita para iniciar otro alta: limpia el formulario y descarta el
+  // comprobante. Nunca se invoca desde la X del aviso.
+  const crearOtraCategoria = () => {
     setNombre("");
     setPadreId(null);
     setDescripcion("");
     setNombreError(null);
-    cerrar();
+    cerrarResultado();
   };
+
+  const mensajeCreada = creado
+    ? `Se creó «${creado.nombre}» con el slug «${creado.slug}».`
+    : null;
+
+  const accionesCreada = creado ? (
+    <Group gap="sm">
+      <Button onClick={() => navigate(`/categorias/${creado.id}`)}>
+        Ver categoría
+      </Button>
+      <Button variant="outline" onClick={() => navigate("/categorias")}>
+        Volver al árbol de categorías
+      </Button>
+      <Button variant="subtle" onClick={crearOtraCategoria}>
+        Crear otra categoría
+      </Button>
+    </Group>
+  ) : null;
 
   return (
     <>
@@ -89,26 +127,24 @@ export function CreateCategoryPage() {
         ]}
       />
       <Stack gap="lg">
-        {creado ? (
+        {creado && creacion.visible ? (
           <FeedbackAlert
             semantic="success"
             title="Categoría creada"
-            actions={
-              <Group gap="sm">
-                <Button onClick={() => navigate(`/categorias/${creado.id}`)}>
-                  Ver categoría
-                </Button>
-                <Button variant="outline" onClick={() => navigate("/categorias")}>
-                  Volver al árbol de categorías
-                </Button>
-                <Button variant="subtle" onClick={reiniciar}>
-                  Crear otra categoría
-                </Button>
-              </Group>
-            }
+            onDismiss={creacion.dismiss}
+            actions={accionesCreada}
           >
-            {`Se creó «${creado.nombre}» con el slug «${creado.slug}».`}
+            {mensajeCreada}
           </FeedbackAlert>
+        ) : creado ? (
+          <SectionCard
+            title="Comprobante de creación"
+          >
+            <Stack gap="sm">
+              <Text size="sm">{mensajeCreada}</Text>
+              {accionesCreada}
+            </Stack>
+          </SectionCard>
         ) : (
           <>
             <SectionCard

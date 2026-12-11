@@ -136,6 +136,7 @@ function CharacteristicStateContent({
           <FeedbackAlert
             semantic={semanticaDestino}
             title="Estado actualizado"
+            onDismiss={() => setResultado(null)}
             actions={
               <Group gap="sm">
                 <Button onClick={() => navigate("/caracteristicas")}>

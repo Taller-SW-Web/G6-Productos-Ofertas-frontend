@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { DismissibleAlert } from "./DismissibleAlert";
 import { FeedbackAlert } from "./FeedbackAlert";
@@ -42,4 +42,14 @@ describe("P1-02: cierre de presentación sin mutaciones de dominio", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cerrar mensaje" }));
     expect(reset).not.toHaveBeenCalled();
   });
+  it.each(["warning", "error", "info"] as const)("contraer %s ignora onDismiss y enfoca recuperación", async semantic => {
+    const dismiss = vi.fn();
+    render(<MantineProvider><FeedbackAlert semantic={semantic} dismissBehavior="collapse" title="Solicitud incierta" onDismiss={dismiss}>No reenviar</FeedbackAlert><button disabled>Enviar</button></MantineProvider>);
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar mensaje/ }));
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(screen.getByText("Solicitud incierta")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mostrar mensaje" })));
+    expect((screen.getByRole("button", { name: "Enviar" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
 });

@@ -1,3 +1,13 @@
+# Integración posterior a R2 — 2026-12-10
+
+P1-01: se integra `origin/master` (`7cfe4cb`) mediante merge normal en `correcciones-posteriores`, sin force-push. Se revisan los archivos solapados; conflictos manuales en FeedbackAlert, ProductPreparationPage, VariantPreparationPage y CharacteristicCreatePage. Se conservan APIM, hooks de descarte de master, comprobantes de operaciones, conteos, contraste de valores, preparación e incertidumbre de H6.
+
+FeedbackAlert combina `onDismiss` con `dismissBehavior`: cierre completo de info/success ejecuta el callback de presentación y devuelve foco al encabezado de contexto; collapse conserva resumen y botón enfocado para recuperar el detalle sin ejecutar el callback. BatchStatusPanel conserva métricas y elegibilidad contractual; ExportJobPanel conserva trabajo y descarga; ProductTypeDetailPage conserva seguimiento e idempotencia. Se marcan expresamente los informativos que condicionan operaciones.
+
+Pruebas: 25 E2E focalizadas PASS (Catálogo, reauditoría 390/1440, incertidumbre y descartes de Taxonomía). 38 pruebas unitarias PASS: se amplía integración de cierre/callback/foco y conciliación pendiente, conservando las aserciones sobre ausencia de mutaciones. Capturas regeneradas en Docs #173; CI integral se ejecuta sobre el HEAD publicado y se registra en el mismo PR. Los tres PR continúan Draft, sin merge ni despliegue.
+
+El bucket productivo ya está creado y verificado mediante `20261210224257`; Azure y certificación productiva quedan a Axel. No se modifican lotes históricos ni se ejecutan migraciones.
+
 # Reauditoría final de código — R2 (2026-12-10)
 
 Alcance autorizado: mismos PR Backend #364, Frontend #127 y Docs #173, rama `correcciones-posteriores`, todos Draft y sin merge. Backend y contratos son aprobables a nivel de código según la revisión recibida; no se necesita nueva migración SQL ni acceso Azure para este cierre.
@@ -12,7 +22,7 @@ Evidencias en Docs `docs/hito-6/EVIDENCIA_VISUAL.md`. Pruebas focalizadas de int
 
 ## Certificación operativa separada
 
-Por instrucción expresa de la reauditoría, Azure, pruebas reales G7 y Storage productivo no bloquean este cierre de correcciones de código. Axel diagnosticará cola, DLQ, permisos y revisiones de los dos lotes históricos; no se modifican ni reenvían. El solicitante coordina bucket `price-audit-exports` y configuración Supabase. Axel realizará despliegue Azure/Vercel y rollback después de la revisión y los controles aplicables. No se certifica importación masiva ni PDF productivos por pruebas simuladas.
+Por instrucción expresa de la reauditoría, Azure, pruebas reales G7 y Storage productivo no bloquean este cierre de correcciones de código. Axel diagnosticará cola, DLQ, permisos y revisiones de los dos lotes históricos; no se modifican ni reenvían. El bucket `price-audit-exports` ya está creado y verificado en `slzglmtiyrzygpkiuthf` por la migración productiva `20261210224257`: privado, 33554432 bytes, MIME CSV/PDF. Pendientes variables privadas Azure y certificación operativa a cargo de Axel. Axel realizará despliegue Azure/Vercel y rollback después de la revisión y los controles aplicables. No se certifica importación masiva ni PDF productivos por pruebas simuladas.
 
 ## Registro anterior R1 (contexto histórico)
 
@@ -63,7 +73,7 @@ Los HEAD y enlaces definitivos se registran en los PR integrales (no se introduc
 
 ## Evidencia operativa de solo lectura (2026-12-10)
 
-- Proyecto Supabase `slzglmtiyrzygpkiuthf`: `bulk-private` privado, `price-audit-exports` no existe al consultar `storage.buckets`.
+- Proyecto Supabase `slzglmtiyrzygpkiuthf`: `bulk-private` privado, `price-audit-exports` no existía en la consulta histórica R1. Estado actualizado: creado por la migración `20261210224257`, verificado privado, 32 MiB y MIME CSV/PDF; véase el registro de esta ronda.
 - Lotes `f11aaf4f-2866-4ea8-acf8-e4d1f4b5170c` y `5afc2a53-5a18-4b86-b57a-69dacdf14abd`: PROCESSING, Inventario PROCESSING, 0 filas terminales; en el segundo, Catálogo COMPLETED.
 - Resultados Inventario `inventory.bulk.stock.adjust.completed`, schema_version=1, producer=inventory-svc, kind=result. Entregas a `g6.bulk.from.inventory` con sent_at el 28/11 07:12:51 y 07:18:13 UTC, attempts=1, last_error=null.
 - `outbox.event_id` y `payload.message_id` son distintos. El relay actual usa payload.message_id, como exige el contrato. Esa diferencia por sí sola NO demuestra un defecto histórico ni autoriza modificar IDs.
@@ -76,7 +86,7 @@ Los HEAD y enlaces definitivos se registran en los PR integrales (no se introduc
 2. PDF/CSV privados en bucket exclusivo `price-audit-exports`; sin Azure Files ni claves de servidor en VITE.
 3. Solo `EXPORTACION_NO_ADMITIDA` del POST (problem+json, HTTP503) garantiza no INSERT. 500/503 genérico, transporte y respuesta perdida conservan latch. No se borran marcas antiguas masivamente.
 4. No se añadió búsqueda de exportaciones por correlación ni idempotencia durable pública: no existe contrato homologado. Una sesión con incertidumbre previa requiere recuperación asistida con su identidad/filtros/hora y SQL/telemetría de solo lectura; nunca repetir automáticamente. Riesgo residual explícito.
-5. Marco/operador debe autorizar bucket y configuración de servicio; testers G7 deben autorizar dos altas QA y, separadamente, inventario de una unidad en ubicación validada. Esos gates no bloquean el PR de código.
+5. Bucket ya creado y verificado mediante la migración `20261210224257`; Axel debe completar las variables privadas del servicio y su certificación; testers G7 deben autorizar dos altas QA y, separadamente, inventario de una unidad en ubicación validada. Esos gates no bloquean el PR de código.
 6. Axel ejecuta exclusivamente despliegue y rollback productivos, usando SHAs/digests de los PR aprobados. Sin merge/deploy en esta sesión.
 
 ## SIGUIENTE ACCIÓN EXACTA

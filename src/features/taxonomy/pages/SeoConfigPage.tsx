@@ -210,6 +210,7 @@ function SeoConfigContent({ detalle }: { detalle: SeoCategory }) {
             <FeedbackAlert
               semantic="success"
               title="Metadatos y slug guardados"
+              onDismiss={() => setGuardadoS(false)}
               actions={
                 <Button variant="outline" onClick={() => setGuardadoS(false)}>
                   Entendido
