@@ -92,10 +92,15 @@ export function ProductCreatePage() {
     allowExitRef.current = guard.allowNavigation;
   }, [guard.allowNavigation]);
 
-  const focusedAttempt = useRef(0);
+  const lastValidationAttemptRef = useRef(0);
   useEffect(() => {
-    if (validationAttempt === 0 || focusedAttempt.current === validationAttempt) return;
-    focusedAttempt.current = validationAttempt;
+    if (
+      validationAttempt === 0 ||
+      lastValidationAttemptRef.current === validationAttempt
+    ) {
+      return;
+    }
+    lastValidationAttemptRef.current = validationAttempt;
     focusFirstFormError(formRef.current, errors, PRODUCT_FIELD_ORDER);
   }, [validationAttempt, errors]);
 

@@ -9,4 +9,5 @@ promotions-catalog-integration.spec.ts
 promotions-history-ui.spec.ts
 promotions-session-ui.spec.ts
 transversal-integration.spec.ts
+ui-ux-extension-h6.spec.ts
 variants.spec.ts

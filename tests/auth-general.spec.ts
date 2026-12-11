@@ -258,9 +258,27 @@ for (const width of [320, 375, 768, 1024]) {
     expect(button!.x).toBeGreaterThanOrEqual(0);
     expect(button!.x + button!.width).toBeLessThanOrEqual(width);
     expect(button!.y + button!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    const themeGroup = header.getByRole("group", { name: "Tema de la interfaz" });
+    await expect(themeGroup).toBeVisible();
+    const themeGroupBox = await themeGroup.boundingBox();
+    expect(themeGroupBox).not.toBeNull();
+    expect(themeGroupBox!.x).toBeGreaterThanOrEqual(0);
+    expect(themeGroupBox!.x + themeGroupBox!.width).toBeLessThanOrEqual(button!.x + 1);
+    expect(themeGroupBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+    expect(themeGroupBox!.y + themeGroupBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    for (const label of ["Claro", "Oscuro"] as const) {
+      const btnBox = await themeGroup.getByRole("button", { name: label, exact: true }).boundingBox();
+      expect(btnBox).not.toBeNull();
+      expect(btnBox!.width).toBeGreaterThanOrEqual(28);
+      expect(btnBox!.height).toBeGreaterThanOrEqual(28);
+      expect(btnBox!.x).toBeGreaterThanOrEqual(themeGroupBox!.x);
+      expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(width);
+      expect(btnBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+      expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    }
     expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     const nav = page.getByRole("navigation", { name: "Navegación de la aplicación", exact: true });
-    if (width < 768) {
+    if (width < 1024) {
       await expect(nav).toBeHidden();
       await page.getByRole("button", { name: "Abrir menú de navegación" }).focus();
       await page.keyboard.press("Space");
@@ -271,7 +289,7 @@ for (const width of [320, 375, 768, 1024]) {
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await expect(page).toHaveURL(/\/inventario$/);
-    if (width < 768) await expect(nav).toBeHidden();
+    if (width < 1024) await expect(nav).toBeHidden();
     await expect(logout).toBeVisible();
     await page.screenshot({ path: test.info().outputPath(`encabezado-${width}.png`) });
     await logout.click();
@@ -317,9 +335,9 @@ test("login y MFA permiten usar todos los controles en anchos pequeños y zoom e
     await page.getByRole("button", { name: "Enviar código al correo" }).click();
     await expect(page.getByRole("status")).toContainText("Enviamos el código");
     await page.mouse.move(0, 0);
-    expect(await page.getByRole("button", { name: "Enviar código al correo" }).evaluate(element => getComputedStyle(element).color)).toBe("rgb(194, 65, 12)");
+    await expect(page.getByRole("button", { name: "Enviar código al correo" })).toHaveCSS("color", "rgb(194, 65, 12)");
     await page.getByRole("button", { name: "Enviar código al correo" }).hover();
-    expect(await page.getByRole("button", { name: "Enviar código al correo" }).evaluate(element => getComputedStyle(element).color)).toBe("rgb(27, 24, 18)");
+    await expect(page.getByRole("button", { name: "Enviar código al correo" })).toHaveCSS("color", "rgb(27, 24, 18)");
     await page.mouse.move(0, 0);
     await page.screenshot({ path: test.info().outputPath(`mfa-responsive-${width}x${height}.png`), fullPage: true });
   }

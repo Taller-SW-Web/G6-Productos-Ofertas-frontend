@@ -1,7 +1,6 @@
 import { clearDashboardPreferences } from "./features/inventory/services/dashboardPreferences";
 import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { MantineProvider } from "@mantine/core";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import "@mantine/core/styles.css";
 import "@fontsource/inter/latin-400.css";
@@ -9,7 +8,7 @@ import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 import "@fontsource/oswald/latin-700.css";
-import { theme, cssVariablesResolver } from "./theme/theme";
+import { UiPreferencesProvider } from "./app/preferences/UiPreferencesProvider";
 import "./theme/global.css";
 import { createOptionalAuthSession } from "./app/config/authSessionRuntime";
 import { AuthSessionContext } from "./app/config/AuthSessionContext";
@@ -46,7 +45,7 @@ function start() {
   if (starting) return;
   starting = true;
   void import("./startApplication").then(module => module.startApplication(root, mode, session, gatewayOrigin, securityApiBase, adminApiEnabled)).catch(() => {
-    root.render(<MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver}><div role="alert"><p>No se pudo cargar la aplicación. Puede haber una nueva versión disponible.</p><button onClick={() => location.reload()}>Recargar aplicación</button></div></MantineProvider>);
+    root.render(<UiPreferencesProvider><div role="alert"><p>No se pudo cargar la aplicación. Puede haber una nueva versión disponible.</p><button onClick={() => location.reload()}>Recargar aplicación</button></div></UiPreferencesProvider>);
   });
 }
 // Providers are rebuilt only after G7 confirms restoration; browser storage is
@@ -85,11 +84,11 @@ async function bootstrap() {
     history.replaceState({ usr: { from }, key: "login", idx: 0 }, "", "/login");
   }
   const PublicDemo = lazy(() => import("./features/catalog/pages/G6ReadDemoApp").then(module => ({ default: module.G6ReadDemoApp })));
-  root.render(<StrictMode><MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} forceColorScheme="light">
+  root.render(<StrictMode><UiPreferencesProvider>
     <AuthSessionContext.Provider value={session}><BrowserRouter><Routes>
       {publicDemo && <Route path="/demo/g6/*" element={<Suspense fallback={<p role="status">Cargando catálogo…</p>}><PublicDemo /></Suspense>} />}
       <Route path="*" element={<AuthEntry />} />
     </Routes></BrowserRouter></AuthSessionContext.Provider>
-  </MantineProvider></StrictMode>);
+  </UiPreferencesProvider></StrictMode>);
 }
 void bootstrap();

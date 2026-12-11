@@ -98,7 +98,7 @@ async function controlGeometry(control: Locator): Promise<ControlGeometry> {
 // ---------------------------------------------------------------------------
 // VIS-T01 — Sidebar with independent vertical scroll
 // ---------------------------------------------------------------------------
-test("VIS-T01 · sidebar: 64px header, 240px navbar, independent vertical scroll at 900 and 600 px", async ({
+test("VIS-T01 · sidebar: 64px header, 256px navbar, independent vertical scroll at 900 and 600 px", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -126,7 +126,7 @@ test("VIS-T01 · sidebar: 64px header, 240px navbar, independent vertical scroll
   });
 
   expect(base.headerHeight).toBe(64);
-  expect(base.width).toBe(240);
+  expect(base.width).toBe(256);
   expect(base.scrollWidth).toBeLessThanOrEqual(base.clientWidth);
   expect(base.overflowX).not.toBe("auto");
   expect(base.overflowX).not.toBe("scroll");

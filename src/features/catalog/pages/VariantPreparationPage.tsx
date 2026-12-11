@@ -285,11 +285,11 @@ export function VariantPreparationPage() {
                   >
                     Perfil físico completo (kg / cm):{" "}
                     {hasCompletePhysical ? (
-                      <Text span c="teal" fw={600}>
+                      <Text span c="var(--po-semantic-success-text)" fw={600}>
                         Completo
                       </Text>
                     ) : (
-                      <Text span c="red" fw={600}>
+                      <Text span c="var(--po-semantic-error-text)" fw={600}>
                         Pendiente
                       </Text>
                     )}
@@ -309,11 +309,11 @@ export function VariantPreparationPage() {
                   >
                     Inventario COMPLETED:{" "}
                     {inventoryStatus === "COMPLETED" ? (
-                      <Text span c="teal" fw={600}>
+                      <Text span c="var(--po-semantic-success-text)" fw={600}>
                         Completado
                       </Text>
                     ) : (
-                      <Text span c="orange" fw={600}>
+                      <Text span c="var(--po-semantic-warning-text)" fw={600}>
                         {inventoryStatus}
                       </Text>
                     )}

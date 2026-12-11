@@ -82,7 +82,7 @@ export function VariantDeactivationDialog({
 
         {isLastActive && parentIsActive ? (
           <Alert icon={<IconAlertTriangle size={18} />} color="orange" variant="light" p="xs">
-            <Text size="xs" fw={600} c="orange.9">
+            <Text size="xs" fw={600}>
               Impacto Crítico en Producto Padre (FLOW-004 §4.4)
             </Text>
             <Text size="xs" mt={2}>

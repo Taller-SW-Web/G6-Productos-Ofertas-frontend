@@ -240,7 +240,7 @@ export function TransfersPage() {
               <Text size="sm" c="dimmed" fw={600}>
                 0 pend.
               </Text>
-              <Text size="xs" c="red.7" fw={700}>
+              <Text size="xs" c="var(--po-errorText)" fw={700}>
                 {missing} faltante{missing === 1 ? "" : "s"}
               </Text>
             </div>

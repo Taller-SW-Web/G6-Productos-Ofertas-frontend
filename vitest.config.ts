@@ -15,6 +15,7 @@ export default defineConfig({
       "src/features/inventory/hooks/useInventoryDashboardH4.spec.ts",
       "src/features/inventory/**/*.test.tsx",
       "src/features/pricing/**/*.test.tsx",
+      "src/app/preferences/**/*.test.ts",
     ],
     environment: "node",
     pool: "forks",

@@ -194,9 +194,16 @@ function TransferFormInner({
   };
 
   return (
-    <>
-    <Modal opened onClose={closeForm} title={`Registrar recepción — ${transfer.transferCode}`} size="lg"
-      aria-label="Registrar recepción de traslado" closeButtonProps={{ "aria-label": "Cerrar recepción" }}>
+    <Modal.Stack>
+    <Modal
+      stackId="receive-transfer"
+      opened
+      onClose={closeForm}
+      title={`Registrar recepción — ${transfer.transferCode}`}
+      size="lg"
+      aria-label="Registrar recepción de traslado"
+      closeButtonProps={{ "aria-label": "Cerrar recepción" }}
+    >
     <form noValidate onSubmit={handleSubmit}>
       <Stack gap="md">
         <div
@@ -409,11 +416,14 @@ function TransferFormInner({
       </Stack>
     </form>
     </Modal>
-    <UnsavedChangesModal opened={confirmClose || guard.blocked} submitting={submitting}
+    <UnsavedChangesModal
+      stackId="unsaved-changes"
+      opened={confirmClose || guard.blocked}
+      submitting={submitting}
       description="Si descartas el borrador, se perderán los datos de esta recepción."
       onStay={() => { setConfirmClose(false); guard.stay(); }}
       onDiscard={() => { if (guard.blocked) guard.discard(); else onClose(); }} />
-    </>
+    </Modal.Stack>
   );
 }
 
