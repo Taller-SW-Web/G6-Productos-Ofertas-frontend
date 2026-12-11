@@ -170,8 +170,15 @@ function ProductEditFormContent({
     allowExitRef.current = guard.allowNavigation;
   }, [guard.allowNavigation]);
 
+  const lastValidationAttemptRef = useRef(0);
   useEffect(() => {
-    if (validationAttempt === 0) return;
+    if (
+      validationAttempt === 0 ||
+      lastValidationAttemptRef.current === validationAttempt
+    ) {
+      return;
+    }
+    lastValidationAttemptRef.current = validationAttempt;
     focusFirstFormError(formRef.current, errors, EDIT_FIELD_ORDER);
   }, [validationAttempt, errors]);
 

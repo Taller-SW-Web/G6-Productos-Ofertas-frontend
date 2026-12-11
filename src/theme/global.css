@@ -3,26 +3,38 @@
 }
 body {
   margin: 0;
+  background: var(--po-cloud);
+  color: var(--po-ink);
+}
+html[data-po-theme="dark"],
+html[data-po-theme="dark"] body {
+  background-color: #121417;
+  color: #F1F3F5;
 }
 a {
   color: var(--po-primaryHover);
   text-underline-offset: 3px;
+  transition: color 150ms ease-out;
 }
-a:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration: underline;
+  }
 }
-:where(button, input, textarea, select, a, [tabindex]):focus-visible,
+:where(button, input, textarea, select, a, summary, [tabindex]):focus-visible,
 .mantine-focus-auto:focus-visible {
   outline: 2px solid var(--po-focus);
   outline-offset: 2px;
 }
-input:focus,
-textarea:focus {
+input:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--po-focus);
   outline-offset: 2px;
 }
 header :focus-visible {
-  box-shadow: 0 0 0 2px var(--po-cloud);
+  outline: 2px solid var(--po-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--po-header-fg);
 }
 :where(button, a, input, textarea, select, [tabindex]) {
   scroll-margin-block: 96px;
@@ -36,6 +48,88 @@ button:active:not(:disabled) {
 svg {
   flex-shrink: 0;
 }
+
+.po-skip-link {
+  position: fixed;
+  top: -120px;
+  left: 16px;
+  z-index: 500;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--po-surface);
+  color: var(--po-ink);
+  border: 2px solid var(--po-focus);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration: none;
+  box-shadow: var(--po-shadow-floating);
+}
+.po-skip-link:focus-visible {
+  top: 12px;
+  text-decoration: none;
+}
+
+@keyframes po-view-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.po-route-fade {
+  animation: po-view-fade 180ms ease-out;
+}
+
+.mantine-Tabs-panel:not([data-active="false"]) {
+  animation: po-view-fade 180ms ease-out;
+}
+
+.mantine-Table-table {
+  --table-hover-color: var(--po-subtle);
+  --table-border-color: var(--po-border);
+}
+
+.mantine-Menu-dropdown {
+  background: var(--po-surface);
+  color: var(--po-ink);
+  border-color: var(--po-control);
+  box-shadow: var(--po-shadow-floating);
+}
+
+.mantine-Menu-item {
+  color: var(--po-ink);
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mantine-Menu-item:not(:disabled):not([data-disabled]):hover {
+    background: var(--po-subtle);
+  }
+}
+
+.mantine-Menu-item[data-hovered] {
+  background: var(--po-subtle);
+}
+
+.mantine-Menu-label {
+  color: var(--po-secondary);
+}
+
+.mantine-Divider-root {
+  border-color: var(--po-border);
+}
+
+html[data-theme-transition="true"] *,
+html[data-theme-transition="true"] *::before,
+html[data-theme-transition="true"] *::after {
+  transition-property: background-color, color, border-color, fill, stroke, box-shadow;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

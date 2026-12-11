@@ -9,8 +9,10 @@
   letter-spacing: 0;
   border: 1px solid var(--po-primaryHover);
   transition:
-    background 120ms ease-out,
-    border-color 120ms ease-out;
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out;
   /* xs is legacy; it maps visually to the normative compact sm size. */
   &[data-size="sm"],
   &[data-size="xs"] {
@@ -24,14 +26,13 @@
   /* Primary: filled with ink text, never white on orange. */
   &[data-variant="filled"] {
     background: var(--po-primary);
-    color: var(--po-ink);
+    color: var(--po-primary-filled-fg, var(--po-ink));
   }
-  &[data-variant="filled"]:not(:disabled):not([data-disabled]):hover,
   &[data-variant="filled"]:not(:disabled):not([data-disabled]):active {
-    background: var(--po-primaryHover);
-    color: var(--po-cloud);
+    background: var(--po-primary-hover-bg, var(--po-primaryHover));
+    color: var(--po-primary-hover-fg, var(--po-cloud));
   }
-  /* Secondary: white surface with primary-hover text/border, never filled. */
+  /* Secondary: surface with primary-hover text/border, never filled. */
   &[data-variant="outline"] {
     background: var(--po-surface);
     color: var(--po-primaryHover);
@@ -43,9 +44,6 @@
     color: var(--po-primaryHover);
     border-color: transparent;
   }
-  &[data-variant="outline"]:not(:disabled):not([data-disabled]):hover,
-  &[data-variant="subtle"]:not(:disabled):not([data-disabled]):hover,
-  &[data-variant="light"]:not(:disabled):not([data-disabled]):hover,
   &[data-variant="outline"]:not(:disabled):not([data-disabled]):active,
   &[data-variant="subtle"]:not(:disabled):not([data-disabled]):active,
   &[data-variant="light"]:not(:disabled):not([data-disabled]):active {
@@ -53,18 +51,18 @@
   }
   /* Destructive is a distinct treatment only when it is the filled action. */
   &.destructive[data-variant="filled"] {
-    background: var(--po-errorText);
-    color: var(--po-surface);
-    border-color: var(--po-errorText);
+    background: var(--po-destructive-bg, var(--po-errorText));
+    color: var(--po-destructive-fg, var(--po-surface));
+    border-color: var(--po-destructive-bg, var(--po-errorText));
   }
-  &.destructive[data-variant="filled"]:not(:disabled):not([data-disabled]):hover,
   &.destructive[data-variant="filled"]:not(:disabled):not([data-disabled]):active {
-    background: var(--po-errorText);
-    color: var(--po-surface);
+    background: var(--po-destructive-bg, var(--po-errorText));
+    color: var(--po-destructive-fg, var(--po-surface));
     border-color: var(--po-ink);
   }
   /* Destructive outline stays secondary: neutral surface, red text/border. */
   &.destructive[data-variant="outline"] {
+    background: var(--po-surface);
     color: var(--po-errorText);
     border-color: var(--po-errorText);
   }
@@ -80,8 +78,27 @@
     background: var(--po-subtle);
     color: var(--po-disabled);
     border-color: var(--po-border);
+    cursor: not-allowed;
   }
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .button[data-variant="filled"]:not(:disabled):not([data-disabled]):hover {
+    background: var(--po-primary-hover-bg, var(--po-primaryHover));
+    color: var(--po-primary-hover-fg, var(--po-cloud));
+  }
+  .button[data-variant="outline"]:not(:disabled):not([data-disabled]):hover,
+  .button[data-variant="subtle"]:not(:disabled):not([data-disabled]):hover,
+  .button[data-variant="light"]:not(:disabled):not([data-disabled]):hover {
+    background: var(--po-subtle);
+  }
+  .button.destructive[data-variant="filled"]:not(:disabled):not([data-disabled]):hover {
+    background: var(--po-destructive-bg, var(--po-errorText));
+    color: var(--po-destructive-fg, var(--po-surface));
+    border-color: var(--po-ink);
+  }
+}
+
 .buttonLabel {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -97,8 +114,8 @@
     background: linear-gradient(
       90deg,
       transparent 0%,
-      var(--po-surface) 45%,
-      var(--po-surface) 55%,
+      var(--po-skeleton-shimmer, var(--po-surface)) 45%,
+      var(--po-skeleton-shimmer, var(--po-surface)) 55%,
       transparent 100%
     );
     animation: skeleton-shimmer 1.8s linear infinite;
@@ -125,7 +142,22 @@
 .actionIcon {
   color: var(--po-secondary);
   border-radius: 8px;
-  &:not(:disabled):hover {
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+  &:not(:disabled):not([data-disabled]):active {
+    background: var(--po-subtle);
+    color: var(--po-ink);
+  }
+  &:disabled,
+  &[data-disabled] {
+    color: var(--po-disabled);
+    background: transparent;
+    cursor: not-allowed;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .actionIcon:not(:disabled):not([data-disabled]):hover {
     background: var(--po-subtle);
     color: var(--po-ink);
   }
@@ -140,11 +172,12 @@
   background: var(--po-surface);
   border: 1px solid var(--po-control);
   border-radius: 8px;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    color 150ms ease-out;
   &::placeholder {
     color: var(--po-secondary);
-  }
-  &:not(:disabled):hover {
-    border-color: var(--po-secondary);
   }
   &:focus {
     border-color: var(--po-control);
@@ -158,6 +191,12 @@
     border-color: var(--po-border);
     color: var(--po-disabled);
     opacity: 1;
+    cursor: not-allowed;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .input:not(:disabled):hover {
+    border-color: var(--po-secondary);
   }
 }
 .inputWrapper {
@@ -191,6 +230,7 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
+  color: var(--po-ink);
   margin-bottom: 4px;
 }
 .help {
@@ -199,22 +239,42 @@
   margin-top: 4px;
 }
 .dropdown {
+  background: var(--po-surface);
+  color: var(--po-ink);
   border: 1px solid var(--po-control);
   box-shadow: var(--mantine-shadow-sm);
 }
 .option {
   min-height: 36px;
   font-size: 14px;
+  color: var(--po-ink);
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+  &[data-combobox-selected] {
+    background: var(--po-subtle);
+    color: var(--po-ink);
+  }
   &[data-checked] {
     background: var(--po-selection);
     color: var(--po-ink);
   }
 }
+@media (hover: hover) and (pointer: fine) {
+  .option:not([data-disabled]):hover {
+    background: var(--po-subtle);
+  }
+}
 .choice {
+  background: var(--po-surface);
   border-color: var(--po-control);
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
   &:checked {
     background: var(--po-selection);
     border-color: var(--po-primaryHover);
+  }
+  &:disabled {
+    background: var(--po-subtle);
+    border-color: var(--po-border);
+    cursor: not-allowed;
   }
 }
 .choiceIcon {
@@ -227,6 +287,7 @@
 .choiceLabel {
   font-size: 14px;
   line-height: 20px;
+  color: var(--po-ink);
   padding-inline-start: 8px;
 }
 .title {
@@ -257,12 +318,16 @@
   text-transform: none;
   letter-spacing: 0;
   overflow: visible;
+  &[data-variant="filled"] {
+    color: #FFFFFF;
+  }
 }
 .table {
   table-layout: fixed;
   width: 100%;
   font-size: 14px;
   line-height: 20px;
+  color: var(--po-ink);
 }
 .th {
   min-height: 40px;
@@ -275,22 +340,41 @@
   height: 48px;
   overflow-wrap: anywhere;
   border-color: var(--po-border);
+  color: var(--po-ink);
 }
 .pagination {
+  background: var(--po-surface);
+  color: var(--po-ink);
   border: 1px solid var(--po-control);
   font-size: 14px;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
   &[data-active] {
     background: var(--po-selection);
     color: var(--po-ink);
     border-color: var(--po-primaryHover);
   }
+  &:disabled,
+  &[data-disabled] {
+    background: var(--po-subtle);
+    color: var(--po-disabled);
+    border-color: var(--po-border);
+    cursor: not-allowed;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .pagination:not(:disabled):not([data-disabled]):not([data-active]):hover {
+    background: var(--po-subtle);
+  }
 }
 .dialog {
   max-height: calc(100dvh - 64px);
+  background: var(--po-surface);
+  color: var(--po-ink);
   box-shadow: var(--mantine-shadow-lg);
 }
 .dialogHeader {
   background: var(--po-surface);
+  color: var(--po-ink);
   border-bottom: 1px solid var(--po-border);
   margin-bottom: 24px;
 }
@@ -299,6 +383,7 @@
   font-size: 20px;
   line-height: 28px;
   font-weight: 700;
+  color: var(--po-ink);
 }
 .navLink {
   min-height: 40px;
@@ -306,12 +391,24 @@
   border-left: 2px solid transparent;
   border-radius: 8px;
   color: var(--po-secondary);
-  &:hover {
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    border-color 150ms ease-out;
+  &:active:not([data-disabled]) {
     background: var(--po-subtle);
+    color: var(--po-ink);
   }
   &[data-active] {
     background: var(--po-selection);
     border-left-color: var(--po-primaryHover);
+    color: var(--po-ink);
+    font-weight: 600;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .navLink:not([data-active]):not([data-disabled]):hover {
+    background: var(--po-subtle);
     color: var(--po-ink);
   }
 }
@@ -321,13 +418,18 @@
 }
 .radioCard {
   padding: 16px;
+  background: var(--po-surface);
+  color: var(--po-ink);
   border: 1px solid var(--po-control);
   border-radius: 12px;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
   &[data-checked] {
     background: var(--po-selection);
     border-color: var(--po-primaryHover);
   }
-  &:hover {
+}
+@media (hover: hover) and (pointer: fine) {
+  .radioCard:not([data-disabled]):hover {
     border-color: var(--po-secondary);
   }
 }
@@ -339,12 +441,28 @@
   font-weight: 600;
   color: var(--po-secondary);
   border-bottom: 2px solid transparent;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    border-color 150ms ease-out;
+  &:active:not(:disabled) {
+    background: var(--po-subtle);
+    color: var(--po-ink);
+  }
   &[data-active] {
     color: var(--po-ink);
     border-bottom-color: var(--po-primaryHover);
   }
-  &:hover {
+  &:disabled,
+  &[data-disabled] {
+    color: var(--po-disabled);
+    cursor: not-allowed;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .tab:not(:disabled):not([data-disabled]):hover {
     background: var(--po-subtle);
+    color: var(--po-ink);
   }
 }
 .tabList {
@@ -370,6 +488,7 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
+  color: var(--po-ink);
 }
 .stepDescription {
   font-size: 14px;
@@ -381,4 +500,50 @@
   &[data-active] {
     background: var(--po-primaryHover);
   }
+}
+
+.alert {
+  &[data-variant="light"] {
+    background: var(--po-alert-bg, var(--po-semantic-brand-bg));
+    color: var(--po-ink);
+    border: 1px solid var(--po-alert-border, var(--po-semantic-brand-border));
+  }
+}
+.alertSuccess {
+  --po-alert-bg: var(--po-semantic-success-bg);
+  --po-alert-accent: var(--po-semantic-success-text);
+  --po-alert-border: var(--po-semantic-success-border);
+}
+.alertInfo {
+  --po-alert-bg: var(--po-semantic-info-bg);
+  --po-alert-accent: var(--po-semantic-info-text);
+  --po-alert-border: var(--po-semantic-info-border);
+}
+.alertWarning {
+  --po-alert-bg: var(--po-semantic-warning-bg);
+  --po-alert-accent: var(--po-semantic-warning-text);
+  --po-alert-border: var(--po-semantic-warning-border);
+}
+.alertBrand {
+  --po-alert-bg: var(--po-semantic-brand-bg);
+  --po-alert-accent: var(--po-semantic-brand-text);
+  --po-alert-border: var(--po-semantic-brand-border);
+}
+.alertError {
+  --po-alert-bg: var(--po-semantic-error-bg);
+  --po-alert-accent: var(--po-semantic-error-text);
+  --po-alert-border: var(--po-semantic-error-border);
+}
+.alertNeutral {
+  --po-alert-bg: var(--po-semantic-neutral-bg);
+  --po-alert-accent: var(--po-semantic-neutral-text);
+  --po-alert-border: var(--po-semantic-neutral-border);
+}
+.alert[data-variant="light"] .alertTitle,
+.alert[data-variant="light"] .alertMessage,
+.alert[data-variant="light"] .alertClose {
+  color: var(--po-ink);
+}
+.alert[data-variant="light"] .alertIcon {
+  color: var(--po-alert-accent, var(--po-semantic-brand-text));
 }

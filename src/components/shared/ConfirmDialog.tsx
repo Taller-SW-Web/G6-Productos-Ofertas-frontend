@@ -15,6 +15,7 @@ export interface ConfirmDialogProps {
   destructive?: boolean;
   returnFocus?: boolean;
   onExitTransitionEnd?: () => void;
+  stackId?: string;
 }
 export function ConfirmDialog({
   opened,
@@ -30,10 +31,12 @@ export function ConfirmDialog({
   destructive = false,
   returnFocus = true,
   onExitTransitionEnd,
+  stackId,
 }: ConfirmDialogProps) {
   return (
     <Modal
       opened={opened}
+      stackId={stackId}
       returnFocus={returnFocus}
       onExitTransitionEnd={onExitTransitionEnd}
       onClose={onCancel}

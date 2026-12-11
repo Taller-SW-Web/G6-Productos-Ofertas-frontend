@@ -92,10 +92,10 @@ export function BulkFileReview({ check }: BulkFileReviewProps) {
 
       {/* Explicitly unverified aspects */}
       {check.unverifiedAspects.length > 0 && (
-        <Paper p="md" style={{ background: "var(--po-background-subtle)" }}>
+        <Paper p="md" style={{ background: "var(--po-subtle)" }}>
           <Stack gap="xs">
             <Group gap="xs">
-              <IconInfoCircle size={18} color="var(--po-text-dimmed)" />
+              <IconInfoCircle size={18} color="var(--po-secondary)" />
               <Text size="sm" fw={600}>
                 Aspectos no verificados en esta fase (responsabilidad del proveedor):
               </Text>
