@@ -25,6 +25,7 @@ import { useProductTypeDetail } from "../hooks/useProductTypeDetail";
 import { useReactivarTipoProducto } from "../hooks/useReactivarTipoProducto";
 import { estadoCaracteristicaSemantic } from "../services/estadoSemantic";
 import type { ProductTypeAssociation } from "../types";
+import tableClasses from "../../../components/shared/EntityTable.module.css";
 
 export function ProductTypeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -82,6 +83,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
     {
       key: "nombre",
       header: "Característica",
+      width: 190,
       render: (asoc) => (
         <Text size="sm" fw={600}>
           {asoc.caracteristica?.nombre ?? `ID ${asoc.caracteristicaId} · detalles no disponibles`}
@@ -97,6 +99,7 @@ function ProductTypeDetailContent({ id }: { id: string }) {
     {
       key: "regla",
       header: "Regla",
+      width: 180,
       render: (asoc) => {
         if (asoc.caracteristica?.tipo === "LISTA") {
           return `${asoc.caracteristica?.valoresActivos ?? "—"} valores activos`;
@@ -655,7 +658,9 @@ function ProductTypeDetailContent({ id }: { id: string }) {
               rows={filas}
               rowKey={(asoc) => asoc.caracteristicaId}
               state={tablaState}
-              minWidth={700}
+              minWidth={920}
+              cellClassName={tableClasses.readableCellContent}
+              tableClassName={tableClasses.fixedColumnTable}
               empty={{
                 title: "Sin características",
                 description: "No hay características vinculadas a este tipo.",

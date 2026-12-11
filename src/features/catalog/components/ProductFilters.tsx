@@ -1,4 +1,4 @@
-import { Button, Group, Select, SimpleGrid } from "@mantine/core";
+import { Button, Select, SimpleGrid } from "@mantine/core";
 import { FilterBar, SearchField } from "../../../components/shared";
 import type { CatalogQuery } from "../services/catalogRepository";
 import type {
@@ -81,7 +81,7 @@ export function ProductFilters({
       }
     >
       <SimpleGrid cols={{ base: 1, sm: 2, md: 5 }} spacing="sm" w="100%">
-        <div style={{ gridColumn: "span 2" }}>
+        <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
           <SearchField
             label="Búsqueda"
             placeholder={mode === "api" ? "Buscar por nombre o SKU base..." : "Buscar por nombre, SKU base o descripción..."}
@@ -91,6 +91,7 @@ export function ProductFilters({
         </div>
 
         <Select
+          style={{ minWidth: 160 }}
           disabled={loading || categoriesUnavailable}
           label="Categoría"
           data={categoryOptions}
@@ -99,6 +100,7 @@ export function ProductFilters({
         />
 
         <Select
+          style={{ minWidth: 160 }}
           label="Tipo"
           disabled={loading || typesUnavailable}
           data={typeOptions}
@@ -107,6 +109,7 @@ export function ProductFilters({
         />
 
         {mode !== "api" && <Select
+          style={{ minWidth: 160 }}
           label="Modelo"
           data={modelOptions}
           value={query.saleModel || "all"}
@@ -119,23 +122,20 @@ export function ProductFilters({
         />}
       </SimpleGrid>
 
-      <Group justify="space-between" mt="xs" w="100%">
-        <Group gap="sm">
-          <Select
-            size="xs"
-            w={220}
-            aria-label="Estado del producto"
-            data={statusOptions}
-            value={query.status || "all"}
-            onChange={(val) =>
-              onChange({
-                status: (val as CatalogQuery["status"]) || "all",
-                page: 1,
-              })
-            }
-          />
-        </Group>
-      </Group>
+      <SimpleGrid cols={{ base: 1, sm: 2, md: 5 }} spacing="sm" w="100%">
+        <Select
+          style={{ minWidth: 160 }}
+          label="Estado"
+          data={statusOptions}
+          value={query.status || "all"}
+          onChange={(val) =>
+            onChange({
+              status: (val as CatalogQuery["status"]) || "all",
+              page: 1,
+            })
+          }
+        />
+      </SimpleGrid>
     </FilterBar>
   );
 }
