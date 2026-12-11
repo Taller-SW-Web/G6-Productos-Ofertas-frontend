@@ -8,6 +8,7 @@ import { LoginForm } from "../components/LoginForm";
 import classes from "./login.module.css";
 import { canAdminister } from "../authorization";
 import { AccessDenied } from "../components/AccessDenied";
+import { ThemeToggle } from "../../../app/layout/ThemeToggle";
 
 export function LoginPage() {
   const { session, view } = useAuthSession();
@@ -39,6 +40,9 @@ export function LoginPage() {
         <div className={classes.watermark} aria-hidden="true">INKA</div>
       </section>
       <section className={classes.formPanel} aria-label="Acceso">
+        <div className={classes.themeSwitch}>
+          <ThemeToggle surface="page" />
+        </div>
         <Paper className={classes.card}>
           <div className={classes.accent} aria-hidden="true" />
           <Text className={classes.welcome}>BIENVENIDO DE NUEVO</Text>

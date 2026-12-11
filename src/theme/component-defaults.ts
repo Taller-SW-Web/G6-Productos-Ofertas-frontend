@@ -44,7 +44,7 @@ export const componentDefaults = {
     defaultProps: { size: 32, variant: "subtle" },
     classNames: { root: classes.actionIcon },
   }),
-  Loader: Loader.extend({ defaultProps: { color: tokens.color.secondary } }),
+  Loader: Loader.extend({ defaultProps: { color: "var(--po-secondary)" } }),
   Skeleton: Skeleton.extend({ classNames: { root: classes.skeleton } }),
   Input: Input.extend({
     defaultProps: { size: "md" },
@@ -61,7 +61,7 @@ export const componentDefaults = {
     },
   }),
   InputPlaceholder: InputPlaceholder.extend({
-    styles: { placeholder: { color: tokens.color.secondary } },
+    styles: { placeholder: { color: "var(--po-secondary)" } },
   }),
   TextInput: TextInput.extend({ defaultProps: { size: "md" } }),
   PasswordInput: PasswordInput.extend({
@@ -129,8 +129,9 @@ export const componentDefaults = {
     defaultProps: { radius: "md", shadow: "none", withBorder: true },
     styles: {
       root: {
-        borderColor: tokens.color.border,
-        background: tokens.color.surface,
+        borderColor: "var(--po-border)",
+        background: "var(--po-surface)",
+        color: "var(--po-ink)",
       },
     },
   }),
@@ -161,7 +162,7 @@ export const componentDefaults = {
       padding: "lg",
       radius: "lg",
       zIndex: tokens.layer.dialog,
-      overlayProps: { backgroundOpacity: 0.4, color: tokens.color.ink },
+      overlayProps: { backgroundOpacity: 0.45, color: "#000000" },
       transitionProps: { duration: 160 },
       closeButtonProps: { "aria-label": "Cerrar diálogo", size: 40 },
     },
@@ -177,16 +178,21 @@ export const componentDefaults = {
       size: 480,
       padding: "lg",
       zIndex: tokens.layer.dialog,
-      overlayProps: { backgroundOpacity: 0.4, color: tokens.color.ink },
+      overlayProps: { backgroundOpacity: 0.45, color: "#000000" },
       closeButtonProps: { "aria-label": "Cerrar panel", size: 40 },
     },
     classNames: { title: classes.dialogTitle },
     styles: {
       content: {
-        background: tokens.color.surface,
-        boxShadow: tokens.shadow.dialog,
+        background: "var(--po-surface)",
+        color: "var(--po-ink)",
+        boxShadow: "var(--po-shadow-dialog)",
       },
-      header: { background: tokens.color.surface },
+      header: {
+        background: "var(--po-surface)",
+        color: "var(--po-ink)",
+        borderBottom: "1px solid var(--po-border)",
+      },
     },
   }),
   Tooltip: Tooltip.extend({
@@ -197,8 +203,9 @@ export const componentDefaults = {
     },
     styles: {
       tooltip: {
-        background: tokens.color.ink,
-        color: tokens.color.cloud,
+        background: "var(--po-tooltip-bg)",
+        color: "var(--po-tooltip-fg)",
+        border: "1px solid var(--po-tooltip-border)",
         padding: 8,
         maxWidth: 280,
         whiteSpace: "normal",
