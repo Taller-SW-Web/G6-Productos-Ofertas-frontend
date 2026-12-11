@@ -305,9 +305,22 @@ test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
         await page.keyboard.press("Enter");
         const drawer = page.getByRole("dialog", { name: "Navegación" });
         await expect(drawer).toBeVisible();
+        await expect(drawer).toHaveCSS("opacity", "1");
+        await expect(drawer).toHaveCSS("background-color", "rgb(255, 255, 255)");
         await page.keyboard.press("Escape");
         await expect(drawer).toBeHidden();
         await expect(burger).toBeFocused();
+
+        // P2-01: verificar también opacidad 1 y fondo sólido opaco del drawer en tema oscuro
+        await toggleTheme(page, "Oscuro");
+        await burger.focus();
+        await page.keyboard.press("Enter");
+        await expect(drawer).toBeVisible();
+        await expect(drawer).toHaveCSS("opacity", "1");
+        await expect(drawer).toHaveCSS("background-color", "rgb(26, 29, 33)");
+        await page.keyboard.press("Escape");
+        await expect(drawer).toBeHidden();
+        await toggleTheme(page, "Claro");
       } else {
         await expect(navbar).toBeVisible();
       }
@@ -367,6 +380,141 @@ test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
       ).toBe(true);
     }
     expect(errors).toEqual([]);
+  });
+
+  test("UIUX-04 (P1-04): contraste real WCAG AA en avisos Alert variant=\"light\" y estados semánticos en claro y oscuro", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const targetRoutes = [
+      "/productos/PROD-RUN-001/preparacion",
+      "/productos/PROD-RUN-001/preparacion?modoRevision=1&escenario=prep-pending",
+      "/productos/PROD-RUN-001/preparacion?modoRevision=1&escenario=prep-rejected",
+      "/productos/PROD-RUN-001/variantes/VAR-RUN-BLA-M/preparacion",
+      "/combos/nuevo",
+      "/foundation/estados",
+    ];
+
+    for (const targetTheme of ["Claro", "Oscuro"] as const) {
+      await page.goto("/productos");
+      await toggleTheme(page, targetTheme);
+
+      for (const route of targetRoutes) {
+        await page.goto(route);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect(page.locator('[data-testid="page-skeleton"]')).toHaveCount(0);
+
+        const measurements = await page.evaluate(() => {
+          function parseRgb(color: string) {
+            const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+            if (!match) return null;
+            return {
+              r: Number(match[1]),
+              g: Number(match[2]),
+              b: Number(match[3]),
+              a: match[4] === undefined ? 1 : Number(match[4]),
+            };
+          }
+          function relLuminance(color: string) {
+            const parsed = parseRgb(color);
+            if (!parsed || parsed.a === 0) return null;
+            const toLinear = (c: number) => {
+              const s = c / 255;
+              return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+            };
+            return 0.2126 * toLinear(parsed.r) + 0.7152 * toLinear(parsed.g) + 0.0722 * toLinear(parsed.b);
+          }
+          function contrastRatio(fg: string, bg: string) {
+            const l1 = relLuminance(fg);
+            const l2 = relLuminance(bg);
+            if (l1 === null || l2 === null) return null;
+            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          }
+
+          return Array.from(document.querySelectorAll<HTMLElement>(".mantine-Alert-root")).map((root) => {
+            const rs = getComputedStyle(root);
+            const parentBg = getComputedStyle(
+              root.closest(".mantine-Card-root, .mantine-Paper-root") ?? document.body,
+            ).backgroundColor;
+            const msgEl = root.querySelector<HTMLElement>(".mantine-Alert-message");
+            const textEl = root.querySelector<HTMLElement>(".mantine-Alert-message p, .mantine-Text-root") ?? msgEl;
+            const titleEl = root.querySelector<HTMLElement>(".mantine-Alert-title");
+            const iconEl = root.querySelector<HTMLElement>(".mantine-Alert-icon");
+            const textColor = textEl ? getComputedStyle(textEl).color : rs.color;
+            const titleColor = titleEl ? getComputedStyle(titleEl).color : null;
+            const iconColor = iconEl ? getComputedStyle(iconEl).color : null;
+            return {
+              text: (root.textContent ?? "").trim().slice(0, 60),
+              bg: rs.backgroundColor,
+              textColor,
+              titleColor,
+              iconColor,
+              borderColor: rs.borderColor,
+              textRatio: contrastRatio(textColor, rs.backgroundColor),
+              titleRatio: titleColor ? contrastRatio(titleColor, rs.backgroundColor) : null,
+              iconRatio: iconColor ? contrastRatio(iconColor, rs.backgroundColor) : null,
+              borderVsCardRatio: contrastRatio(rs.borderColor, parentBg),
+            };
+          });
+        });
+
+        expect(measurements.length, `${targetTheme} ${route}`).toBeGreaterThan(0);
+        for (const item of measurements) {
+          expect(item.textRatio, `${targetTheme} ${route} "${item.text}" texto`).toBeGreaterThanOrEqual(4.5);
+          if (item.titleRatio !== null) {
+            expect(item.titleRatio, `${targetTheme} ${route} "${item.text}" título`).toBeGreaterThanOrEqual(4.5);
+          }
+          if (item.iconRatio !== null) {
+            expect(item.iconRatio, `${targetTheme} ${route} "${item.text}" icono`).toBeGreaterThanOrEqual(3);
+          }
+          expect(item.borderVsCardRatio, `${targetTheme} ${route} "${item.text}" borde`).toBeGreaterThanOrEqual(3);
+        }
+
+        // Verificar también contraste de Badges visibles (ej. Blanco / M en variantes)
+        const badges = await page.evaluate(() => {
+          function parseRgb(color: string) {
+            const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+            if (!match) return null;
+            return {
+              r: Number(match[1]),
+              g: Number(match[2]),
+              b: Number(match[3]),
+              a: match[4] === undefined ? 1 : Number(match[4]),
+            };
+          }
+          function relLuminance(color: string) {
+            const parsed = parseRgb(color);
+            if (!parsed || parsed.a === 0) return null;
+            const toLinear = (c: number) => {
+              const s = c / 255;
+              return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+            };
+            return 0.2126 * toLinear(parsed.r) + 0.7152 * toLinear(parsed.g) + 0.0722 * toLinear(parsed.b);
+          }
+          function contrastRatio(fg: string, bg: string) {
+            const l1 = relLuminance(fg);
+            const l2 = relLuminance(bg);
+            if (l1 === null || l2 === null) return null;
+            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          }
+          return Array.from(document.querySelectorAll<HTMLElement>(".mantine-Badge-root")).map((b) => {
+            const s = getComputedStyle(b);
+            const parentBg = getComputedStyle(
+              b.closest(".mantine-Card-root, .mantine-Paper-root") ?? document.body,
+            ).backgroundColor;
+            const bg = parseRgb(s.backgroundColor)?.a === 0 ? parentBg : s.backgroundColor;
+            return {
+              text: (b.textContent ?? "").trim(),
+              ratio: contrastRatio(s.color, bg),
+            };
+          });
+        });
+        for (const badge of badges) {
+          expect(badge.ratio, `${targetTheme} ${route} badge "${badge.text}"`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 
   test("UIUX-05: skip link, foco post-ruta, flujo completo sin mouse, textarea Enter, modal Escape + unsaved changes y tabla/alerta", async ({

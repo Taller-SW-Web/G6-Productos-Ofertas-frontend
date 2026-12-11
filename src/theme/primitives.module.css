@@ -318,6 +318,9 @@
   text-transform: none;
   letter-spacing: 0;
   overflow: visible;
+  &[data-variant="filled"] {
+    color: #FFFFFF;
+  }
 }
 .table {
   table-layout: fixed;
@@ -497,4 +500,50 @@
   &[data-active] {
     background: var(--po-primaryHover);
   }
+}
+
+.alert {
+  &[data-variant="light"] {
+    background: var(--po-alert-bg, var(--po-semantic-brand-bg));
+    color: var(--po-ink);
+    border: 1px solid var(--po-alert-border, var(--po-semantic-brand-border));
+  }
+}
+.alertSuccess {
+  --po-alert-bg: var(--po-semantic-success-bg);
+  --po-alert-accent: var(--po-semantic-success-text);
+  --po-alert-border: var(--po-semantic-success-border);
+}
+.alertInfo {
+  --po-alert-bg: var(--po-semantic-info-bg);
+  --po-alert-accent: var(--po-semantic-info-text);
+  --po-alert-border: var(--po-semantic-info-border);
+}
+.alertWarning {
+  --po-alert-bg: var(--po-semantic-warning-bg);
+  --po-alert-accent: var(--po-semantic-warning-text);
+  --po-alert-border: var(--po-semantic-warning-border);
+}
+.alertBrand {
+  --po-alert-bg: var(--po-semantic-brand-bg);
+  --po-alert-accent: var(--po-semantic-brand-text);
+  --po-alert-border: var(--po-semantic-brand-border);
+}
+.alertError {
+  --po-alert-bg: var(--po-semantic-error-bg);
+  --po-alert-accent: var(--po-semantic-error-text);
+  --po-alert-border: var(--po-semantic-error-border);
+}
+.alertNeutral {
+  --po-alert-bg: var(--po-semantic-neutral-bg);
+  --po-alert-accent: var(--po-semantic-neutral-text);
+  --po-alert-border: var(--po-semantic-neutral-border);
+}
+.alert[data-variant="light"] .alertTitle,
+.alert[data-variant="light"] .alertMessage,
+.alert[data-variant="light"] .alertClose {
+  color: var(--po-ink);
+}
+.alert[data-variant="light"] .alertIcon {
+  color: var(--po-alert-accent, var(--po-semantic-brand-text));
 }

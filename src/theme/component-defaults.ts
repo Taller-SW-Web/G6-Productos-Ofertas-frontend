@@ -32,6 +32,21 @@ import {
 import { tokens } from "./tokens";
 import classes from "./primitives.module.css";
 
+const alertToneByColor: Record<string, keyof typeof classes> = {
+  green: "alertSuccess",
+  teal: "alertSuccess",
+  blue: "alertInfo",
+  cyan: "alertInfo",
+  indigo: "alertInfo",
+  yellow: "alertWarning",
+  orange: "alertBrand",
+  brand: "alertBrand",
+  red: "alertError",
+  danger: "alertError",
+  gray: "alertNeutral",
+  dark: "alertNeutral",
+};
+
 export const componentDefaults = {
   Button: Button.extend({
     defaultProps: { size: "md", radius: "sm", variant: "filled" },
@@ -215,5 +230,18 @@ export const componentDefaults = {
   NavLink: NavLink.extend({
     classNames: { root: classes.navLink, label: classes.navLabel },
   }),
-  Alert: Alert.extend({ defaultProps: { radius: "md", p: "md" } }),
+  Alert: Alert.extend({
+    defaultProps: { variant: "light", radius: "md", p: "md" },
+    classNames: (_, props) => {
+      const toneClass =
+        alertToneByColor[props.color ?? "brand"] ?? "alertInfo";
+      return {
+        root: `${classes.alert} ${classes[toneClass]}`,
+        title: classes.alertTitle,
+        icon: classes.alertIcon,
+        message: classes.alertMessage,
+        closeButton: classes.alertClose,
+      };
+    },
+  }),
 };
