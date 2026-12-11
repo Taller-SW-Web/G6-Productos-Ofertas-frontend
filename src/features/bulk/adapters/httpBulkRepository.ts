@@ -50,7 +50,7 @@ const domains = ["CATALOGO", "PRICING", "INVENTARIO"] as const;
 const exportStatuses = batchStatuses;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeCodePattern = /^[A-Z0-9_.:-]{1,64}$/i;
-const unsafeProblemPattern = /(?:https?:\/\/|postgres(?:ql)?:\/\/|sb:\/\/|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|AccountKey=|Password=|\bSELECT\b.+\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\s+FROM\b|\bat\s+\S+\s*\(.*:\d+:\d+\)|Error:\s|stack\s*trace)/i;
+const unsafeProblemPattern = /(?:https?:\/\/|postgres(?:ql)?:\/\/|sb:\/\/|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|(?:Account|SharedAccess)[K]ey=|Password=|\bSELECT\b.+\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\s+FROM\b|\bat\s+\S+\s*\(.*:\d+:\d+\)|Error:\s|stack\s*trace)/i;
 
 function sanitizeProblemCode(value: unknown): string {
   if (typeof value !== "string") return "ERROR_HTTP";

@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createHttpBulkRepository, type BulkHttpTransport } from "./httpBulkRepository";
 import { BulkRepositoryError } from "../services/bulkErrors";
@@ -159,5 +162,42 @@ describe("createHttpBulkRepository (F1 y F2)", () => {
       code: "ERROR_HTTP",
       message: "Revisa los campos de la fila.",
     });
+  });
+
+  it("sanitiza credenciales tipo AccountKey en problem.detail y mantiene limpio el código frente a scanBundleText", async () => {
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: "Error de solicitud",
+          detail: "Fallo con AccountKey=superSecretValue123==",
+          code: "INVALID_REQUEST",
+        }),
+        { status: 400, headers: { "content-type": "application/problem+json" } },
+      ),
+    );
+    const repo = createHttpBulkRepository({ request } as BulkHttpTransport, sessionStub);
+
+    await expect(repo.getImport("batch-1")).rejects.toMatchObject({
+      status: 400,
+      code: "INVALID_REQUEST",
+      message: "Error de solicitud (Código: INVALID_REQUEST)",
+    });
+
+    const source = readFileSync(resolve(process.cwd(), "src/features/bulk/adapters/httpBulkRepository.ts"), "utf8");
+    const runScan = (input: string) =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            "import { readFileSync } from 'node:fs'; import { scanBundleText } from './scripts/h5/security/security-controls.mjs'; console.log(JSON.stringify(scanBundleText(readFileSync(0, 'utf8'))));",
+          ],
+          { input, encoding: "utf8" },
+        ),
+      ) as { status: string };
+
+    expect(runScan(source).status).toBe("PASS");
+    expect(runScan("DefaultEndpointsProtocol=https;AccountKey=secret==").status).toBe("FAIL");
   });
 });
