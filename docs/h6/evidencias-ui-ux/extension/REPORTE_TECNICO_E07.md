@@ -27,6 +27,8 @@
 | Smoke E2E | `npm run test:e2e:smoke` | **PASS** | `10 passed`, `0 failed` |
 | E2E Pricing | `npm run test:e2e:pricing -- --reporter=line` | **PASS** | `7 passed`, `0 failed` |
 | Regresión + UI/UX H6 E2E | `npx playwright test tests/foundation.spec.ts tests/ux-p0.spec.ts tests/h6-inventario-entrega.spec.ts tests/auth-general.spec.ts tests/visual-castilla.spec.ts tests/ui-ux-extension-h6.spec.ts --reporter=line` | **PASS** | `93 passed`, `0 failed` (incluye `T-40` keyboard-only, `T-38` incondicional y `boundingBox` en 320/375/768/1024 px) |
+| Visual Promociones (19 vistas + API block) | `npx playwright test tests/promotions-visual.spec.ts --workers=1 --reporter=line` | **PASS** | `2 passed`, `0 failed` (`titleLeft: 288` px coherente con sidebar expandida `256 px` + `32 px`) |
+| Integración transversal F5 | `npx playwright test tests/transversal-integration.spec.ts --workers=1 --reporter=line` | **PASS** | `12 passed`, `0 failed` |
 | Build Mock | `VITE_DATA_MODE=mock npm run build` | **PASS** | `built in 2.77s` |
 | Build API + Bundle check | `VITE_DATA_MODE=api VITE_G6_ADMIN_API_ENABLED=true npm run build` + `node scripts/h5/security/bundle-check.mjs dist` | **PASS** | `built in 1.90s`; `bundle-check` PASS (`208` archivos, `sha256` registrado) |
 
