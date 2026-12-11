@@ -49,6 +49,14 @@ const rowStatuses = ["PENDING", "PROCESSING", "COMPLETED", "FAILED"] as const;
 const domains = ["CATALOGO", "PRICING", "INVENTARIO"] as const;
 const exportStatuses = batchStatuses;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const unsafeProblemPattern = /(?:https?:\/\/|postgres(?:ql)?:\/\/|sb:\/\/|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|AccountKey=|Password=|\bSELECT\b.+\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\s+FROM\b|\bat\s+\S+\s*\(.*:\d+:\d+\)|Error:\s|stack\s*trace)/i;
+
+function sanitizeProblemText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (!normalized || unsafeProblemPattern.test(normalized)) return null;
+  return normalized.slice(0, 240);
+}
 const resumeBlockReasons = ["LOTE_NO_TERMINAL", "SIN_PASOS_REINTENTABLES", "RESULTADO_INCIERTO", "PROTOCOLO_DOMINIO_NO_HABILITADO"] as const;
 
 export interface BulkHttpRepositoryOptions {
@@ -277,13 +285,21 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
     }
     if (expectedOwner && session.snapshot?.().user?.id !== expectedOwner) throw new BulkRepositoryError("La sesión cambió mientras se procesaba la admisión. Se conserva la intención original sin atribuir la respuesta a otra identidad.", "unknown");
     if (!response.ok) {
-      const problem = await response.clone().json().catch(() => null) as { code?: unknown; status?: unknown; type?: unknown } | null;
-      const code = typeof problem?.code === "string" ? problem.code : "ERROR_HTTP";
+      const problem = await response.clone().json().catch(() => null) as {
+        code?: unknown;
+        status?: unknown;
+        type?: unknown;
+        title?: unknown;
+        detail?: unknown;
+        correlation_id?: unknown;
+      } | null;
+      const code = typeof problem?.code === "string" && problem.code.trim() ? problem.code.trim().slice(0, 64) : "ERROR_HTTP";
+      const responseCorrelationId = typeof problem?.correlation_id === "string" && uuidPattern.test(problem.correlation_id) ? problem.correlation_id : correlationId;
       if (method === "POST" && path === root + "/exportaciones" &&
           response.status === 503 && problem?.status === 503 &&
           code === "SERVICIO_NO_DISPONIBLE" && problem.type === "/errores/bulk-exportacion-no-admitida/v1" &&
           response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/problem+json") {
-        throw new BulkRepositoryError("La exportación no fue admitida. Puedes volver a solicitarla cuando el servicio esté disponible.", "rejected", 503, code);
+        throw new BulkRepositoryError("La exportación no fue admitida. Puedes volver a solicitarla cuando el servicio esté disponible.", "rejected", 503, code, responseCorrelationId);
       }
       const statusMessage: Record<number, string> = {
         401: "El servicio rechazó el acceso a esta operación. Conserva el contexto y consulta su estado antes de repetirla.",
@@ -293,7 +309,23 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
         429: "Se alcanzó el límite de solicitudes. Espera antes de volver a consultar.",
         503: "El servicio de carga masiva no está disponible temporalmente.",
       };
-      throw new BulkRepositoryError(statusMessage[response.status] ?? "No se pudo completar la solicitud.", response.status === 401 || response.status === 403 ? "configuration" : (response.status >= 500 || response.status === 408) && method === "POST" ? "unknown" : response.status >= 500 ? "communication" : "rejected", response.status, code);
+      const isClientRejection = response.status >= 400 && response.status < 500 && response.status !== 401 && response.status !== 403 && response.status !== 429;
+      let message = statusMessage[response.status] ?? "No se pudo completar la solicitud.";
+      if (isClientRejection) {
+        const safeDetail = sanitizeProblemText(problem?.detail);
+        const safeTitle = sanitizeProblemText(problem?.title);
+        const explanation = safeDetail ?? safeTitle ?? message;
+        message = code !== "ERROR_HTTP" && !explanation.includes(code)
+          ? `${explanation} (Código: ${code})`
+          : explanation;
+      }
+      throw new BulkRepositoryError(
+        message,
+        response.status === 401 || response.status === 403 ? "configuration" : (response.status >= 500 || response.status === 408) && method === "POST" ? "unknown" : response.status >= 500 ? "communication" : "rejected",
+        response.status,
+        code,
+        responseCorrelationId,
+      );
     }
     return response;
   }
@@ -362,7 +394,7 @@ export function createHttpBulkRepository(transport: BulkHttpTransport, session: 
     replaySupported,
     async getTemplate(format, signal, tipo?: BulkTemplateKind) {
       const params = new URLSearchParams({ formato: format });
-      if (tipo === "vacia") params.set("tipo", tipo);
+      if (tipo === "vacia" || tipo === "ejemplo") params.set("tipo", tipo);
       const fallback =
         tipo === "ejemplo"
           ? `plantilla-productos-ejemplo.${format.toLowerCase()}`

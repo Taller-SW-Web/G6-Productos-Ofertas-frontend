@@ -10,6 +10,7 @@ export class BulkRepositoryError extends Error {
     readonly category: BulkFailureCategory,
     readonly status?: number,
     readonly code?: string,
+    readonly correlationId?: string,
   ) {
     super(message);
     this.name = "BulkRepositoryError";
