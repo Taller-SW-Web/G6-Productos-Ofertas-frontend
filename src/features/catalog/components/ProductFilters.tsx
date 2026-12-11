@@ -6,6 +6,7 @@ import type {
   TaxonomyProductType,
 } from "../services/taxonomyRepository";
 import type { DataMode } from "../../../app/config/dataMode";
+import classes from "./ProductFilters.module.css";
 
 interface ProductFiltersProps {
   loading?: boolean;
@@ -81,7 +82,7 @@ export function ProductFilters({
       }
     >
       <SimpleGrid cols={{ base: 1, sm: 2, md: 5 }} spacing="sm" w="100%">
-        <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+        <div className={classes.searchSpan}>
           <SearchField
             label="Búsqueda"
             placeholder={mode === "api" ? "Buscar por nombre o SKU base..." : "Buscar por nombre, SKU base o descripción..."}
@@ -120,9 +121,6 @@ export function ProductFilters({
             })
           }
         />}
-      </SimpleGrid>
-
-      <SimpleGrid cols={{ base: 1, sm: 2, md: 5 }} spacing="sm" w="100%">
         <Select
           style={{ minWidth: 160 }}
           label="Estado"

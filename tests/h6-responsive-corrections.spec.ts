@@ -51,6 +51,11 @@ for (const width of [360, 390, 768, 1440]) {
     const categoryBox = await category.boundingBox();
     expect(searchBox!.width).toBeGreaterThanOrEqual(width < 576 ? width * 0.72 : 260);
     if (width < 576) expect(categoryBox!.y).toBeGreaterThan(searchBox!.y);
+    if (width >= 992) {
+      const categoryWidth = await category.boundingBox();
+      expect(searchBox!.width).toBeGreaterThan(categoryWidth!.width * 1.5);
+      expect(searchBox!.width).toBeLessThan(categoryWidth!.width * 3);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: info.outputPath(`h6-filtros-${width}.png`), fullPage: true, animations: 'disabled' });
 
