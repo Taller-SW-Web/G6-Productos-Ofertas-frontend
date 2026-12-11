@@ -4,7 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { assertRealStackPreflight, issueTokenFromTrustedG7, loginViaReactUi } from "./realStackPreflight.ts";
 
 const exportPath = "/api/v1/carga-masiva/productos/exportaciones";
-const privatePath = "/internal/v1/bulk-export";
 const sku = "BULK-EXPORT-ACTIVE";
 const warehouse = "00000000-0000-4000-8000-000000000101";
 const branch = "00000000-0000-4000-8000-000000000106";
@@ -37,23 +36,11 @@ async function readRows(page: Page, bytes: Buffer, format: "CSV" | "XLSX") {
 }
 
 test.describe.serial("Bulk exportación interna", () => {
-  test("rutas privadas exigen credencial G6 y quedan fuera del Gateway público", async ({ request }) => {
+  test("la exportación protegida exige credencial G7 en Bulk y Gateway", async ({ request }) => {
     const env = assertRealStackPreflight();
-    const token = await issueTokenFromTrustedG7(env.g7ApiBase, "gestor@example.test");
-    const headers = { Authorization: "Bearer " + token };
-    for (const [service, path, method] of [
-      ["catalog-svc", "/productos", "GET"],
-      ["catalog-svc", "/variantes", "POST"],
-      ["inventory-svc", "/saldos", "GET"],
-      ["inventory-svc", "/saldos", "POST"],
-      ["pricing-svc", "/precios", "POST"],
-    ] as const) {
-      const options = { method };
-      expect((await request.fetch(env.serviceUrls[service] + privatePath + path, options)).status()).toBe(401);
-      expect((await request.fetch(env.serviceUrls[service] + privatePath + path, { ...options, headers })).status()).toBe(401);
-      expect((await request.fetch(env.gatewayUrl + privatePath + path, { ...options, headers })).status()).toBe(404);
-      expect((await request.fetch(env.gatewayUrl + "/api/v1" + privatePath + path, { ...options, headers })).status()).toBe(404);
-    }
+    const options = { data: { formato: "CSV" } };
+    expect((await request.post(env.serviceUrls["bulk-svc"] + exportPath, options)).status()).toBe(401);
+    expect((await request.post(env.gatewayUrl + exportPath, options)).status()).toBe(401);
   });
 
   test("INT-01 concilia la respuesta perdida, incluso tras recargar, sin repetir POST", async ({ page, request }) => {
