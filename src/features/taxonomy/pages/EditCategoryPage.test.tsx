@@ -154,7 +154,7 @@ describe("EditCategoryPage — P1-03/P1-04 descarte y conciliación", () => {
     expect(nombre.value).toBe("Calzado urbano");
   });
 
-  it("conserva la restricción de conciliación sin X hasta una lectura fiable", async () => {
+  it("conserva la restricción de conciliación al contraer hasta una lectura fiable", async () => {
     update.resultado = {
       ...detalleBase,
       nombre: "Calzado urbano",
@@ -166,7 +166,11 @@ describe("EditCategoryPage — P1-03/P1-04 descarte y conciliación", () => {
     expect(
       screen.getByText("Cambios confirmados, lectura pendiente"),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Cerrar mensaje/ }));
+    expect(screen.getByText("Cambios confirmados, lectura pendiente")).toBeTruthy();
+    expect(update.actualizar).not.toHaveBeenCalled();
+    expect(update.cerrarResultado).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Mostrar mensaje" }));
     expect(screen.queryByLabelText(/^Nombre/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Reconciliar lectura" }));

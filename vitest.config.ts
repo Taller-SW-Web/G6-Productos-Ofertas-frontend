@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: [
+      "src/components/shared/*.test.tsx",
       "src/features/combos/**/*.test.ts",
       "src/features/promotions/**/*.test.tsx",
       "src/features/auth/**/*.test.ts",
@@ -14,7 +15,6 @@ export default defineConfig({
       "src/features/inventory/hooks/useInventoryDashboardH4.spec.ts",
       "src/features/inventory/**/*.test.tsx",
       "src/features/pricing/**/*.test.tsx",
-      "src/components/shared/*.test.tsx",
       "src/app/preferences/**/*.test.ts",
     ],
     environment: "node",

@@ -196,12 +196,13 @@ test.describe("P2: Independencia de mocks con AlternateInventoryRepository", () 
       page.getByRole("heading", { name: "Dashboard analítico y alertas de stock" }),
     ).toBeVisible();
 
-    // Verificar distribución agregada y tabla analítica con datos alternativos.
+    // Verificar distribución y KPIs alternativos, sin tabla SKU duplicada.
     const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
     await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
     await expect(distribution.getByRole("cell", { name: /Tienda Cusco Imperial/ })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ALT-RUN-41-BLU" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ALT-GOR-U-BLK" })).toBeVisible();
+    await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario");
 
     // Verificar alertas generadas dinamicamente
     await expect(
@@ -265,7 +266,7 @@ test.describe("P1: Reintentos reales, idempotencia y estado del modal", () => {
     const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
     await expect(distribution.getByRole("cell", { name: /Centro de Distribucion Arequipa/ })).toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "ALT-RUN-41-BLU" }),
+      page.getByLabel("Indicadores de inventario"),
     ).toBeVisible();
   });
 

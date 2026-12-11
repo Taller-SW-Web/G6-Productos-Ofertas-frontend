@@ -343,6 +343,8 @@
   color: var(--po-ink);
 }
 .pagination {
+  min-width: 32px;
+  min-height: 32px;
   background: var(--po-surface);
   color: var(--po-ink);
   border: 1px solid var(--po-control);

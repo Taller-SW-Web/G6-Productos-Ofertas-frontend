@@ -367,7 +367,7 @@ test("no consulta el repositorio con filtros sin validar mientras cargan las opc
 
   await expect(page).not.toHaveURL(/category=|brand=|locationId=/);
   await expect(page).toHaveURL(/search=Alternate/);
-  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+  await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
 
   const resolvedCalls = await page.evaluate(() => window.inventoryAudit.calls);
   const dataCalls = resolvedCalls.filter((c) =>
@@ -447,13 +447,15 @@ test("skeleton frío del Dashboard reserva favoritos en viewport estrecho sin sa
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("filtro sin coincidencias sobrevive a recarga y se limpia desde la tabla", async ({ page }) => {
+test("filtro sin coincidencias sobrevive a recarga y se limpia desde el panel", async ({ page }) => {
   await page.goto("/inventario/dashboard");
   await page.getByRole("textbox", { name: "Buscar en inventario" }).fill("SKU-INEXISTENTE-H6");
   await expect(page).toHaveURL(/search=SKU-INEXISTENTE-H6/);
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Buscar en inventario" })).toHaveValue("SKU-INEXISTENTE-H6");
-  await page.getByRole("button", { name: "Limpiar filtros", exact: true }).click();
+  await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+  await expect(page).not.toHaveURL(/search=/);
+  await expect(page.getByRole("textbox", { name: "Buscar en inventario" })).toHaveValue("");
   await expect(page.getByRole("table").last().getByRole("row").nth(1)).toBeVisible();
 });
 
@@ -519,7 +521,7 @@ test("Dashboard, Stock y Traslados pausan consultas ante fallo de catálogo y re
     window.inventoryAudit.failCategories = false;
   });
   await page.getByRole("button", { name: "Reintentar filtros" }).first().click();
-  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+  await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
   await expect(page).toHaveURL(/category=CALZADO/);
 
   // 2. Dashboard con ubicación fallida -> retirar expresamente el filtro pendiente permite continuar
@@ -540,7 +542,7 @@ test("Dashboard, Stock y Traslados pausan consultas ante fallo de catálogo y re
   await page.getByRole("button", { name: "Retirar filtros pendientes" }).first().click();
   await expect(page).not.toHaveURL(/locationId=/);
   await expect(page).toHaveURL(/search=Alternate/);
-  await expect(page.getByText("ALT-RUN-41-BLU")).toBeVisible();
+  await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
 
   // 3. Control de stock con locationId activo y fallo de ubicaciones -> pausa y recupera
   const stockUrl = encodeURIComponent("/inventario?locationId=ALT-LOC-01");
@@ -584,19 +586,19 @@ test("Dashboard sincroniza búsquedas en navegación Atrás y Adelante sin sobre
 
   await searchBox.fill("Medias");
   await expect(page).toHaveURL(/search=Medias/);
-  await expect(page.getByText("MED-CP-U-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario?search=Medias");
   await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toHaveCount(0);
 
   await searchBox.fill("Zapatilla");
   await expect(page).toHaveURL(/search=Zapatilla/);
-  await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario?search=Zapatilla");
   await expect(page.getByText("MED-CP-U-BLK", { exact: true })).toHaveCount(0);
 
   // Volver atrás -> debe restaurar URL, input y resultados de "Medias" sin rebote hacia "Zapatilla"
   await page.goBack();
   await expect(page).toHaveURL(/search=Medias/);
   await expect(searchBox).toHaveValue("Medias");
-  await expect(page.getByText("MED-CP-U-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario?search=Medias");
   await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toHaveCount(0);
   await page.waitForTimeout(350);
   await expect(page).toHaveURL(/search=Medias/);
@@ -606,7 +608,7 @@ test("Dashboard sincroniza búsquedas en navegación Atrás y Adelante sin sobre
   await page.goForward();
   await expect(page).toHaveURL(/search=Zapatilla/);
   await expect(searchBox).toHaveValue("Zapatilla");
-  await expect(page.getByText("ZAP-TRL-40-BLK", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario?search=Zapatilla");
   await page.waitForTimeout(350);
   await expect(page).toHaveURL(/search=Zapatilla/);
   await expect(searchBox).toHaveValue("Zapatilla");

@@ -1,6 +1,6 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { Link, useParams } from "react-router-dom";
 import {
-  Alert,
   Badge,
   Box,
   Button,
@@ -11,7 +11,7 @@ import {
   Stack,
   Text,
   ThemeIcon,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -144,6 +144,7 @@ export function VariantPreparationPage() {
           <FeedbackAlert
             semantic="success"
             title="Reintento solicitado"
+          dismissBehavior="collapse"
             onDismiss={clearRetryMessage}
           >
             {retryMessage}
@@ -198,7 +199,7 @@ export function VariantPreparationPage() {
             >
               <Stack gap="md">
                 {inventoryStatus === "COMPLETED" && (
-                  <Alert icon={<IconCheck size={20} />} color="teal" variant="light">
+                  <Alert dismissBehavior="dismiss" icon={<IconCheck size={20} />} color="teal" variant="light">
                     <Text size="sm" fw={600}>
                       Preparación completada
                     </Text>

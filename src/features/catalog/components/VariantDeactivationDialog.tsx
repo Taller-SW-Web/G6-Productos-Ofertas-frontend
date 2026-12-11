@@ -1,4 +1,5 @@
-import { Alert, Badge, Group, Stack, Text } from "@mantine/core";
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
+import {  Badge, Group, Stack, Text  } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
 import type {
@@ -90,7 +91,7 @@ export function VariantDeactivationDialog({
             </Text>
           </Alert>
         ) : (
-          <Alert icon={<IconAlertTriangle size={16} />} color="gray" variant="light" p="xs">
+          <Alert dismissBehavior="dismiss" icon={<IconAlertTriangle size={16} />} color="gray" variant="light" p="xs">
             <Text size="xs">
               Esta acción es una <strong>baja lógica</strong>: no se eliminan físicamente registros, inventarios ni historiales.
             </Text>

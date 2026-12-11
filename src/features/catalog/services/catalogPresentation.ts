@@ -1,7 +1,6 @@
 import type {
   ProductStatus,
   VariantStatus,
-  PreparationStatus,
   ProductAttributeValue,
 } from "./catalogRepository";
 
@@ -45,14 +44,16 @@ export function variantStatusLabel(status: VariantStatus): string {
   }
 }
 
-export function preparationStatusLabel(status: PreparationStatus): string {
+export function preparationStatusLabel(status: string | null | undefined): string {
   switch (status) {
     case "COMPLETED":
-      return "Completado";
+      return "Completo";
     case "PENDING":
       return "En preparación";
     case "REJECTED":
-      return "Rechazado";
+      return "Preparación no completada. Consulta el detalle";
+    case "IN_PROGRESS": case "PROCESSING": return "En proceso";
+    default: return "Preparación pendiente de confirmar";
   }
 }
 

@@ -73,7 +73,7 @@ function PanelConResultadoRepetido() {
 }
 
 describe("FeedbackAlert descartable", () => {
-  it("no dibuja el botón de cierre cuando no hay acción de descarte", () => {    render(
+  it("permite contraer un error conservando su resumen sin callback", async () => {    render(
       <RenderizaConMantine>
         <FeedbackAlert semantic="error" title="Consulta no disponible">
           Error persistente.
@@ -81,7 +81,10 @@ describe("FeedbackAlert descartable", () => {
       </RenderizaConMantine>,
     );
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar mensaje" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("Error persistente.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mostrar mensaje" })).toBeTruthy();
   });
 
   it("cierra el mensaje sin afectar el resultado de la operación", async () => {
@@ -172,19 +175,21 @@ describe("FeedbackAlert descartable", () => {
     expect(screen.getAllByText("Aviso crítico")).toHaveLength(1);
   });
 
-  it("no hace descartable un resultado incierto ni una validación", () => {
+  it("no hace descartable un resultado incierto ni una validación", async () => {
     render(
       <RenderizaConMantine>
         <FeedbackAlert semantic="warning" title="Verificación no concluyente">
           La operación pudo haberse aplicado. Debe verificarse antes de repetir.
         </FeedbackAlert>
-        <FeedbackAlert semantic="info" title="Solicitud recibida">
+        <FeedbackAlert semantic="info" dismissBehavior="collapse" title="Solicitud recibida">
           La admisión no equivale a una operación terminada.
         </FeedbackAlert>
       </RenderizaConMantine>,
     );
 
-    expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
+    for (const close of screen.getAllByRole("button", { name: /Cerrar mensaje/ })) await userEvent.click(close);
+    expect(screen.getByText("Verificación no concluyente")).toBeTruthy();
+    expect(screen.getByText("Solicitud recibida")).toBeTruthy();
   });
 
   it("enfoca la sección del aviso y no el inicio del documento", async () => {
@@ -243,7 +248,9 @@ describe("FeedbackAlert descartable", () => {
     );
 
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Cerrar mensaje/ }));
+    await user.click(screen.getByRole("button", { name: "Mostrar mensaje" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Volver a consultar" }));
     expect(recuperar).toHaveBeenCalledOnce();
   });

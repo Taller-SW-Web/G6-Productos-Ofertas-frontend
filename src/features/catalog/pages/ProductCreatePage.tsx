@@ -175,7 +175,10 @@ export function ProductCreatePage() {
         onSelectField={(key) => focusFieldByKey(formRef.current, key)}
       />
 
-      <form ref={formRef} noValidate onSubmit={handleSubmit}>
+      <form ref={formRef} noValidate onKeyDown={(event) => {
+        // Enter in an editable input must not implicitly submit and move focus.
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) event.preventDefault();
+      }} onSubmit={handleSubmit}>
         <Stack gap="xl">
           <ProductFormFields
             formData={formData}

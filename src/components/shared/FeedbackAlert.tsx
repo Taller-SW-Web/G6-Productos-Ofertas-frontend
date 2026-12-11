@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
-import { Alert, Box } from "@mantine/core";
+import { Box } from "@mantine/core";
+import { DismissibleAlert as Alert, type DismissibleAlertProps } from "./DismissibleAlert";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -77,10 +78,11 @@ export interface FeedbackAlertProps {
   children: ReactNode;
   actions?: ReactNode;
   /**
-   * Habilita el cierre del mensaje. El padre controla la visibilidad real:
-   * `onDismiss` debe ocultar el mensaje sin destruir el estado del negocio.
+   * Callback de presentación para cierre completo. Nunca se ejecuta al
+   * contraer; no debe destruir estado del negocio ni protecciones de reenvío.
    */
   onDismiss?: () => void;
+  dismissBehavior?: DismissibleAlertProps["dismissBehavior"];
 }
 
 export function FeedbackAlert({
@@ -89,15 +91,16 @@ export function FeedbackAlert({
   children,
   actions,
   onDismiss,
+  dismissBehavior = semantic === "info" || semantic === "success" ? "dismiss" : "collapse",
 }: FeedbackAlertProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const colors = semanticTokens[semantic];
   const Icon = icons[semantic];
 
   const handleClose = () => {
-    if (!onDismiss) return;
+    if (dismissBehavior !== "dismiss") return;
     const target = resolveFocusTarget(rootRef.current);
-    onDismiss();
+    onDismiss?.();
     // Se espera al siguiente frame para mover el foco cuando el mensaje ya
     // desapareció del árbol, sin perder el contexto resuelto antes.
     if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
@@ -110,12 +113,12 @@ export function FeedbackAlert({
   return (
     <Alert
       ref={rootRef}
+      dismissBehavior={dismissBehavior}
+      onDismiss={handleClose}
       title={title}
       icon={<Icon size={20} stroke={2} aria-hidden="true" />}
       role={semantic === "error" ? "alert" : "status"}
-      withCloseButton={Boolean(onDismiss)}
-      onClose={onDismiss ? handleClose : undefined}
-      closeButtonLabel={`Cerrar mensaje: ${title}`}
+      closeButtonLabel={onDismiss ? `Cerrar mensaje: ${title}` : "Cerrar mensaje"}
       styles={{
         root: {
           background: colors.background,

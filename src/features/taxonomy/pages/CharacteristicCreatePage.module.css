@@ -1,0 +1,5 @@
+.valueRow { display: flex; align-items: flex-start; gap: var(--mantine-spacing-sm); min-width: 0; }
+.valueRow > :first-child { min-width: 0; }
+.valueBadge { max-width: 100%; height: auto; min-height: 24px; }
+.valueLabel { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 36em) { .valueRow { flex-direction: column; align-items: stretch; } }

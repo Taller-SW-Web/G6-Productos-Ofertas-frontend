@@ -356,6 +356,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Ejecutar pruebas rápidas de interfaz
         run: npx playwright test --grep '@smoke' --workers=1
+      - name: Regresión integral de correcciones y evidencias H6
+        run: npx playwright test tests/h6-correcciones.spec.ts tests/h6-reauditoria.spec.ts --workers=1
       - name: Conservar resultados de pruebas rápidas
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -631,7 +633,12 @@ jobs:
             backend_h6_sha="$(git ls-remote --exit-code https://github.com/Taller-SW-Web/G6-Productos-Ofertas-backend.git "$backend_h6_ref" | cut -f1)"
             [[ "$backend_h6_sha" =~ ^[0-9a-f]{40}$ ]]
             echo "EXPECTED_BACKEND_H6_SHA=$backend_h6_sha" >> "$GITHUB_ENV"
-          elif [[ "$FRONTEND_PR" == 120 || "$GITHUB_REF" == refs/heads/trabajo/poma/cierre-integral-incidencias-h6 ]]; then
+            elif [[ "$FRONTEND_PR" == 127 || "$GITHUB_REF" == refs/heads/correcciones-posteriores ]]; then
+              backend_ref=refs/pull/364/head
+              docs_ref=refs/pull/173/head
+              echo "CANDIDATE_BACKEND_REF=$backend_ref" >> "$GITHUB_ENV"
+              echo "CANDIDATE_DOCS_REF=$docs_ref" >> "$GITHUB_ENV"
+            elif [[ "$FRONTEND_PR" == 120 || "$GITHUB_REF" == refs/heads/trabajo/poma/cierre-integral-incidencias-h6 ]]; then
             backend_ref=refs/pull/362/head
             docs_ref=refs/pull/171/head
             echo "CANDIDATE_BACKEND_REF=$backend_ref" >> "$GITHUB_ENV"

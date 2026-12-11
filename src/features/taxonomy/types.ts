@@ -241,7 +241,7 @@ export interface ProductTypeAssociation {
 export interface ProductTypeDetail {
   tipoProductoId: string;
   nombre: string;
-  estado: ProductTypeStatus;
+  estado: ProductTypeStatus | "Verificando baja";
   schemaVersion: number;
   limiteCaracteristicas: number | null;
   caracteristicasAsignadas: number;

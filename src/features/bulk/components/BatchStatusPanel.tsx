@@ -172,6 +172,7 @@ export function BatchStatusPanel({
           <FeedbackAlert
             semantic={batch.reanudacion.eligible ? "info" : "warning"}
             title="Elegibilidad de reanudación informada por el backend"
+            dismissBehavior="collapse"
           >
             {batch.reanudacion.eligible
               ? <>Pasos candidatos informativos: {batch.reanudacion.steps.map((step) => `${step.row_id} · ${step.domain}`).join(", ")}. El servidor vuelve a validar la autorización al solicitar la reanudación.</>
@@ -198,13 +199,13 @@ export function BatchStatusPanel({
         )}
 
         {isProcessing && typeof batch.total_rows === "number" && (
-          <FeedbackAlert semantic="info" title="Lote en procesamiento asíncrono">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Lote en procesamiento asíncrono">
             El lote sigue en proceso. Selecciona &quot;Actualizar estado&quot; para comprobar el avance.
           </FeedbackAlert>
         )}
 
         {isQueued && typeof batch.total_rows === "number" && (
-          <FeedbackAlert semantic="info" title="Solicitud en cola">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Solicitud en cola">
             {getQueuedBatchDescription()}
           </FeedbackAlert>
         )}

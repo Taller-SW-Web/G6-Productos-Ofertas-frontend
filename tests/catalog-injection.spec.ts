@@ -2,6 +2,7 @@ import { PNG_IMAGE } from "./fixtures/catalogImage";
 import { expect, test } from "@playwright/test";
 
 test("same pages consume alternate adapters in API mode, preserve IDs and accept negative numbers", async ({ page }) => {
+  await page.route("https://assets.local.test/**", route => route.fulfill({ contentType: "image/png", body: PNG_IMAGE }));
   await page.goto("/tests/harness/catalog-adapter.html");
   await expect(page.getByText("Producto del adapter alternativo").last()).toBeVisible();
   await page.getByRole("textbox", { name: "SKU de la Variante" }).fill("000-external-SKU");

@@ -1,8 +1,8 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { FormErrorSummary, UnsavedChangesModal } from "../../../components/shared";
 import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
 import { useRef, useState } from "react";
 import {
-  Alert,
   Button,
   Checkbox,
   Group,
@@ -12,7 +12,7 @@ import {
   Stack,
   Text,
   Textarea,
-} from "@mantine/core";
+ } from "@mantine/core";
 import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 import { semanticTokens } from "../../../theme/tokens";
 import type {

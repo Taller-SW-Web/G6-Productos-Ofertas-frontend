@@ -107,7 +107,7 @@ function mapItem(raw: unknown): ProductTypeListItem {
     nombre: row.nombre,
     schemaVersion: Number(row.schemaVersion),
     estado: row.estado === "ACTIVO" ? "Activo" : "Inactivo",
-    caracteristicasAsignadas: null,
+    caracteristicasAsignadas: Number.isSafeInteger(row.caracteristicasAsignadas) && Number(row.caracteristicasAsignadas) >= 0 ? Number(row.caracteristicasAsignadas) : null,
     limiteCaracteristicas: null,
   };
 }

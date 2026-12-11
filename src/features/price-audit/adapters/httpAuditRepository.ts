@@ -183,6 +183,13 @@ export function createHttpAuditRepository(client: AuthenticatedGatewayClient, re
         : new AuditFailure("unavailable", "No se pudo conectar con Auditoría de precios.");
     }
     if (!response.ok) {
+      if (init.method === "POST" && response.status === 400)
+        throw new AuditFailure("configuration", "Revisa los filtros de la solicitud antes de volver a enviarla.");
+      if (init.method === "POST" && response.status === 503 && response.headers.get("content-type")?.includes("application/problem+json")) {
+        const problem: unknown = await response.clone().json().catch(() => null);
+        if (typeof problem === "object" && problem !== null && "code" in problem && problem.code === "EXPORTACION_NO_ADMITIDA")
+          throw new AuditFailure("unavailable", "La exportación no fue admitida. Intenta manualmente cuando el servicio esté disponible.");
+      }
       if (init.method === "POST" && response.status >= 500)
         throw new AuditFailure("unknown", `Auditoría devolvió HTTP ${response.status}; el resultado de la exportación puede ser incierto. No la reenvíes; consulta el historial antes de una nueva solicitud.`);
       throw failure(response.status);

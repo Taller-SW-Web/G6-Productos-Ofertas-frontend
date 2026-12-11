@@ -1,5 +1,6 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { useContext, useEffect, useState } from "react";
-import { Alert, Badge, Group, List, Stack, Text, ThemeIcon } from "@mantine/core";
+import {  Badge, Group, List, Stack, Text, ThemeIcon  } from "@mantine/core";
 import { IconAlertCircle, IconCheck, IconClock, IconInfoCircle, IconX } from "@tabler/icons-react";
 import { ConfirmDialog, FeedbackAlert } from "../../../components/shared";
 import { ImageAvailabilityError } from "./ImageAvailabilityError";
@@ -8,7 +9,7 @@ import type {
   ProductDetailView,
   VariantDetailView,
 } from "../services/catalogRepository";
-import { formatIdentifyingAttributes } from "../services/catalogPresentation";
+import { preparationStatusLabel as estadoPreparacionLegible, formatIdentifyingAttributes } from "../services/catalogPresentation";
 import { useCatalogServices } from "../hooks/useCatalogServices";
 import { useVariantStateMutation } from "../hooks/useVariantStateMutation";
 
@@ -164,7 +165,7 @@ export function VariantReactivationDialog({
                 </ThemeIcon>
               }
             >
-              Identidad y combinación de atributos válidas e inmutables.
+              Se conservan el SKU y los atributos de esta variante.
             </List.Item>
             <List.Item
               icon={
@@ -202,7 +203,7 @@ export function VariantReactivationDialog({
                 </Text>
               ) : hasRawImage ? (
                 <Text span c="red" fw={600}>
-                  Sin verificar — reemplaza con imagen subida
+                  Sube una imagen válida para completar este requisito
                 </Text>
               ) : (
                 <Text span c="red" fw={600}>
@@ -223,14 +224,14 @@ export function VariantReactivationDialog({
                 )
               }
             >
-              Perfil físico completo en kg/cm:{" "}
+              Medidas (peso, largo, ancho y alto):{" "}
               {hasCompletePhysical ? (
                 <Text span c="teal" fw={600}>
                   Completo
                 </Text>
               ) : (
                 <Text span c="red" fw={600}>
-                  Incompleto
+                  Completa las medidas antes de continuar
                 </Text>
               )}
             </List.Item>
@@ -250,18 +251,18 @@ export function VariantReactivationDialog({
               Preparación de Inventario:{" "}
               {inventoryCompleted ? (
                 <Text span c="teal" fw={600}>
-                  COMPLETED
+                  Completo
                 </Text>
               ) : (
                 <Text span c="orange" fw={600}>
-                  {activeVariant.inventoryStatus}
+                  {estadoPreparacionLegible(activeVariant.inventoryStatus)}
                 </Text>
               )}
             </List.Item>
           </List>
         </div>
 
-        <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
+        <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
           <Text size="xs">
             <strong>Independencia del Padre:</strong> Reactivar esta variante <strong>no reactiva</strong>{" "}
             automáticamente al producto padre si este se encuentra INACTIVO o BORRADOR. El padre debe activarse
