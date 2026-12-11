@@ -140,4 +140,24 @@ describe("createHttpBulkRepository (F1 y F2)", () => {
       message: "No se pudo completar la solicitud.",
     });
   });
+
+  it("reemplaza problem.code con formato inseguro por ERROR_HTTP", async () => {
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: "Error de validación",
+          detail: "Revisa los campos de la fila.",
+          code: "ERR SELECT * FROM users",
+        }),
+        { status: 400, headers: { "content-type": "application/problem+json" } },
+      ),
+    );
+    const repo = createHttpBulkRepository({ request } as BulkHttpTransport, sessionStub);
+
+    await expect(repo.getImport("batch-1")).rejects.toMatchObject({
+      status: 400,
+      code: "ERROR_HTTP",
+      message: "Revisa los campos de la fila.",
+    });
+  });
 });
