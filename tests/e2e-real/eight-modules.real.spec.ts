@@ -1105,7 +1105,7 @@ test.describe("Recorridos E2E reales por los 8 módulos React -> Gateway -> Micr
           await navigateViaSpa(page, "/carga-masiva/descargas");
           await page.getByRole("radio", { name: "XLSX", exact: true }).check();
           const [template, download] = await Promise.all([
-            page.waitForResponse(response => response.url().endsWith("/plantilla?formato=XLSX")),
+            page.waitForResponse(response => response.url().endsWith("/plantilla?formato=XLSX&tipo=ejemplo")),
             page.waitForEvent("download"),
             page.getByRole("button", { name: "Descargar XLSX", exact: true }).click(),
           ]);
