@@ -141,7 +141,9 @@ test("UI API: un 403 de categorías no bloquea los productos y un 403 filtrado p
   await expect(page.getByRole("link", { name: "Ver detalle de Producto administrativo QA" })).toBeVisible();
   await expect(page.getByText("Categorías no disponibles", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Categoría", exact: true })).toBeDisabled();
-  await expect(page.getByRole("combobox", { name: "Estado del producto" })).toBeEnabled();
+  await expect(
+    page.getByRole("combobox", { name: "Estado", exact: true }),
+  ).toBeEnabled();
   expect(requests).toContain("/api/v1/categorias/administracion");
   expect(requests).toContain("/api/v1/tipos-producto");
   expect(requests).not.toContain("/api/v1/productos");
