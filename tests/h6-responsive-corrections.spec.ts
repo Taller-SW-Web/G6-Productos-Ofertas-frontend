@@ -64,6 +64,10 @@ for (const width of [360, 390, 768, 1440]) {
     await page.keyboard.press('Shift+Tab'); await expect(search).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(search).toBeFocused();
+    await category.focus(); await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await expect(category).not.toHaveValue('all');
   });
 }
 
