@@ -44,6 +44,7 @@ function CollapsedGroupMenu({
 }: CollapsedGroupMenuProps) {
   const [menuOpened, setMenuOpened] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const navigatingRef = useRef(false);
   const tooltip = useCollapsedTooltip(menuOpened);
   const GroupIcon = groupIcons[label] ?? IconFolder;
   const groupActive = items.some((item) => isItemActive(item.to));
@@ -53,6 +54,10 @@ function CollapsedGroupMenu({
       opened={menuOpened}
       onChange={setMenuOpened}
       onClose={() => {
+        if (navigatingRef.current) {
+          navigatingRef.current = false;
+          return;
+        }
         window.requestAnimationFrame(() => triggerRef.current?.focus());
       }}
       position="right-start"
@@ -95,6 +100,9 @@ function CollapsedGroupMenu({
               to={to}
               leftSection={<Icon size={16} stroke={2} aria-hidden="true" />}
               aria-current={active ? "page" : undefined}
+              onClick={() => {
+                navigatingRef.current = true;
+              }}
               style={
                 active
                   ? {

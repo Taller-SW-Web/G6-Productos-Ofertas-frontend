@@ -258,6 +258,24 @@ for (const width of [320, 375, 768, 1024]) {
     expect(button!.x).toBeGreaterThanOrEqual(0);
     expect(button!.x + button!.width).toBeLessThanOrEqual(width);
     expect(button!.y + button!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    const themeGroup = header.getByRole("group", { name: "Tema de la interfaz" });
+    await expect(themeGroup).toBeVisible();
+    const themeGroupBox = await themeGroup.boundingBox();
+    expect(themeGroupBox).not.toBeNull();
+    expect(themeGroupBox!.x).toBeGreaterThanOrEqual(0);
+    expect(themeGroupBox!.x + themeGroupBox!.width).toBeLessThanOrEqual(button!.x + 1);
+    expect(themeGroupBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+    expect(themeGroupBox!.y + themeGroupBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    for (const label of ["Claro", "Oscuro"] as const) {
+      const btnBox = await themeGroup.getByRole("button", { name: label, exact: true }).boundingBox();
+      expect(btnBox).not.toBeNull();
+      expect(btnBox!.width).toBeGreaterThanOrEqual(28);
+      expect(btnBox!.height).toBeGreaterThanOrEqual(28);
+      expect(btnBox!.x).toBeGreaterThanOrEqual(themeGroupBox!.x);
+      expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(width);
+      expect(btnBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+      expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    }
     expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     const nav = page.getByRole("navigation", { name: "Navegación de la aplicación", exact: true });
     if (width < 1024) {

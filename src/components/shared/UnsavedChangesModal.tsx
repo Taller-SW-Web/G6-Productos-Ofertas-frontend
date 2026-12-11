@@ -7,6 +7,7 @@ export interface UnsavedChangesModalProps {
   onStay: () => void;
   onDiscard: () => void;
   description?: string;
+  stackId?: string;
 }
 
 /**
@@ -18,10 +19,12 @@ export function UnsavedChangesModal({
   onStay,
   onDiscard,
   description,
+  stackId,
 }: UnsavedChangesModalProps) {
   return (
     <ConfirmDialog
       opened={opened}
+      stackId={stackId}
       title="Cambios sin guardar"
       cancelLabel="Seguir editando"
       confirmLabel="Descartar y salir"

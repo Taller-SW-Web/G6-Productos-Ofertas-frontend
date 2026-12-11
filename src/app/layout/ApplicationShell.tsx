@@ -66,9 +66,7 @@ export function ApplicationShell() {
       </a>
       <AppShell
         header={{
-          height: view.user
-            ? { base: 112, sm: tokens.layout.header }
-            : tokens.layout.header,
+          height: { base: 112, sm: tokens.layout.header },
         }}
         navbar={{
           width: desktopSidebarWidth,
@@ -111,9 +109,9 @@ export function ApplicationShell() {
               Productos y Ofertas
             </Text>
             {!view.user && (
-              <Box style={{ marginLeft: "auto" }}>
+              <div className={classes.headerActions}>
                 <ThemeToggle surface="header" />
-              </Box>
+              </div>
             )}
             {view.user && (
               <Group className={classes.identity} gap="md" wrap="nowrap">

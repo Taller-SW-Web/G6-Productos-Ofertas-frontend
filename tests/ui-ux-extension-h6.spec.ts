@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function toggleTheme(page: Page, target: "Claro" | "Oscuro") {
   const group = page.getByRole("group", { name: "Tema de la interfaz" }).first();
@@ -7,6 +7,77 @@ async function toggleTheme(page: Page, target: "Claro" | "Oscuro") {
     "data-mantine-color-scheme",
     target === "Oscuro" ? "dark" : "light",
   );
+}
+
+async function tabUntilFocused(
+  page: Page,
+  target: Locator,
+  maxSteps = 90,
+  direction: "Tab" | "Shift+Tab" = "Tab",
+) {
+  const handle = await target.elementHandle();
+  if (!handle) {
+    throw new Error(`Objetivo no encontrado para navegar con ${direction}`);
+  }
+  try {
+    for (let step = 0; step < maxSteps; step += 1) {
+      await page.keyboard.press(direction);
+      const matched = await handle.evaluate((el) => document.activeElement === el);
+      if (matched) return;
+    }
+    const activeDesc = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el
+        ? `${el.tagName.toLowerCase()}#${el.id}[aria-label="${el.getAttribute("aria-label") ?? ""}"]`
+        : "none";
+    });
+    throw new Error(
+      `No se alcanzó el control objetivo tras ${maxSteps} pulsaciones de ${direction}. Foco actual: ${activeDesc}`,
+    );
+  } finally {
+    await handle.dispose();
+  }
+}
+
+async function expectThemeToggleInsideHeader(page: Page, width: number) {
+  const header = page.locator(".mantine-AppShell-header");
+  const headerBox = await header.boundingBox();
+  expect(headerBox).not.toBeNull();
+  const group = header.getByRole("group", { name: "Tema de la interfaz" });
+  await expect(group).toBeVisible();
+  const groupBox = await group.boundingBox();
+  expect(groupBox).not.toBeNull();
+  expect(groupBox!.x).toBeGreaterThanOrEqual(0);
+  expect(groupBox!.x + groupBox!.width).toBeLessThanOrEqual(width);
+  expect(groupBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+  expect(groupBox!.y + groupBox!.height).toBeLessThanOrEqual(
+    headerBox!.y + headerBox!.height,
+  );
+
+  const claro = group.getByRole("button", { name: "Claro", exact: true });
+  const oscuro = group.getByRole("button", { name: "Oscuro", exact: true });
+  const claroBox = await claro.boundingBox();
+  const oscuroBox = await oscuro.boundingBox();
+  expect(claroBox).not.toBeNull();
+  expect(oscuroBox).not.toBeNull();
+
+  for (const box of [claroBox!, oscuroBox!]) {
+    expect(box.width).toBeGreaterThanOrEqual(28);
+    expect(box.height).toBeGreaterThanOrEqual(28);
+    expect(box.x).toBeGreaterThanOrEqual(groupBox!.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y).toBeGreaterThanOrEqual(headerBox!.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+  }
+  // Sin solapamiento entre ambos botones
+  expect(claroBox!.x + claroBox!.width).toBeLessThanOrEqual(oscuroBox!.x + 1);
+  // Sin desborde horizontal del encabezado ni del documento
+  expect(
+    await header.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
 }
 
 test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
@@ -200,25 +271,49 @@ test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
     await menu.getByRole("menuitem", { name: "Gestión de combos" }).click();
     await expect(page).toHaveURL(/\/combos$/);
 
-    // T-12, T-13, T-20: móvil/tablet (<1024px) abre drawer sin sobrescribir preferencia desktop
-    for (const width of [768, 375]) {
+    // T-12, T-13, T-20: móvil/tablet (<1024px) y 1024px validan drawer y selector de tema sin recorte
+    for (const width of [320, 375, 768, 1024]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(navbar).toBeHidden();
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      ).toBe(true);
+      await page.goto("/inventario/dashboard");
+      await expect(
+        page.getByRole("heading", { level: 1, name: /Dashboard analítico/ }),
+      ).toBeVisible();
+      await expectThemeToggleInsideHeader(page, width);
 
-      const burger = page.getByRole("button", { name: "Abrir menú de navegación" });
-      await burger.focus();
+      // Operable por teclado incluso en ancho compacto
+      const header = page.locator(".mantine-AppShell-header");
+      const oscuroBtn = header
+        .getByRole("group", { name: "Tema de la interfaz" })
+        .getByRole("button", { name: "Oscuro", exact: true });
+      await oscuroBtn.focus();
+      await expect(oscuroBtn).toBeFocused();
+      await expect(oscuroBtn).toHaveCSS("outline-style", "solid");
       await page.keyboard.press("Enter");
-      const drawer = page.getByRole("dialog", { name: "Navegación" });
-      await expect(drawer).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(drawer).toBeHidden();
-      await expect(burger).toBeFocused();
+      await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+      const claroBtn = header
+        .getByRole("group", { name: "Tema de la interfaz" })
+        .getByRole("button", { name: "Claro", exact: true });
+      await page.keyboard.press("Shift+Tab");
+      await expect(claroBtn).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "light");
+
+      if (width < 1024) {
+        await expect(navbar).toBeHidden();
+        const burger = page.getByRole("button", { name: "Abrir menú de navegación" });
+        await burger.focus();
+        await page.keyboard.press("Enter");
+        const drawer = page.getByRole("dialog", { name: "Navegación" });
+        await expect(drawer).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(drawer).toBeHidden();
+        await expect(burger).toBeFocused();
+      } else {
+        await expect(navbar).toBeVisible();
+      }
     }
 
-    // Volver a desktop (1024 y 1440): preferencia desktop contraída (72px) intacta
+    // Volver a 1024: preferencia desktop contraída (72px) intacta
     await page.setViewportSize({ width: 1024, height: 900 });
     await expect(navbar).toBeVisible();
     expect(Math.round((await navbar.boundingBox())!.width)).toBe(72);
@@ -359,16 +454,213 @@ test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
     await page.getByRole("button", { name: "Descartar y salir" }).click();
     await expect(receiveModal).toBeHidden();
 
-    // T-38: notificación descartable en /foundation/estados operable con Enter
+    // T-38 (P2-01): notificación descartable en /foundation/estados — activación obligatoria y cierre con Enter y Space
     await page.goto("/foundation/estados");
-    const closeAlertBtn = page
-      .getByRole("button", { name: /Cerrar mensaje:/ })
-      .first();
-    if ((await closeAlertBtn.count()) > 0) {
-      await closeAlertBtn.focus();
-      await page.keyboard.press("Enter");
-      await expect(closeAlertBtn).toHaveCount(0);
-    }
+    const simulateNoticeBtn = page.getByRole("button", {
+      name: "Simular operación confirmada",
+      exact: true,
+    });
+    await expect(simulateNoticeBtn).toBeVisible();
+
+    // Cierre con Enter
+    await tabUntilFocused(page, simulateNoticeBtn);
+    await page.keyboard.press("Enter");
+    const closeAlertBtn = page.getByRole("button", {
+      name: "Cerrar mensaje: Operación confirmada",
+      exact: true,
+    });
+    await expect(closeAlertBtn).toBeVisible();
+    await tabUntilFocused(page, closeAlertBtn, 20);
+    await page.keyboard.press("Enter");
+    await expect(closeAlertBtn).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Mensajes descartables (UX-P1-09)" }),
+    ).toBeFocused();
+
+    // Cierre con Space
+    await tabUntilFocused(page, simulateNoticeBtn, 20, "Tab");
+    await page.keyboard.press("Space");
+    await expect(closeAlertBtn).toBeVisible();
+    await tabUntilFocused(page, closeAlertBtn, 20);
+    await page.keyboard.press("Space");
+    await expect(closeAlertBtn).toHaveCount(0);
+  });
+
+  test("T-40 (P1-03): flujo funcional completo 100% keyboard-only sin click, fill ni focus programático", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/productos");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Gestión de productos" }),
+    ).toBeVisible();
+
+    // 1. Skip link con Tab + Enter -> mueve foco a #contenido
+    await page.keyboard.press("Tab");
+    const skipLink = page.getByRole("link", {
+      name: "Saltar al contenido principal",
+      exact: true,
+    });
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#contenido")).toBeFocused();
+
+    // 2. Contraer sidebar y operar submenú solo con teclado (Tab / Shift+Tab / Enter / Escape / ArrowDown)
+    const collapseBtn = page.getByRole("button", { name: "Contraer menú", exact: true });
+    await tabUntilFocused(page, collapseBtn, 30, "Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Expandir menú", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false");
+
+    const catalogSubmenuBtn = page
+      .locator(".mantine-AppShell-navbar")
+      .getByRole("button", { name: "Submenú de Catálogo", exact: true });
+    await tabUntilFocused(page, catalogSubmenuBtn, 20);
+    await page.keyboard.press("Enter");
+    const catalogMenu = page.getByRole("menu", { name: "Submenú de Catálogo" });
+    await expect(catalogMenu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(catalogMenu).toBeHidden();
+    await expect(catalogSubmenuBtn).toBeFocused();
+
+    // Abrir submenú y navegar a "Gestión de productos" mediante teclado
+    await page.keyboard.press("Enter");
+    await expect(catalogMenu).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      catalogMenu.getByRole("menuitem", { name: "Gestión de productos" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/productos$/);
+
+    // 3. Navegar con Tab hacia "Crear producto" y abrir formulario con Enter -> h1 recibe foco
+    const createLink = page.getByRole("link", { name: "Crear producto", exact: true });
+    await tabUntilFocused(page, createLink, 30);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/productos\/nuevo$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Crear producto" }),
+    ).toBeFocused();
+
+    // 4. Completar campos con keyboard.type, validar Enter en textarea, y retroceder con Shift+Tab
+    const nameInput = page.getByLabel("Nombre del producto");
+    await tabUntilFocused(page, nameInput, 20);
+    await page.keyboard.type("Polera Keyboard Audit");
+
+    await page.keyboard.press("Tab");
+    const descInput = page.getByLabel("Descripción comercial");
+    await expect(descInput).toBeFocused();
+    await page.keyboard.type("Primera línea técnica");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Segunda línea técnica");
+    await expect(descInput).toHaveValue(
+      "Primera línea técnica\nSegunda línea técnica",
+    );
+    await expect(page).toHaveURL(/\/productos\/nuevo$/);
+
+    // Verificar Shift+Tab de regreso al campo anterior
+    await page.keyboard.press("Shift+Tab");
+    await expect(nameInput).toBeFocused();
+
+    // 5. Envío anticipado por teclado dispara validación, enfoca primer campo inválido (SKU Base) y conserva valores
+    const saveDraftBtn = page.getByRole("button", { name: "Guardar borrador", exact: true });
+    await tabUntilFocused(page, saveDraftBtn, 40);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(nameInput).toHaveValue("Polera Keyboard Audit");
+    const skuInput = page.getByLabel("SKU Base");
+    await expect(skuInput).toBeFocused();
+
+    // 6. Operar comboboxes (Categoría / Marca) y completar campos requeridos exclusivamente por teclado
+    const categorySelect = page.getByRole("combobox", { name: "Categoría" });
+    await tabUntilFocused(page, categorySelect, 30, "Shift+Tab");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    expect((await categorySelect.inputValue()).trim().length).toBeGreaterThan(0);
+
+    const brandSelect = page.getByRole("combobox", { name: "Marca" });
+    await tabUntilFocused(page, brandSelect, 5);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    expect((await brandSelect.inputValue()).trim().length).toBeGreaterThan(0);
+
+    const typeSelect = page.getByRole("combobox", { name: "Tipo de producto" });
+    await tabUntilFocused(page, typeSelect, 5);
+
+    await tabUntilFocused(page, skuInput, 15);
+    await page.keyboard.type("SKU-KBD-2026");
+
+    await page.keyboard.press("Tab");
+    const priceInput = page.getByLabel("Precio base inicial (S/.)");
+    await expect(priceInput).toBeFocused();
+    await page.keyboard.type("149.90");
+
+    await tabUntilFocused(page, saveDraftBtn, 30);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/productos\/.+\/preparacion$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+
+    // 7. Abrir submenú de Inventario -> Traslados de stock y operar modal con Space / Escape
+    const inventorySubmenuBtn = page
+      .locator(".mantine-AppShell-navbar")
+      .getByRole("button", { name: "Submenú de Inventario", exact: true });
+    await tabUntilFocused(page, inventorySubmenuBtn, 40, "Shift+Tab");
+    await page.keyboard.press("Enter");
+    const invMenu = page.getByRole("menu", { name: "Submenú de Inventario" });
+    await expect(invMenu).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      invMenu.getByRole("menuitem", { name: "Traslados de stock" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/inventario\/traslados$/);
+
+    const receiveBtn = page.getByRole("button", { name: /Recepcionar traslado/ }).first();
+    await tabUntilFocused(page, receiveBtn, 40);
+    await page.keyboard.press("Enter");
+
+    const receiveModal = page.getByRole("dialog", { name: /Registrar recepción —/ });
+    await expect(receiveModal).toBeVisible();
+
+    const finalCheckbox = receiveModal.getByRole("checkbox", {
+      name: /Marcar como recepción final/,
+    });
+    const initialChecked = await finalCheckbox.isChecked();
+    await tabUntilFocused(page, finalCheckbox, 15);
+    await page.keyboard.press("Space");
+    expect(await finalCheckbox.isChecked()).toBe(!initialChecked);
+    await page.keyboard.press("Space");
+    expect(await finalCheckbox.isChecked()).toBe(initialChecked);
+
+    await page.keyboard.press("Tab");
+    const noteField = receiveModal.getByLabel(/Nota u observación/);
+    await expect(noteField).toBeFocused();
+    await page.keyboard.type("Nota solo teclado");
+
+    await page.keyboard.press("Escape");
+    const unsavedModal = page.getByRole("dialog", { name: "Cambios sin guardar" });
+    await expect(unsavedModal).toBeVisible();
+
+    const stayBtn = unsavedModal.getByRole("button", { name: "Seguir editando", exact: true });
+    await tabUntilFocused(page, stayBtn, 10);
+    await page.keyboard.press("Enter");
+    await expect(unsavedModal).toBeHidden();
+    await expect(noteField).toHaveValue("Nota solo teclado");
+
+    await page.keyboard.press("Escape");
+    await expect(unsavedModal).toBeVisible();
+    const discardBtn = unsavedModal.getByRole("button", {
+      name: "Descartar y salir",
+      exact: true,
+    });
+    await tabUntilFocused(page, discardBtn, 10);
+    await page.keyboard.press("Enter");
+    await expect(receiveModal).toBeHidden();
   });
 
   test("UIUX-06: favicon institucional en /login, rutas internas, recarga directa y sin 404", async ({

@@ -63,6 +63,14 @@
   color: var(--po-primary-hover-fg);
 }
 
+@media (width < 48em) {
+  .option {
+    padding: 4px 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 359px) {
   .option {
     padding: 4px 8px;

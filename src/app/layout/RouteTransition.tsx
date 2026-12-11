@@ -17,7 +17,12 @@ function focusPrimaryDestination(container: HTMLElement) {
 
   const heading = container.querySelector<HTMLElement>("h1");
   const target = heading ?? container;
-  if (!heading && container.querySelector('[data-route-loading], [data-inventory-route-loading]')) {
+  if (
+    !heading &&
+    container.querySelector(
+      '[data-route-loading], [data-inventory-route-loading], [data-testid="page-skeleton"]',
+    )
+  ) {
     return false;
   }
 
@@ -94,7 +99,7 @@ export function RouteTransition({ children }: RouteTransitionProps) {
         if (!cancelled) {
           focusPrimaryDestination(container);
         }
-      }, 450);
+      }, 1500);
     });
 
     return () => {
