@@ -6,7 +6,12 @@ import { createOptionalAuthSession } from "../../app/config/authSessionRuntime";
 import { createPromotionSessionRuntime } from "../promotions/services/promotionSessionRuntime";
 import { createAuthenticatedCatalogTransport } from "../catalog/adapters/authenticatedCatalogTransport";
 import { canAdminister } from "./authorization";
-import { resolveGatewayOrigin, supportsAdministrativeContracts } from "../../app/config/gatewayOrigin";
+import {
+  APIM_GATEWAY_ORIGIN,
+  DIRECT_GATEWAY_ORIGIN,
+  resolveGatewayOrigin,
+  supportsAdministrativeContracts,
+} from "../../app/config/gatewayOrigin";
 
 afterEach(() => vi.restoreAllMocks());
 describe("una sola sesión transversal", () => {
@@ -29,18 +34,25 @@ describe("retorno a rutas registradas", () => {
 });
 describe("habilitación administrativa explícita para un backend compatible", () => {
   const location = { hostname: "g6.example.vercel.app", origin: "https://g6.example.vercel.app" };
-  const azure = "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io";
-  it.each([azure, location.origin, "https://admin.example.test", "http://127.0.0.1:5197"])("permite el origen validado %s solo con opt-in", gateway => {
+  it.each([APIM_GATEWAY_ORIGIN, DIRECT_GATEWAY_ORIGIN, location.origin, "https://admin.example.test", "http://127.0.0.1:5197"])("permite el origen validado %s solo con opt-in", gateway => {
     expect(supportsAdministrativeContracts(false, gateway)).toBe(false);
     expect(supportsAdministrativeContracts(true, gateway)).toBe(true);
   });
-  it("conserva el proxy fijo de Vercel sin alterar su destino", () => {
-    const proxy = resolveGatewayOrigin(azure, location, true);
+  it("conserva el proxy fijo de Vercel hacia APIM sin alterar su destino", () => {
+    const proxy = resolveGatewayOrigin(APIM_GATEWAY_ORIGIN, location, true);
     expect(proxy).toBe(location.origin);
     expect(supportsAdministrativeContracts(false, proxy)).toBe(false);
     expect(supportsAdministrativeContracts(true, proxy)).toBe(true);
   });
-  it.each([undefined, "", "invalid", "http://remote.test", "https://user:secret@admin.test", "https://admin.test/api/v1", "https://admin.test?other=1", "https://admin.test#fragment"])("rechaza configuración %s incluso con opt-in", gateway => {
+  it("resuelve por proxy del mismo origen en el dominio de producción configurado y evita desalineación en rollback", () => {
+    const customDomain = { hostname: "productos.ejemplo.pe", origin: "https://productos.ejemplo.pe" };
+    expect(resolveGatewayOrigin(APIM_GATEWAY_ORIGIN, customDomain, true, { productionOrigin: customDomain.origin })).toBe(customDomain.origin);
+    // Si solo cambia la variable al Gateway directo mientras vercel.json apunta a APIM, no reutiliza el proxy de APIM
+    expect(resolveGatewayOrigin(DIRECT_GATEWAY_ORIGIN, location, true)).toBe(DIRECT_GATEWAY_ORIGIN);
+    // Rollback coordinado con rewrite al Gateway directo sí resuelve al proxy del mismo origen
+    expect(resolveGatewayOrigin(DIRECT_GATEWAY_ORIGIN, location, true, { rewriteGatewayOrigin: DIRECT_GATEWAY_ORIGIN })).toBe(location.origin);
+  });
+  it.each([undefined, "", "invalid", "http://remote.test", "https://old.azure-api.net", `${APIM_GATEWAY_ORIGIN}.`, "https://user:secret@admin.test", "https://admin.test/api/v1", "https://admin.test?other=1", "https://admin.test#fragment"])("rechaza configuración %s incluso con opt-in", gateway => {
     expect(supportsAdministrativeContracts(true, gateway)).toBe(false);
   });
 });

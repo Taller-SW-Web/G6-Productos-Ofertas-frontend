@@ -11,7 +11,7 @@
     },
     {
       "source": "/api/v1/:path*",
-      "destination": "https://api-gateway.calmgrass-aec0b33c.chilecentral.azurecontainerapps.io/api/v1/:path*"
+      "destination": "https://apim-g6-productos-chile.azure-api.net/api/v1/:path*"
     },
     {
       "source": "/((?!assets(?:/|$)|api(?:/|$)|g7(?:/|$)|.*\\.[^/]+$).*)",
