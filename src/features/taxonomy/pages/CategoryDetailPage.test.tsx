@@ -173,7 +173,10 @@ describe("CategoryDetailPage — P1-02 reactivación y lectura actualizada", () 
       screen.getByText("Reactivación confirmada, detalle desactualizado"),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reactivar" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
+    for (const close of screen.getAllByRole("button", { name: /Cerrar mensaje/ })) await user.click(close);
+    expect(screen.queryByRole("button", { name: "Reactivar" })).toBeNull();
+    expect(react.reactivar).not.toHaveBeenCalled();
+    for (const restore of screen.getAllByRole("button", { name: "Mostrar mensaje" })) await user.click(restore);
 
     detail.reload.mockClear();
     await user.click(screen.getByRole("button", { name: "Actualizar estado" }));
@@ -181,7 +184,8 @@ describe("CategoryDetailPage — P1-02 reactivación y lectura actualizada", () 
     expect(react.reactivar).not.toHaveBeenCalled();
   });
 
-  it("si falla la lectura posterior, no afirma una pantalla actualizada", () => {
+  it("si falla la lectura posterior, no afirma una pantalla actualizada", async () => {
+    const user = userEvent.setup();
     traduccionReactivada();
     detail.state = { status: "error", message: "Red no disponible" };
     detail.refreshing = false;
@@ -190,7 +194,10 @@ describe("CategoryDetailPage — P1-02 reactivación y lectura actualizada", () 
     expect(
       screen.getByText("Reactivación confirmada, lectura pendiente"),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Cerrar mensaje/ })).toBeNull();
+    for (const close of screen.getAllByRole("button", { name: /Cerrar mensaje/ })) await user.click(close);
+    expect(screen.queryByRole("button", { name: "Reactivar" })).toBeNull();
+    expect(react.reactivar).not.toHaveBeenCalled();
+    for (const restore of screen.getAllByRole("button", { name: "Mostrar mensaje" })) await user.click(restore);
     expect(screen.getByRole("button", { name: "Reintentar lectura" })).toBeTruthy();
   });
 

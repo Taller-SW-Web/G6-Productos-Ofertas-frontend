@@ -1,36 +1,35 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
-import { ProductTypeAttributeCount } from "../taxonomy/components/ProductTypeAttributeCount";
+import { MemoryRouter } from "react-router-dom";
+import { ProductTypeListPage } from "../taxonomy/pages/ProductTypeListPage";
+import { useProductTypeList } from "../taxonomy/hooks/useProductTypeList";
 import { useProductTypeSchema } from "../taxonomy/hooks/useProductTypeSchema";
-
+import { DataModeContext } from "../../app/config/DataModeContext";
+vi.mock("../taxonomy/hooks/useProductTypeList", () => ({ useProductTypeList: vi.fn() }));
 vi.mock("../taxonomy/hooks/useProductTypeSchema", () => ({ useProductTypeSchema: vi.fn() }));
+vi.mock("../shared/useMockStateRevision", () => ({ useMockStateRevision: () => 0 }));
 Object.defineProperty(window, "matchMedia", { value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-
-it("TAX-02 no genera N+1 al cargar y consulta el recuento del esquema solo a pedido", () => {
-  vi.mocked(useProductTypeSchema).mockReturnValue({ state: { status: "success", esquema: {
-    tipoProducto: { tipoProductoId: "type-1", nombre: "Camiseta", estado: "ACTIVO", schemaVersion: 4 },
-    schemaVersion: 4, caracteristicas: [
-      { caracteristicaId: "color", obligatoria: true, estado: "ACTIVO", schemaVersion: 4, caracteristica: null },
-      { caracteristicaId: "talla", obligatoria: true, estado: "ACTIVO", schemaVersion: 4, caracteristica: null },
-    ],
-  } }, reload: vi.fn() });
-  render(createElement(MantineProvider, null, createElement(ProductTypeAttributeCount, { id: "type-1" })));
-  expect(useProductTypeSchema).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Consultar cantidad" }));
-  expect(useProductTypeSchema).toHaveBeenCalledWith("type-1");
+function list(count: number | null) {
+  vi.mocked(useProductTypeList).mockReturnValue({ state: { status: "success", result: {
+    items: [{ tipoProductoId: "type-1", nombre: "Camiseta", estado: "Activo", schemaVersion: 4, caracteristicasAsignadas: count, limiteCaracteristicas: null }], limite: null,
+  } } });
+  render(createElement(MantineProvider, null, createElement(MemoryRouter, null,
+    createElement(DataModeContext.Provider, { value: "api" }, createElement(ProductTypeListPage)))));
+}
+it("QA-11 muestra el conteo agregado sin N+1 ni botón de consulta", () => {
+  list(2);
   expect(screen.getByText("2 asociadas")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Consultar cantidad" })).toBeNull();
+  expect(useProductTypeSchema).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Ver detalle de Camiseta" })).toBeTruthy();
 });
-
-it("TAX-02 el error no equivale a cero y permite reintento localizado", () => {
-  const reload = vi.fn();
-  vi.mocked(useProductTypeSchema).mockReturnValue({ state: { status: "error", message: "Sin conexión" }, reload });
-  render(createElement(MantineProvider, null, createElement(ProductTypeAttributeCount, { id: "type-2" })));
-  fireEvent.click(screen.getByRole("button", { name: "Consultar cantidad" }));
+it("QA-11 una revisión antigua sin conteo no se presenta como cero", () => {
+  list(null);
+  expect(screen.getByText("Conteo no disponible")).toBeTruthy();
   expect(screen.queryByText("0 asociadas")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Reintentar cantidad" }));
-  expect(reload).toHaveBeenCalledTimes(1);
+  expect(useProductTypeSchema).not.toHaveBeenCalled();
 });

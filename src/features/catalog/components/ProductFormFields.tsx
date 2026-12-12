@@ -1,5 +1,5 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import {
-  Alert,
   Group,
   NumberInput,
   Radio,
@@ -9,7 +9,7 @@ import {
   Text,
   Textarea,
   TextInput,
-} from "@mantine/core";
+ } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { SectionCard } from "../../../components/shared";
 import { CatalogImageUploadField } from "./CatalogImageUploadField";
@@ -259,7 +259,7 @@ export function ProductFormFields({
         }
       >
         {formData.tieneVariantes ? (
-          <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light">
+          <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light">
             Las dimensiones y el peso se gestionan en cada variante.
           </Alert>
         ) : (

@@ -17,3 +17,10 @@
     max-width: 100%;
   }
 }
+.readableCellContent {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.fixedColumnTable {
+  table-layout: fixed;
+}

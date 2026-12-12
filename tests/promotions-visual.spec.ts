@@ -64,7 +64,7 @@ test("19 vistas desktop: geometría, tipografía y diálogo según DESIGN 1.1; c
     expect(geometry.width).toBe(1440);
     expect(geometry.height).toBe(900);
     expect(geometry.pageWidth).toBeLessThanOrEqual(1440);
-    expect(geometry.titleLeft).toBe(272);
+    expect(geometry.titleLeft).toBe(288);
     expect(geometry.titleTop).toBeGreaterThanOrEqual(96);
     expect(geometry.rightPadding).toBe("32px");
     expect(geometry.bottomPadding).toBe("32px");

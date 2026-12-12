@@ -174,6 +174,7 @@ export function CatalogImageUploadField({
         id={inputId}
         aria-label={label}
         type="file"
+        tabIndex={-1}
         accept="image/png,image/jpeg,image/webp"
         disabled={disabled || uploading}
         onChange={(e) => void handleFileChange(e)}

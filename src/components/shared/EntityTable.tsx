@@ -31,6 +31,8 @@ export interface EntityTableProps<T> {
   rowKey: (row: T) => string;
   state: TableState;
   minWidth?: number;
+  cellClassName?: string;
+  tableClassName?: string;
   empty: { title: string; description: string; action?: ReactNode };
   pagination?: {
     page: number;
@@ -48,6 +50,8 @@ export function EntityTable<T>({
   empty,
   pagination,
   minWidth,
+  cellClassName,
+  tableClassName,
 }: EntityTableProps<T>) {
   const tableMinWidth =
     minWidth ??
@@ -90,7 +94,7 @@ export function EntityTable<T>({
         aria-label={`Tabla: ${caption}`}
         tabIndex={0}
       >
-        <Table style={{ minWidth: tableMinWidth }}>
+        <Table className={tableClassName} style={{ minWidth: tableMinWidth }}>
           <Table.Caption
             style={{
               textAlign: "left",
@@ -126,7 +130,7 @@ export function EntityTable<T>({
                         column.align === "right" ? "tabular-nums" : undefined,
                     }}
                   >
-                    <div className={classes.cellContent}>
+                    <div className={`${classes.cellContent} ${cellClassName ?? ""}`}>
                       {column.render(row)}
                     </div>
                   </Table.Td>

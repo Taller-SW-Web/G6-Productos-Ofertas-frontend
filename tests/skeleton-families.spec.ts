@@ -507,11 +507,14 @@ for (const count of [0, 1, 2, undefined]) {
         await page.screenshot({ path: join(evidence, "alertas-agrupadas.png"), animations: "disabled" });
       }
       await dialog.getByRole("button", { name: "Cerrar alertas" }).focus();
-      for (let index = 0; index < size; index++) {
+      const lastLink = dialog.getByRole("link").last();
+      const focusableCount = await dialog.locator('a[href], button:not([disabled])').count();
+      for (let step = 0; step <= focusableCount && !(await lastLink.evaluate(el => el === document.activeElement)); step++) {
         await page.keyboard.press("Tab");
+        expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
       }
-      await expect(dialog.getByRole("link").last()).toBeFocused();
-      await expect(dialog.getByRole("link").last()).toBeInViewport();
+      await expect(lastLink).toBeFocused();
+      await expect(lastLink).toBeInViewport();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(button).toBeFocused();

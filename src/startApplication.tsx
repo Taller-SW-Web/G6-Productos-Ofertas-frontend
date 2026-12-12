@@ -1,7 +1,6 @@
 import { StrictMode } from "react";
 import type { Root } from "react-dom/client";
-import { MantineProvider } from "@mantine/core";
-import { theme, cssVariablesResolver } from "./theme/theme";
+import { UiPreferencesProvider } from "./app/preferences/UiPreferencesProvider";
 import type { G7Session } from "./features/promotions/adapters/g7Session";
 import { App } from "./app/App";
 import { configureTaxonomyGateway } from "./features/taxonomy/services/taxonomyGatewayRuntime";
@@ -198,11 +197,7 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
     : null;
   root.render(
     <StrictMode>
-      <MantineProvider
-        theme={theme}
-        cssVariablesResolver={cssVariablesResolver}
-        forceColorScheme="light"
-      >
+      <UiPreferencesProvider>
         <DataModeContext.Provider value={mode}>
           <BulkRepositoryContext.Provider value={bulkRepository}>
             <CatalogServicesContext.Provider value={catalogServices}>
@@ -222,7 +217,7 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
             </CatalogServicesContext.Provider>
           </BulkRepositoryContext.Provider>
         </DataModeContext.Provider>
-      </MantineProvider>
+      </UiPreferencesProvider>
     </StrictMode>,
   );
 }

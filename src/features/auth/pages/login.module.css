@@ -8,8 +8,8 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background: var(--po-ink);
-  color: var(--po-cloud);
+  background: var(--po-header-bg);
+  color: var(--po-header-fg);
   border-bottom: 4px solid var(--po-primary);
 }
 .stripe {
@@ -30,14 +30,15 @@
   gap: 24px;
   & img { object-fit: contain; }
 }
-.divider { height: 40px; width: 1px; background: var(--po-secondary); }
+.divider { height: 40px; width: 1px; background: var(--po-header-border); }
 .brandCopy { position: absolute; top: 34.2%; left: 5vw; right: 32px; }
 .accent { width: 64px; height: 4px; border-radius: 4px; background: var(--po-primary); margin-bottom: 24px; }
-.eyebrow { font-size: 14px; font-weight: 600; color: var(--po-selection); margin-bottom: 32px; }
+.eyebrow { font-size: 14px; font-weight: 600; color: #FCE3D0; margin-bottom: 32px; }
 .brandTitle { text-transform: uppercase; & span { color: var(--po-primary); } }
 .description { margin-top: 32px; font-size: 18px; line-height: 26px; max-width: 480px; }
-.watermark { position: absolute; bottom: 8%; left: 4.5vw; font-family: var(--mantine-font-family-headings); font-size: 208px; line-height: .8; color: var(--po-cloud); opacity: .08; pointer-events: none; }
+.watermark { position: absolute; bottom: 8%; left: 4.5vw; font-family: var(--mantine-font-family-headings); font-size: 208px; line-height: .8; color: var(--po-header-fg); opacity: .08; pointer-events: none; }
 .formPanel {
+  position: relative;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -45,6 +46,12 @@
   justify-content: center;
   padding: clamp(16px, 5svh, 88px) 32px;
   border-top: 8px solid var(--po-primary);
+}
+.themeSwitch {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  z-index: 10;
 }
 .card { width: min(100%, 676px); padding: 56px; & .accent { width: 48px; } }
 .welcome { font-size: 14px; font-weight: 600; color: var(--po-secondary); margin-bottom: 16px; }
@@ -73,6 +80,7 @@
   .brandBar p { font-size: 12px; }
   .stripe, .brandCopy, .watermark { display: none; }
   .formPanel { min-height: calc(100svh - 96px); padding: 16px; }
+  .themeSwitch { position: static; align-self: flex-end; margin-bottom: 12px; }
   .card { padding: 16px; }
   .card h1 { font-size: 28px; }
   .copyright { margin-top: 16px; }

@@ -360,7 +360,7 @@ test.describe("MK-015: Control de stock, umbrales y traslados (Issue #17)", () =
 });
 
 test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)", () => {
-  test("MK-016-S01: Dashboard con KPIs, alertas, distribución y tabla analítica", async ({
+  test("MK-016-S01: Dashboard con KPIs, alertas, distribución y acceso a Stock", async ({
     page,
   }) => {
     await page.goto("/inventario/dashboard");
@@ -393,28 +393,30 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     ).toBeVisible();
     await expect(page.getByText("Almacén Central Lima").first()).toBeVisible();
 
-    await expect(page.getByText("Inventario analítico por SKU")).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
+    await expect(page.getByText("Inventario analítico por SKU")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario");
 
     const searchInput = page.getByRole("textbox", {
       name: "Buscar en inventario",
     });
     await searchInput.fill("Casaca");
-    await expect(page.getByText("CAS-TRK-L-GRN")).toBeVisible();
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).not.toBeVisible();
+    await expect(page).toHaveURL(/search=Casaca/);
+    await expect(page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first()).toHaveAttribute("href", "/inventario?search=Casaca");
   });
 
-  test("MK-016/P0: Los filtros de categoría y marca alinean KPIs, alertas, distribución y tabla", async ({
+  test("MK-016/P0: Los filtros de categoría y marca alinean KPIs, alertas y distribución", async ({
     page,
   }) => {
     await page.goto("/inventario/dashboard");
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
+    await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
 
     await selectOption(page, "Filtrar por categoría", "Calzado");
 
-    // Solo quedan SKUs de Calzado: la tabla no debe mostrar artículos de otras categorías
-    await expect(page.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toHaveCount(0);
+    await expect(page).toHaveURL(/category=CALZADO/);
+    await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" })).toHaveCount(0);
+    await expect(
+      page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
+    ).toHaveCount(0);
 
     // Las alertas incoherentes con el filtro desaparecen; la de Calzado permanece
     const discrepancy = await findInventoryAlert(page, /Discrepancia en recepción de traslado/, "críticas");
@@ -422,13 +424,9 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(page.getByText("SKU Crítico Agotado")).toHaveCount(0);
     if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
 
-    // La distribución solo contiene la ubicación con SKUs de Calzado
-    await expect(
-      page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
-    ).toHaveCount(0);
-
     await page.getByRole("button", { name: "Limpiar" }).click();
-    await expect(page.getByRole("cell", { name: "POL-RUN-M-BLU" })).toBeVisible();
+    await expect(page).not.toHaveURL(/category=/);
+    await expect(page.getByRole("row", { name: /Tienda Retail Miraflores/ })).toBeVisible();
   });
 
   test("MK-016/P1: Estados de error y vacío del dashboard son explícitos", async ({
@@ -449,28 +447,29 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
       page.getByText("Sin datos de distribución por ubicación"),
     ).toBeVisible();
     await expect(
-      page.getByText("Todavía no hay saldos registrados en inventario."),
+      page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Limpiar filtros", exact: true })).toHaveCount(0);
   });
 
-  test("UX-P0-07: SKU y estado filtran las alertas y la tabla, conservando los agregados", async ({ page }) => {
+  test("UX-P0-07: SKU y estado filtran alertas y enlace a Stock, conservando los agregados", async ({ page }) => {
     await page.goto("/inventario/dashboard");
     const alerts = page.getByRole("region", { name: "Listado de alertas operativas" });
     const indicators = page.getByLabel("Indicadores de inventario");
     const distribution = page.getByRole("region", { name: "Distribución de stock por ubicación física" });
     const table = page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" });
+    const stockLink = page.getByRole("link", { name: "Ir a Control de stock", exact: true }).first();
     const lowStock = alerts.getByRole("button", { name: /Ver más.*Alertas de stock bajo/ });
     await expect(lowStock).toBeVisible();
     await expect(indicators).toBeVisible();
     await expect(distribution.getByRole("table")).toBeVisible();
     const indicatorsBefore = await indicators.innerText();
     const distributionBefore = await distribution.innerText();
-    await expect(page.getByText(/se aplican a las alertas y a la tabla/)).toBeVisible();
+    await expect(page.getByText(/se aplican a las alertas/)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Buscar en inventario" }).fill("POL-RUN-L-BLU");
     await expect(page).toHaveURL(/search=POL-RUN-L-BLU/);
-    await expect(table.getByRole("cell", { name: "POL-RUN-L-BLU" }).first()).toBeVisible();
+    await expect(stockLink).toHaveAttribute("href", "/inventario?search=POL-RUN-L-BLU");
     await expect(table.getByRole("cell", { name: "ZAP-TRL-40-BLK" })).toHaveCount(0);
     await expect(alerts.getByText("Stock bajo: Polo Running Dry-Fit")).toBeVisible();
     await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
@@ -485,7 +484,7 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
     await expect(indicators).toHaveText(indicatorsBefore, { useInnerText: true });
     await expect(distribution).toHaveText(distributionBefore, { useInnerText: true });
 
-    const stockLink = page.getByRole("link", { name: "Ir a Control de stock" });
+
     await expect(stockLink).toHaveAttribute("href", "/inventario?search=POL-RUN-L-BLU&status=DISPONIBLE");
     const directory = process.env.G6_SKELETON_ARTIFACT_DIR;
     if (directory) {

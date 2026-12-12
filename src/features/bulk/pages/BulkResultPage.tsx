@@ -107,7 +107,7 @@ export function BulkResultPage() {
 
       <Stack gap="lg">
         {resumeRefreshStatus === "accepted_refreshing" && (
-          <FeedbackAlert semantic="info" title="Reanudación aceptada, actualizando lote">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Reanudación aceptada, actualizando lote">
             La admisión del retry fue confirmada. Los contadores y resultados se actualizarán únicamente cuando llegue una consulta GET válida.
           </FeedbackAlert>
         )}
@@ -150,7 +150,7 @@ export function BulkResultPage() {
         )}
 
         {batch && isTerminal && batch.failed_rows > 0 && !reportAvailable && (
-          <FeedbackAlert semantic="info" title="Reporte de errores no disponible">
+          <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Reporte de errores no disponible">
             No hay un reporte descargable para este lote.
           </FeedbackAlert>
         )}

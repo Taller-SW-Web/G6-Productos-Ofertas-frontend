@@ -1,7 +1,7 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
-  Alert,
   Button,
   Card,
   Group,
@@ -10,7 +10,7 @@ import {
   Stack,
   Text,
   ThemeIcon,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -96,7 +96,7 @@ export function ProductPreparationPage() {
           {prep.hasVariants && <Text size="sm">El producto padre no tiene preparación física propia.</Text>}
           {prep.variantes.map(v => <Text key={v.variantId}>{v.sku}: {preparationStatusLabel(v.inventario.status)}{v.inventario.code ? ` · ${v.inventario.code}` : ""}</Text>)}
           {prepState.retryError && <FeedbackAlert semantic="error" title="No se pudo solicitar el reintento">{prepState.retryError}</FeedbackAlert>}
-          {prepState.retrySuccess && <FeedbackAlert semantic="info" title="Solicitud recibida" onDismiss={prepState.clearRetrySuccess}>{prepState.retrySuccess}</FeedbackAlert>}
+          {prepState.retrySuccess && <FeedbackAlert dismissBehavior="collapse" semantic="info" title="Solicitud recibida" onDismiss={prepState.clearRetrySuccess}>{prepState.retrySuccess}</FeedbackAlert>}
           <Button variant="outline" onClick={() => setRevision(r => r + 1)}>Consultar nuevamente</Button>
         </Stack>
       </SectionCard> : <FeedbackAlert semantic="error" title="Preparación no disponible">{prepState.error}</FeedbackAlert>}
@@ -220,6 +220,7 @@ export function ProductPreparationPage() {
         <FeedbackAlert
           semantic="info"
           title="Reintento solicitado"
+          dismissBehavior="collapse"
           onDismiss={prepState.clearRetrySuccess}
         >
           {prepState.retrySuccess}
@@ -260,7 +261,7 @@ export function ProductPreparationPage() {
               </Text>
 
               {prep.pricing.status === "COMPLETED" && (
-                <Alert icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
+                <Alert dismissBehavior="dismiss" icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
                   <Text size="xs">
                     Precio regular base inicializado correctamente en Pricing. Estado terminal confirmado.
                   </Text>
@@ -334,7 +335,7 @@ export function ProductPreparationPage() {
               {!p.hasVariants && prep.inventario ? (
                 <>
                   {prep.inventario.status === "COMPLETED" && (
-                    <Alert icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
+                    <Alert dismissBehavior="dismiss" icon={<IconCheck size={16} />} color="green" variant="light" p="xs">
                       <Text size="xs">
                         SKU simple inicializado correctamente.
                       </Text>
@@ -374,7 +375,7 @@ export function ProductPreparationPage() {
                 </>
               ) : (
                 <Stack gap="xs">
-                  <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
+                  <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
                     <Text size="xs">
                       El producto padre con variantes no tiene stock físico directo ni reintento global de inventario. La inicialización y reintentos se gestionan individualmente en cada variante vendible.
                     </Text>

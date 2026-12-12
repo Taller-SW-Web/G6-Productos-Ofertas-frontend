@@ -116,9 +116,15 @@ test("MK-008 edición mantiene el bloqueo con lectura fallida u obsoleta y solo 
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   const warning = page.getByRole("status").filter({ hasText: "Cambios confirmados, lectura pendiente" });
   const reconcile = page.getByRole("button", { name: "Reconciliar lectura" });
-  const close = page.getByRole("button", { name: /Cerrar mensaje/ });
+  const close = warning.getByRole("button", { name: /Cerrar mensaje/ });
   await expect(warning).toBeVisible();
-  await expect(close).toHaveCount(0);
+  await expect(close).toHaveCount(1);
+  await close.click();
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("taxonomy-test-writes"))).toBe("1");
+  await warning.getByRole("button", { name: "Mostrar mensaje" }).click();
+  await expect(reconcile).toBeVisible();
   await expect(page.getByRole("button", { name: "Editar de nuevo" })).toHaveCount(0);
   await capture(page, "07-edicion-conciliacion");
 
@@ -126,7 +132,13 @@ test("MK-008 edición mantiene el bloqueo con lectura fallida u obsoleta y solo 
   await expect(warning).toContainText("Lectura de prueba no disponible");
   await reconcile.click();
   await expect(warning).toContainText("La lectura actual no confirma todos los campos");
-  await expect(close).toHaveCount(0);
+  await expect(close).toHaveCount(1);
+  await close.click();
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("taxonomy-test-writes"))).toBe("1");
+  await warning.getByRole("button", { name: "Mostrar mensaje" }).click();
+  await expect(reconcile).toBeVisible();
   await expect(page.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
 
   await reconcile.click();

@@ -1,6 +1,6 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { Link, useParams } from "react-router-dom";
 import {
-  Alert,
   Badge,
   Box,
   Button,
@@ -11,7 +11,7 @@ import {
   Stack,
   Text,
   ThemeIcon,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -144,6 +144,7 @@ export function VariantPreparationPage() {
           <FeedbackAlert
             semantic="success"
             title="Reintento solicitado"
+          dismissBehavior="collapse"
             onDismiss={clearRetryMessage}
           >
             {retryMessage}
@@ -198,7 +199,7 @@ export function VariantPreparationPage() {
             >
               <Stack gap="md">
                 {inventoryStatus === "COMPLETED" && (
-                  <Alert icon={<IconCheck size={20} />} color="teal" variant="light">
+                  <Alert dismissBehavior="dismiss" icon={<IconCheck size={20} />} color="teal" variant="light">
                     <Text size="sm" fw={600}>
                       Preparación completada
                     </Text>
@@ -284,11 +285,11 @@ export function VariantPreparationPage() {
                   >
                     Perfil físico completo (kg / cm):{" "}
                     {hasCompletePhysical ? (
-                      <Text span c="teal" fw={600}>
+                      <Text span c="var(--po-semantic-success-text)" fw={600}>
                         Completo
                       </Text>
                     ) : (
-                      <Text span c="red" fw={600}>
+                      <Text span c="var(--po-semantic-error-text)" fw={600}>
                         Pendiente
                       </Text>
                     )}
@@ -308,11 +309,11 @@ export function VariantPreparationPage() {
                   >
                     Inventario COMPLETED:{" "}
                     {inventoryStatus === "COMPLETED" ? (
-                      <Text span c="teal" fw={600}>
+                      <Text span c="var(--po-semantic-success-text)" fw={600}>
                         Completado
                       </Text>
                     ) : (
-                      <Text span c="orange" fw={600}>
+                      <Text span c="var(--po-semantic-warning-text)" fw={600}>
                         {inventoryStatus}
                       </Text>
                     )}

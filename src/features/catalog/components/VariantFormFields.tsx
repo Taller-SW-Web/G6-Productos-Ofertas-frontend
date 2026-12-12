@@ -1,5 +1,5 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import {
-  Alert,
   Badge,
   Box,
   Button,
@@ -11,7 +11,7 @@ import {
   Stack,
   Text,
   TextInput,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconAlertCircle,
   IconCoins,
@@ -286,7 +286,7 @@ export function VariantFormFields({ form, parentProduct }: VariantFormFieldsProp
       </SectionCard>
 
       {/* CARD 4: Herencia de Precio Base */}
-      <Alert
+      <Alert dismissBehavior="dismiss"
         icon={<IconCoins size={18} />}
         title="Precio inicial de Catálogo"
         color="blue"

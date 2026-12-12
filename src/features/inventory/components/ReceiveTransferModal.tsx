@@ -1,8 +1,8 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { FormErrorSummary, UnsavedChangesModal } from "../../../components/shared";
 import { useUnsavedChangesGuard } from "../../shared/useUnsavedChangesGuard";
 import { useRef, useState } from "react";
 import {
-  Alert,
   Button,
   Checkbox,
   Group,
@@ -12,7 +12,7 @@ import {
   Stack,
   Text,
   Textarea,
-} from "@mantine/core";
+ } from "@mantine/core";
 import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 import { semanticTokens } from "../../../theme/tokens";
 import type {
@@ -194,9 +194,16 @@ function TransferFormInner({
   };
 
   return (
-    <>
-    <Modal opened onClose={closeForm} title={`Registrar recepción — ${transfer.transferCode}`} size="lg"
-      aria-label="Registrar recepción de traslado" closeButtonProps={{ "aria-label": "Cerrar recepción" }}>
+    <Modal.Stack>
+    <Modal
+      stackId="receive-transfer"
+      opened
+      onClose={closeForm}
+      title={`Registrar recepción — ${transfer.transferCode}`}
+      size="lg"
+      aria-label="Registrar recepción de traslado"
+      closeButtonProps={{ "aria-label": "Cerrar recepción" }}
+    >
     <form noValidate onSubmit={handleSubmit}>
       <Stack gap="md">
         <div
@@ -409,11 +416,14 @@ function TransferFormInner({
       </Stack>
     </form>
     </Modal>
-    <UnsavedChangesModal opened={confirmClose || guard.blocked} submitting={submitting}
+    <UnsavedChangesModal
+      stackId="unsaved-changes"
+      opened={confirmClose || guard.blocked}
+      submitting={submitting}
       description="Si descartas el borrador, se perderán los datos de esta recepción."
       onStay={() => { setConfirmClose(false); guard.stay(); }}
       onDiscard={() => { if (guard.blocked) guard.discard(); else onClose(); }} />
-    </>
+    </Modal.Stack>
   );
 }
 

@@ -272,7 +272,7 @@ test.describe("MK-009 mock funcional", () => {
     await page.getByRole("button", { name: "Consultar estado" }).click();
     await expect(page.getByRole("alert")).toContainText("No se pudo consultar el resultado");
     await expect(page.locator("tbody tr", { hasText: "Negro" })).toContainText("Activo");
-    await page.getByRole("button", { name: "Cerrar" }).click();
+    await page.getByRole("button", { name: "Cerrar", exact: true }).click();
 
     await setCharacteristicScenario(page, { baja: "no-concluyente" });
     await page.getByRole("button", { name: "Solicitar baja de Negro" }).click();

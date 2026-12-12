@@ -1,7 +1,7 @@
+import { DismissibleAlert as Alert } from "../../../components/shared/DismissibleAlert";
 import { useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -11,7 +11,7 @@ import {
   Stack,
   Table,
   Text,
-} from "@mantine/core";
+ } from "@mantine/core";
 import {
   IconArrowLeft,
   IconCheck,
@@ -329,7 +329,7 @@ export function ProductDetailPage({ initialDialog }: ProductDetailPageProps) {
                 }
               >
                 <Stack gap="md">
-                  <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
+                  <Alert dismissBehavior="dismiss" icon={<IconInfoCircle size={16} />} color="blue" variant="light" p="xs">
                     <Text size="xs">
                       El producto padre no posee stock ni perfil físico propio. La comercialización se realiza a través de las variantes activas.
                     </Text>

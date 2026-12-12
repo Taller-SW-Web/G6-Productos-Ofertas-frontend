@@ -5,9 +5,8 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { DataModeContext } from "../../../app/config/DataModeContext";
 import { useAuthSession } from "../../../app/config/useAuthSession";
 import { canAdminister } from "../../auth/authorization";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
-  ActionIcon,
   Button,
   Group,
   Select,
@@ -17,21 +16,15 @@ import {
   Title,
 } from "@mantine/core";
 import {
-  IconEye,
   IconSearch,
   IconX,
 } from "@tabler/icons-react";
 import {
-  EntityTable,
   FeedbackAlert,
-  StatusBadge,
-  type TableColumn,
 } from "../../../components/shared";
 import { DashboardAlerts } from "../components/DashboardAlerts";
 import { DashboardKpiGrid } from "../components/DashboardKpiGrid";
-import { DashboardStockPanel } from "../components/DashboardStockPanel";
 import { LocationDistributionTable } from "../components/LocationDistributionTable";
-import { StockDetailDrawer } from "../components/StockDetailDrawer";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryDashboard } from "../hooks/useInventoryDashboard";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
@@ -43,7 +36,6 @@ import {
 } from "../services/filterUrlValidation";
 import type {
   DashboardFiltersQuery,
-  StockItem,
 } from "../services/inventoryTypes";
 
 export function InventoryDashboardPage() {
@@ -245,7 +237,6 @@ export function InventoryDashboardPage() {
     generatedAt,
     alerts,
     distribution,
-    stockItems,
     aggregateLoading,
     detailLoading,
     loading,
@@ -257,7 +248,6 @@ export function InventoryDashboardPage() {
     !pendingFilterValidation && !hasBlockedCatalogFilter,
   );
 
-  const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
 
   const isRevisionMode =
     import.meta.env.DEV && params.get("modoRevision") === "1";
@@ -314,164 +304,6 @@ export function InventoryDashboardPage() {
     ],
     filters.locationId,
   );
-
-  const columns: TableColumn<StockItem>[] = [
-    {
-      key: "sku",
-      header: "SKU",
-      width: 150,
-      render: (row) => (
-        <Text size="sm" fw={600}>
-          {row.sku}
-        </Text>
-      ),
-    },
-    {
-      key: "productName",
-      header: "Producto",
-      width: 220,
-      render: (row) => (
-        <div>
-          <Text size="sm" fw={500}>
-            {row.productName}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {row.categoryName} • {row.brandName}
-          </Text>
-        </div>
-      ),
-    },
-    {
-      key: "locationName",
-      header: "Ubicación",
-      width: 190,
-      render: (row) => (
-        <div>
-          <Text size="sm">{row.locationName}</Text>
-          <Text size="xs" c="dimmed">
-            {row.locationId}
-          </Text>
-        </div>
-      ),
-    },
-    {
-      key: "onHand",
-      header: "Físico",
-      width: 90,
-      align: "right",
-      render: (row) => (
-        <Text size="sm" fw={600}>
-          {row.onHand}
-        </Text>
-      ),
-    },
-    {
-      key: "reserved",
-      header: "Reservado",
-      width: 90,
-      align: "right",
-      render: (row) => <Text size="sm">{row.reserved}</Text>,
-    },
-    {
-      key: "blocked",
-      header: "Bloqueado",
-      width: 90,
-      align: "right",
-      render: (row) => <Text size="sm">{row.blocked}</Text>,
-    },
-    {
-      key: "available",
-      header: "Disponible",
-      width: 100,
-      align: "right",
-      render: (row) => (
-        <Text size="sm" fw={700}>
-          {row.available}
-        </Text>
-      ),
-    },
-    {
-      key: "threshold",
-      header: "Umbral",
-      width: 80,
-      align: "right",
-      render: (row) => (
-        <Text size="sm" c="dimmed">
-          {row.threshold}
-        </Text>
-      ),
-    },
-    {
-      key: "status",
-      header: "Estado",
-      width: 140,
-      render: (row) => {
-        const semantic =
-          row.status === "DISPONIBLE"
-            ? "success"
-            : row.status === "STOCK_BAJO"
-              ? "warning"
-              : "error";
-        return (
-          <StatusBadge semantic={semantic} size="sm">
-            <span style={{ whiteSpace: "nowrap" }}>
-              {row.status === "STOCK_BAJO" ? "Stock bajo" : row.status}
-            </span>
-          </StatusBadge>
-        );
-      },
-    },
-    {
-      key: "actions",
-      header: "Acción",
-      width: 80,
-      align: "right",
-      render: (row) => (
-        <ActionIcon
-          variant="subtle"
-          size={32}
-          aria-label="Ver detalle"
-          title={`Ver detalle de ${row.sku} en ${row.locationName}`}
-          onClick={() => setSelectedItem(row)}
-        >
-          <IconEye size={16} />
-        </ActionIcon>
-      ),
-    },
-  ];
-
-  const tableState = hasBlockedCatalogFilter
-    ? {
-      status: "error" as const,
-      message: "No se consultó inventario mientras un filtro activo dependa de un catálogo con error.",
-      action: (
-        <Group gap="xs">
-          <Button size="xs" variant="outline" onClick={reloadCatalogOptions}>
-            Reintentar filtros
-          </Button>
-          <Button size="xs" variant="subtle" onClick={handleClearBlockedFilters}>
-            Retirar filtros pendientes
-          </Button>
-        </Group>
-      ),
-    }
-    : detailLoading
-      ? { status: "loading" as const }
-      : sections.stockItems.error
-        ? {
-          status: "error" as const,
-          message: sections.stockItems.error,
-          action: (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={refetch}
-            >
-              Reintentar
-            </Button>
-          ),
-        }
-        : { status: "success" as const };
 
   return (
     <>
@@ -573,8 +405,7 @@ export function InventoryDashboardPage() {
           </Group>
           <Text size="sm" mb="sm">
             La búsqueda por SKU y los filtros de categoría, marca y ubicación
-            se aplican a las alertas y a la tabla. El estado filtra los saldos y
-            las alertas de stock.{" "}
+            se aplican a las alertas. El estado filtra las alertas de stock.{" "}
             {mode === "api"
               ? "Los indicadores y la distribución solo admiten el filtro de ubicación."
               : "Los indicadores y la distribución admiten categoría, marca y ubicación."}
@@ -607,10 +438,7 @@ export function InventoryDashboardPage() {
           onRetry={hasBlockedCatalogFilter ? reloadCatalogOptions : refetch}
         />
 
-        {/* Zona 5: Tabla analítica de inventario */}
-        <DashboardStockPanel
-          filters={(
-            <>
+        <Group gap="sm" align="flex-end">
               <TextInput
                 placeholder="Buscar SKU o producto..."
                 leftSection={<IconSearch size={16} />}
@@ -667,42 +495,10 @@ export function InventoryDashboardPage() {
               >
                 Limpiar
               </Button>
-            </>
-          )}
-        >
-          {sections.stockItems.blockedReason ? (
-            <FeedbackAlert
-              semantic="warning"
-              title="Existencias por SKU no verificables con el contrato vigente"
-            >
-              {sections.stockItems.blockedReason}
-            </FeedbackAlert>
-          ) : (
-            <EntityTable
-              caption="Existencias detalladas filtrables en almacenes y tiendas"
-              columns={columns}
-              rows={hasBlockedCatalogFilter ? [] : stockItems}
-              rowKey={(row) => `${row.sku}:${row.locationId}`}
-              state={tableState}
-              empty={{
-                title: "No se encontraron saldos de stock",
-                description: hasAlertFilters ? "No se encontraron SKUs para los criterios seleccionados." : "Todavía no hay saldos registrados en inventario.",
-                action: hasAlertFilters && (
-                  <Button variant="outline" size="xs" onClick={handleResetFilters}>
-                    Limpiar filtros
-                  </Button>
-                ),
-              }}
-            />
-          )}
-        </DashboardStockPanel>
+</Group>
+        <Button component={Link} to="/inventario" variant="outline">Ir a Control de stock</Button>
       </Stack>
 
-      <StockDetailDrawer
-        item={selectedItem}
-        opened={Boolean(selectedItem)}
-        onClose={() => setSelectedItem(null)}
-      />
     </>
   );
 }
