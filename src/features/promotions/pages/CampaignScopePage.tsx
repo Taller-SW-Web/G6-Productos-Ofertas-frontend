@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Button, Checkbox, Group, Select, Stack, Text } from "@mantine/core";
 import {
   EmptyState,
   FeedbackAlert,
@@ -10,6 +10,8 @@ import {
 } from "../../../components/shared";
 import { CampaignScope } from "../components/CampaignScope";
 import { PromotionDataNotice } from "../components/PromotionDataNotice";
+import { useAdministrationRead } from "../hooks/useAdministrationRead";
+import { usePromotionServices } from "../hooks/usePromotionServices";
 import {
   activeProductIdsOf,
   applyAllActiveProducts,
@@ -24,12 +26,24 @@ export function CampaignScopePage() {
     skus: [...form.draft.skus],
   }));
   const [search, setSearch] = useState("");
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [categoryRetry, setCategoryRetry] = useState(0);
   const [error, setError] = useState<string>();
   const navigate = useNavigate();
-  const activeProductIds = activeProductIdsOf(products);
+  const { services: { catalog }, revision } = usePromotionServices();
+  const readCategories = useCallback((signal: AbortSignal) => catalog.categories(signal), [catalog]);
+  const categories = useAdministrationRead(`categories:${revision}:${categoryRetry}`, readCategories);
+  const activeCategoryIds = new Set(products.filter((item) => item.active).map((item) => item.categoryId));
+  const categoryOptions = categories.status === "success"
+    ? categories.result
+        .filter((item) => item.active && activeCategoryIds.has(item.id))
+        .map((item) => ({ value: item.id, label: item.name }))
+    : [];
+  const scopeProducts = categoryId ? products.filter((item) => item.categoryId === categoryId) : products;
+  const activeProductIds = activeProductIdsOf(scopeProducts);
   const allActiveProductsSelected = areAllActiveProductsSelected(
     selection.productIds,
-    products,
+    scopeProducts,
   );
   const toggle = (
     type: "productIds" | "skus",
@@ -42,7 +56,7 @@ export function CampaignScopePage() {
         ? [...new Set([...current[type], value])]
         : current[type].filter((item) => item !== value),
     }));
-  const filtered = products.filter((item) =>
+  const filtered = scopeProducts.filter((item) =>
     item.active && `${item.name} ${item.skus.map((sku) => sku.sku).join(" ")}`
       .toLocaleLowerCase("es")
       .includes(search.toLocaleLowerCase("es")),
@@ -61,11 +75,30 @@ export function CampaignScopePage() {
       />
       <Stack gap="lg">
         <PromotionDataNotice kind="campaign-scope" />
-        <SearchField
-          label="Buscar productos"
-          value={search}
-          onChange={setSearch}
-        />
+        <Group grow align="start" gap="md">
+          <SearchField label="Buscar productos" value={search} onChange={setSearch} />
+          <Select
+            label="Categoría"
+            placeholder={categories.status === "loading" ? "Cargando categorías…" : "Todas las categorías"}
+            data={categoryOptions}
+            value={categoryId}
+            onChange={setCategoryId}
+            disabled={!categoryOptions.length && categoryId === null}
+            searchable
+            clearable
+            clearButtonProps={{ "aria-label": "Quitar filtro de categoría" }}
+            nothingFoundMessage="Sin categorías con ese nombre"
+          />
+        </Group>
+        {categories.status === "error" && (
+          <FeedbackAlert
+            semantic="warning"
+            title="Categorías no disponibles"
+            actions={<Button variant="outline" onClick={() => setCategoryRetry((value) => value + 1)}>Volver a consultar categorías</Button>}
+          >
+            Puedes seguir seleccionando productos y SKU.
+          </FeedbackAlert>
+        )}
         <Group gap="sm" wrap="wrap">
           <Button
             type="button"
@@ -79,16 +112,15 @@ export function CampaignScopePage() {
             onClick={() => {
               setError(undefined);
               setSelection((current) =>
-                applyAllActiveProducts(current, products),
+                applyAllActiveProducts(current, scopeProducts),
               );
             }}
           >
-            Aplicar a todos los productos
+            {categoryId ? "Agregar todos los productos activos de esta categoría" : "Aplicar a todos los productos"}
           </Button>
           {!catalogLoading && !catalogError && allActiveProductsSelected && (
             <Text size="sm">
-              Todos los productos activos seleccionados (
-              {activeProductIds.length}).
+              {categoryId ? "Productos activos de la categoría seleccionados" : "Todos los productos activos seleccionados"} ({activeProductIds.length}).
             </Text>
           )}
         </Group>
@@ -127,8 +159,8 @@ export function CampaignScopePage() {
             title="Sin candidatos"
             description="No hay productos activos con esta consulta."
             action={
-              <Button variant="outline" onClick={() => setSearch("")}>
-                Limpiar búsqueda
+              <Button variant="outline" onClick={() => { setSearch(""); setCategoryId(null); }}>
+                {categoryId ? "Limpiar filtros" : "Limpiar búsqueda"}
               </Button>
             }
           />

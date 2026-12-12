@@ -460,6 +460,57 @@ test("MK006 HTTP selector: product/SKU selection retains the draft; denied fresh
   await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
 
+test("MK006 HTTP selector: adds the whole category and keeps SKUs from other categories", async ({
+  page,
+}, info) => {
+  await browserFixture(page);
+  const other = {
+    ...simple,
+    product_id: "product-other",
+    slug: "gorra",
+    name: "Gorra HTTP",
+    categoria_id: "category-accessories",
+    sku_base: "SKU-OTHER",
+  };
+  await page.route("**/api/v1/productos?*", (route) =>
+    route.fulfill({ json: pageBody([simple, variable, other]) }),
+  );
+  await page.route("**/api/v1/categorias/administracion?*", (route) =>
+    route.fulfill({ json: pageBody([
+      ...categories,
+      { categoriaId: other.categoria_id, nombre: "Accesorios HTTP", estado: "ACTIVO", version: 1 },
+    ], 1, 100, categories.length + 1, true) }),
+  );
+  await page.goto("/promociones/nueva/alcance");
+  await page.getByRole("checkbox", { name: /^SKU específico: SKU-OTHER/ }).check();
+  await page.getByRole("checkbox", { name: /^SKU específico: SKU-M/ }).check();
+
+  await page.getByRole("combobox", { name: "Categoría", exact: true }).click();
+  await page.getByRole("option", { name: "Deporte HTTP", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Producto completo: Gorra HTTP" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Buscar productos" }).fill("Camiseta");
+  await expect(page.getByRole("checkbox", { name: "Producto completo: Zapatilla HTTP" })).toHaveCount(0);
+  const addCategory = page.getByRole("button", { name: "Agregar todos los productos activos de esta categoría" });
+  await addCategory.click();
+  await expect(addCategory).toBeDisabled();
+
+  await page.getByRole("textbox", { name: "Buscar productos" }).clear();
+  await expect(page.getByRole("checkbox", { name: "Producto completo: Zapatilla HTTP" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Producto completo: Camiseta HTTP" })).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath("promocion-alcance-categoria-1440.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Confirmar alcance" }).click();
+  const scope = page.getByRole("region", { name: "Canales y alcance" });
+  await expect(scope).toContainText("Producto completo: Zapatilla HTTP");
+  await expect(scope).toContainText("Producto completo: Camiseta HTTP");
+  await expect(scope).toContainText("SKU específico: SKU-OTHER");
+  await expect(scope).not.toContainText("Producto completo: Gorra HTTP");
+  await expect(scope).not.toContainText("SKU específico: SKU-M");
+});
+
 test("MK007 HTTP selector: administrative category and recommended products keep their own IDs", async ({
   page,
 }, info) => {
