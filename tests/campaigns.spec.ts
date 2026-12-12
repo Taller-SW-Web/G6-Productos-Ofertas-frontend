@@ -157,6 +157,47 @@ test("MK-006 S02/S04: validate discount/channels and preserve draft and typed sc
   await expect(savedScope).not.toContainText("CAM-RUN-BLA-M");
   await expect(savedScope).toContainText("SKU específico: CAS-COR-001");
 });
+test("MK-006 S02: Aplicar a todos los productos selects every active catalog product in one click", async ({
+  page,
+}) => {
+  await page.goto("/promociones/nueva");
+  await fillCampaign(page, "10 % en todo el catálogo");
+  const applyAll = page.getByRole("button", {
+    name: "Aplicar a todos los productos",
+    exact: true,
+  });
+  await expect(applyAll).toBeEnabled();
+  await applyAll.click();
+  await expect(applyAll).toBeDisabled();
+  const scope = page.getByRole("region", { name: "Canales y alcance" });
+  await expect(scope).toContainText(
+    "Aplicado a todos los productos activos del catálogo",
+  );
+  await expect(scope).toContainText(
+    "Producto completo: Camiseta Running Endurance",
+  );
+  await expect(scope).toContainText(
+    "Producto completo: Casaca Cortaviento Trail",
+  );
+  await page
+    .getByRole("button", { name: "Crear promoción", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "10 % en todo el catálogo",
+      exact: true,
+    }),
+  ).toBeVisible();
+  const savedScope = page.getByRole("region", {
+    name: "Alcance de productos y SKU",
+  });
+  await expect(savedScope).toContainText(
+    "Producto completo: Camiseta Running Endurance",
+  );
+  await expect(savedScope).toContainText(
+    "Producto completo: Casaca Cortaviento Trail",
+  );
+});
 test("MK-006 S03/S06: allowed modality is revalidated and activation history survives deactivation", async ({
   page,
 }) => {
