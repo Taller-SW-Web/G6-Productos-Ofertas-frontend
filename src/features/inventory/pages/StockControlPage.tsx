@@ -1,9 +1,10 @@
 import { InventoryPageHeader } from "../components/InventoryPageHeader";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ActionIcon, Button, Group, Pagination, Stack, Text } from "@mantine/core";
+import { ActionIcon, Button, Group, Pagination, Stack, Text, Tooltip } from "@mantine/core";
 import {
   IconEye,
+  IconPencil,
 } from "@tabler/icons-react";
 import {
   EntityTable,
@@ -16,18 +17,26 @@ import { DraftSkuPreparation } from "../components/DraftSkuPreparation";
 import { StockPaginationSkeleton } from "../components/StockLoading";
 import { stockLoadingTable } from "../components/stockLoadingLayout";
 import { StockDetailDrawer } from "../components/StockDetailDrawer";
+import { StockAdjustmentModal } from "../components/StockAdjustmentModal";
 import { DevScenarioSelector } from "../dev/DevScenarioSelector";
 import { useInventoryStock } from "../hooks/useInventoryStock";
 import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
 import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
 import type { StockFiltersQuery, StockItem } from "../services/inventoryTypes";
 import { DataModeContext } from "../../../app/config/DataModeContext";
+import { useAuthSession } from "../../../app/config/useAuthSession";
 import { CatalogServicesContext } from "../../catalog/services/CatalogServicesContext";
+import { getInventoryRepository } from "../services/inventoryProvider";
 
 export function StockControlPage() {
   const [params, setParams] = useSearchParams();
   const isApi = useContext(DataModeContext) === "api";
+  const { view: authView } = useAuthSession();
   const catalog = useContext(CatalogServicesContext)?.catalog;
+  const inventoryRepository = getInventoryRepository();
+  const canAdjustRole =
+    Boolean(authView.user) &&
+    Boolean(inventoryRepository.adjustManualStock);
 
   const {
     locations,
@@ -100,6 +109,11 @@ export function StockControlPage() {
   );
   const [selection, setSelection] = useState<{ sku: string; locationId: string } | null>(null);
   const selectedItem = selection ? items.find(item => item.sku === selection.sku && item.locationId === selection.locationId) ?? null : null;
+  const [adjustmentSelection, setAdjustmentSelection] = useState<{ sku: string; locationId: string } | null>(null);
+  const adjustmentItem = adjustmentSelection
+    ? items.find(item => item.sku === adjustmentSelection.sku && item.locationId === adjustmentSelection.locationId) ?? null
+    : null;
+  const [adjustmentNotice, setAdjustmentNotice] = useState<string | null>(null);
 
   const isRevisionMode =
     import.meta.env.DEV && params.get("modoRevision") === "1";
@@ -249,19 +263,44 @@ export function StockControlPage() {
     {
       key: "actions",
       header: "Acción",
-      width: 80,
+      width: 100,
       align: "right",
-      render: (row) => (
-        <ActionIcon
-          variant="subtle"
-          size={32}
-          aria-label="Ver detalle"
-          title={`Ver detalle de ${row.sku} en ${row.locationName}`}
-          onClick={() => setSelection({ sku: row.sku, locationId: row.locationId })}
-        >
-          <IconEye size={16} />
-        </ActionIcon>
-      ),
+      render: (row) => {
+        const canEditRow =
+          isApi &&
+          canAdjustRole &&
+          row.locationCode === "ALM-LURIN" &&
+          row.stockVersion !== null &&
+          Boolean(row.productId);
+        return (
+          <Group gap={4} justify="flex-end" wrap="nowrap">
+            {canEditRow && (
+              <Tooltip label="Actualizar stock">
+                <ActionIcon
+                  variant="subtle"
+                  size={32}
+                  aria-label="Actualizar stock"
+                  onClick={() => {
+                    setAdjustmentNotice(null);
+                    setAdjustmentSelection({ sku: row.sku, locationId: row.locationId });
+                  }}
+                >
+                  <IconPencil size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            <ActionIcon
+              variant="subtle"
+              size={32}
+              aria-label="Ver detalle"
+              title={`Ver detalle de ${row.sku} en ${row.locationName}`}
+              onClick={() => setSelection({ sku: row.sku, locationId: row.locationId })}
+            >
+              <IconEye size={16} />
+            </ActionIcon>
+          </Group>
+        );
+      },
     },
   ];
 
@@ -328,6 +367,15 @@ export function StockControlPage() {
               : "Puedes seguir buscando por SKU y filtrando por estado."}
           </FeedbackAlert>
         )}
+        {adjustmentNotice && (
+          <FeedbackAlert
+            semantic="success"
+            title="Stock actualizado correctamente"
+            onDismiss={() => setAdjustmentNotice(null)}
+          >
+            {adjustmentNotice}
+          </FeedbackAlert>
+        )}
         <StockFilters
           filters={filters}
           locations={locations}
@@ -375,6 +423,22 @@ export function StockControlPage() {
         item={selectedItem}
         opened={Boolean(selectedItem)}
         onClose={() => setSelection(null)}
+      />
+
+      <StockAdjustmentModal
+        item={adjustmentItem}
+        opened={Boolean(adjustmentItem)}
+        onClose={() => setAdjustmentSelection(null)}
+        onReloadStock={() => {
+          void refetch();
+        }}
+        onSuccess={(result) => {
+          setAdjustmentSelection(null);
+          setAdjustmentNotice(
+            `${result.sku}: físico ${result.on_hand}, disponible ${result.available} (movimiento ${result.movement_id}).`,
+          );
+          void refetch();
+        }}
       />
     </>
   );

@@ -115,7 +115,7 @@ export async function startApplication(root: Root, mode: "mock" | "api", session
         const productsWithVariants = result.items.filter(product => product.hasVariants);
         const variantsByProduct = await listVariantsByProduct(commercialCatalog, productsWithVariants, 100);
         for (const product of result.items) {
-          const meta = { productName: product.name, categoryId: product.categoryId, categoryName: categoryNames.get(product.categoryId) ?? `ID ${product.categoryId}`, brandId: product.brandId, brandName: brandNames.get(product.brandId) ?? `ID ${product.brandId}` };
+          const meta = { productId: product.id, productName: product.name, categoryId: product.categoryId, categoryName: categoryNames.get(product.categoryId) ?? `ID ${product.categoryId}`, brandId: product.brandId, brandName: brandNames.get(product.brandId) ?? `ID ${product.brandId}` };
           if (!product.hasVariants && product.skuBase) output.push({ sku: product.skuBase, ...meta });
           if (product.hasVariants) {
             for (const variant of variantsByProduct.get(product.id) ?? []) if (variant.status === "ACTIVA") output.push({ sku: variant.sku, ...meta });

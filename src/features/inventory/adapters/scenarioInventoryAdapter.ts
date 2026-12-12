@@ -46,10 +46,12 @@ export class ScenarioInventoryAdapter implements InventoryRepository {
   constructor(private readonly delegate: InventoryRepository) {
     this.getStockPage = delegate.getStockPage?.bind(delegate);
     this.registerInitialStock = delegate.registerInitialStock?.bind(delegate);
+    this.adjustManualStock = delegate.adjustManualStock?.bind(delegate);
   }
 
   getStockPage: InventoryRepository["getStockPage"];
   registerInitialStock: InventoryRepository["registerInitialStock"];
+  adjustManualStock: InventoryRepository["adjustManualStock"];
 
   async getStockItems(filters?: StockFiltersQuery, signal?: AbortSignal): Promise<StockItem[]> {
     switch (getInventoryScenario()) {
