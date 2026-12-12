@@ -10,6 +10,7 @@ import type {
   InventoryLocationOption,
   LocationDistribution,
   ReceiveTransferPayload,
+  RegisterInitialStock,
   StockItem,
   StockFiltersQuery,
   StockPage,
@@ -356,7 +357,10 @@ export function createHttpInventoryRepository(
     }
   }
 
-  function uncertainWriteMessage(writeKind: "reception" | "threshold"): string {
+  type WriteKind = "reception" | "threshold" | "stock-initial";
+  function uncertainWriteMessage(writeKind: WriteKind): string {
+    if (writeKind === "stock-initial")
+      return "No se confirmó el stock inicial. Puedes consultar el saldo o repetir el mismo intento.";
     return writeKind === "threshold"
       ? "El umbral podría haberse actualizado, pero no se confirmó el resultado. Consulta el valor actual antes de continuar."
       : "No se confirmó el resultado de la recepción. Consulta el traslado antes de reintentar.";
@@ -366,7 +370,7 @@ export function createHttpInventoryRepository(
     path: string,
     request: InventoryHttpRequest,
     write: boolean,
-    writeKind: "reception" | "threshold" = "reception",
+    writeKind: WriteKind = "reception",
   ): Promise<Response> {
     // TAC-P0-11: esta comprobación ocurre ANTES de invocar al transporte. Si la
     // señal ya estaba abortada, la cancelación es verificablemente anterior al
@@ -424,6 +428,11 @@ export function createHttpInventoryRepository(
         "El traslado ya no está disponible.",
       );
     if (status === 409) {
+      if (writeKind === "stock-initial") {
+        if (code === "STOCK_INICIAL_YA_REGISTRADO")
+          throw new InventoryError("STOCK_INICIAL_YA_REGISTRADO", "Este saldo ya tiene existencias o movimientos.");
+        throw new InventoryError("IDEMPOTENCY_CONFLICT", "El identificador del ingreso inicial ya se usó con otros datos.");
+      }
       if (code === "TRASLADO_NO_RECIBIBLE")
         throw new InventoryError(
           "TRASLADO_NO_RECIBIBLE",
@@ -435,6 +444,14 @@ export function createHttpInventoryRepository(
       );
     }
     if (status === 422) {
+      if (writeKind === "stock-initial") {
+        throw new InventoryError(
+          "VALIDACION",
+          code === "UBICACION_NO_ENCONTRADA"
+            ? "La ubicación ALM-LURIN debe estar activa."
+            : "Catálogo debe confirmar que el SKU simple está preparado y sigue en borrador.",
+        );
+      }
       if (code === "CANTIDAD_RECIBIDA_EXCEDE_TRASLADO")
         throw new InventoryError(
           "CANTIDAD_RECIBIDA_EXCEDE_TRASLADO",
@@ -470,7 +487,7 @@ export function createHttpInventoryRepository(
     path: string,
     request: InventoryHttpRequest,
     write: boolean,
-    writeKind: "reception" | "threshold" = "reception",
+    writeKind: WriteKind = "reception",
   ): Promise<unknown> {
     const response = await send(path, request, write, writeKind);
     try {
@@ -1053,6 +1070,28 @@ export function createHttpInventoryRepository(
         });
       }
       return decorateStock(output, signal);
+    },
+
+    async registerInitialStock(input: RegisterInitialStock): Promise<void> {
+      const body = await json(
+        "/api/v1/inventario/administracion/stock-inicial",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": input.operation_id, "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        },
+        true,
+        "stock-initial",
+      );
+      const result = body as Partial<Record<string, unknown>>;
+      if (
+        result.operation_id !== input.operation_id || result.sku !== input.sku ||
+        typeof result.location_id !== "string" || !result.location_id ||
+        result.on_hand !== input.quantity || result.available !== input.quantity ||
+        result.reserved !== 0 || result.blocked !== 0 || result.stock_version !== 1
+      ) {
+        throw new InventoryError("RESULTADO_INCIERTO", uncertainWriteMessage("stock-initial"));
+      }
     },
 
     async getStockDetail(sku: string, locationId: string): Promise<StockItem | null> {

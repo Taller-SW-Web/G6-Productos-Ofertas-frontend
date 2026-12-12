@@ -12,6 +12,7 @@ import {
   type TableColumn,
 } from "../../../components/shared";
 import { StockFilters } from "../components/StockFilters";
+import { DraftSkuPreparation } from "../components/DraftSkuPreparation";
 import { StockPaginationSkeleton } from "../components/StockLoading";
 import { stockLoadingTable } from "../components/stockLoadingLayout";
 import { StockDetailDrawer } from "../components/StockDetailDrawer";
@@ -21,10 +22,12 @@ import { useInventoryFilterOptions } from "../hooks/useInventoryFilterOptions";
 import { evaluateUrlFilter, pruneEvaluatedFilterParams } from "../services/filterUrlValidation";
 import type { StockFiltersQuery, StockItem } from "../services/inventoryTypes";
 import { DataModeContext } from "../../../app/config/DataModeContext";
+import { CatalogServicesContext } from "../../catalog/services/CatalogServicesContext";
 
 export function StockControlPage() {
   const [params, setParams] = useSearchParams();
   const isApi = useContext(DataModeContext) === "api";
+  const catalog = useContext(CatalogServicesContext)?.catalog;
 
   const {
     locations,
@@ -333,6 +336,15 @@ export function StockControlPage() {
           onChange={handleFiltersChange}
           onReset={handleResetFilters}
         />
+        {isApi && catalog && !locationState.pendingValidation &&
+          effectiveFilters.locationId === "all" && effectiveFilters.status === "all" &&
+          effectiveFilters.search?.trim() && (
+            <DraftSkuPreparation
+              key={effectiveFilters.search.trim()}
+              catalog={catalog}
+              sku={effectiveFilters.search.trim()}
+            />
+          )}
 
         <EntityTable
           caption="Tabla de inventario por SKU y ubicación física"

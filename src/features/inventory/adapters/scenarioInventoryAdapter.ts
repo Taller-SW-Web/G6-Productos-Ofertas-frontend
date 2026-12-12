@@ -45,9 +45,11 @@ function pending<T>(): Promise<T> {
 export class ScenarioInventoryAdapter implements InventoryRepository {
   constructor(private readonly delegate: InventoryRepository) {
     this.getStockPage = delegate.getStockPage?.bind(delegate);
+    this.registerInitialStock = delegate.registerInitialStock?.bind(delegate);
   }
 
   getStockPage: InventoryRepository["getStockPage"];
+  registerInitialStock: InventoryRepository["registerInitialStock"];
 
   async getStockItems(filters?: StockFiltersQuery, signal?: AbortSignal): Promise<StockItem[]> {
     switch (getInventoryScenario()) {

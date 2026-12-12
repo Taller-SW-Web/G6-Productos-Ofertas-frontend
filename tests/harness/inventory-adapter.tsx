@@ -11,6 +11,11 @@ import "../../src/theme/global.css";
 import { theme, cssVariablesResolver } from "../../src/theme/theme";
 import { DataModeContext } from "../../src/app/config/DataModeContext";
 import { AdminApiContext } from "../../src/app/config/AdminApiContext";
+import { CatalogServicesContext } from "../../src/features/catalog/services/CatalogServicesContext";
+import { createCatalogServices } from "../../src/features/catalog/services/catalogServices";
+import { createUnavailableApiCatalogRepository } from "../../src/features/catalog/adapters/unavailableApiCatalogRepository";
+import { createHttpInventoryRepository } from "../../src/features/inventory/adapters/apiInventoryAdapter";
+import type { ProductDetailView } from "../../src/features/catalog/services/catalogRepository";
 import { resetInventoryRepository } from "../../src/features/inventory/services/inventoryProvider";
 import type { StockFiltersQuery } from "../../src/features/inventory/services/inventoryTypes";
 import {
@@ -41,6 +46,32 @@ repository.audit.failBrands = params.get("fail-brands") === "1";
 repository.audit.failLocations = params.get("fail-locations") === "1";
 const paginatedStock = params.get("stock-pagination") === "1";
 const apiAdmin = params.get("api-admin") === "1";
+const stockInitial = params.has("stock-initial");
+const catalog = stockInitial ? createCatalogServices("api", {
+  apiCatalog: () => {
+    const product: ProductDetailView = {
+      id: "346db615-17e7-428b-8478-d69951e374d9", name: "Producto de entrada", skuBase: "ALT-RUN-41-BLU",
+      hasVariants: false, status: "BORRADOR", preparationSummary: "COMPLETED", catalogVersion: 1,
+      categoryId: "test-category", categoryName: "Calzado", brandId: "test-brand", brandName: "Inka",
+      typeId: "test-type", typeName: "Simple", description: "", images: [], attributes: [],
+      physicalProfile: null, variants: [],
+      preparation: {
+        productId: "346db615-17e7-428b-8478-d69951e374d9", hasVariants: false,
+        pricing: { status: "COMPLETED", manualRetryAllowed: false },
+        inventario: { status: "COMPLETED", manualRetryAllowed: false }, variantes: [],
+      },
+    };
+    return {
+      ...createUnavailableApiCatalogRepository(),
+      list: async () => ({ items: [product], total: 1, page: 1, pageSize: 100 }),
+      getPreparation: async () => product.preparation!,
+    };
+  },
+}) : null;
+if (stockInitial) {
+  const http = createHttpInventoryRepository({ transport: { request: (path, request) => fetch(path, request) } });
+  Object.assign(repository, { registerInitialStock: http.registerInitialStock });
+}
 if (params.get("defer-options") === "1") {
   window.filterOptionsRequested = false;
   const optionsGate = new Promise<void>((resolve) => {
@@ -99,9 +130,11 @@ createRoot(document.getElementById("root")!).render(
     cssVariablesResolver={cssVariablesResolver}
     forceColorScheme="light"
   >
-    <DataModeContext.Provider value={paginatedStock || apiAdmin ? "api" : "mock"}>
-      <AdminApiContext.Provider value={paginatedStock || apiAdmin}>
-        <App />
+    <DataModeContext.Provider value={paginatedStock || apiAdmin || stockInitial ? "api" : "mock"}>
+      <AdminApiContext.Provider value={paginatedStock || apiAdmin || stockInitial}>
+        <CatalogServicesContext.Provider value={catalog}>
+          <App />
+        </CatalogServicesContext.Provider>
       </AdminApiContext.Provider>
     </DataModeContext.Provider>
   </MantineProvider>,

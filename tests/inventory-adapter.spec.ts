@@ -1,6 +1,49 @@
 import { test, expect, type Page } from "@playwright/test";
 import { findInventoryAlert } from "./support/inventoryAlerts";
 
+test("Control de stock valida el borrador y reintenta la misma entrada inicial", async ({ page }) => {
+  const attempts: { key: string; body: Record<string, unknown> }[] = [];
+  await page.route("**/api/v1/inventario/administracion/stock-inicial", async route => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    const key = await request.headerValue("Idempotency-Key");
+    const body = request.postDataJSON() as Record<string, unknown>;
+    expect(key).toBe(body.operation_id);
+    attempts.push({ key: key!, body });
+    if (attempts.length === 1) return route.abort();
+    await route.fulfill({ json: {
+      operation_id: key, sku: body.sku, location_id: "9129b578-631e-1735-8427-b683fb524380",
+      on_hand: 10, available: 10, reserved: 0, blocked: 0, stock_version: 1,
+    } });
+  });
+
+  await page.goto("/tests/harness/inventory-adapter.html?path=/inventario&stock-initial=1");
+  await page.getByRole("textbox", { name: "Buscar por SKU exacto" }).fill("ALT-RUN-41-BLU");
+  await page.getByRole("button", { name: "Consultar SKU borrador en Catálogo" }).click();
+  await expect(page.getByText("Producto de entrada. SKU preparado en Inventario.")).toBeVisible();
+  const confirm = page.getByRole("button", { name: "Confirmar stock inicial" });
+  const quantity = page.getByLabel("Cantidad inicial");
+  const reference = page.getByLabel("Referencia de entrada");
+  await expect(confirm).toBeDisabled();
+  await quantity.fill("10");
+  await expect(confirm).toBeDisabled();
+  await reference.fill("Guía de entrada 001");
+  await confirm.click();
+  await expect(page.getByText("No se confirmó el stock inicial.", { exact: false })).toBeVisible();
+  await expect(quantity).toBeDisabled();
+  await expect(reference).toBeDisabled();
+  await page.getByRole("button", { name: "Repetir el mismo intento" }).click();
+  await expect(page.getByText("Stock inicial registrado en ALM-LURIN.", { exact: true })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  const confirmedAttempt = attempts[1]!;
+  expect(confirmedAttempt.body).toEqual({
+    operation_id: confirmedAttempt.key, product_id: "346db615-17e7-428b-8478-d69951e374d9",
+    sku: "ALT-RUN-41-BLU", quantity: 10, reference: "Guía de entrada 001",
+  });
+});
+
 async function setAuditFlag(
   page: Page,
   flag: "failRead" | "failReceive" | "empty",
