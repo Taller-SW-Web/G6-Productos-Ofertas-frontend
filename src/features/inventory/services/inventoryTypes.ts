@@ -1,5 +1,13 @@
 export type StockStatus = "DISPONIBLE" | "STOCK_BAJO" | "AGOTADO";
 
+export interface RegisterInitialStock {
+  operation_id: string;
+  product_id: string;
+  sku: string;
+  quantity: number;
+  source_ref: string;
+}
+
 export type TransferStatus =
   | "EN_TRANSITO"
   | "RECIBIDO_PARCIAL"

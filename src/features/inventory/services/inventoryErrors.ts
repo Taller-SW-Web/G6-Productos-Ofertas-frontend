@@ -7,6 +7,10 @@ export type InventoryErrorCode =
   | "CANTIDAD_RECIBIDA_EXCEDE_TRASLADO"
   | "DISPOSICION_RECEPCION_INVALIDA"
   | "IDEMPOTENCY_CONFLICT"
+  | "STOCK_INICIAL_YA_REGISTRADO"
+  | "PRODUCTO_NO_BORRADOR"
+  | "SKU_NO_PREPARADO"
+  | "SKU_NO_ENCONTRADO"
   // Estado operativo local usado por el mock persistente (master).
   | "OPERATIVO"
   // Protocolo HTTP del provider (OpenAPI: TOKEN_INVALIDO/SCOPE_INSUFICIENTE/
