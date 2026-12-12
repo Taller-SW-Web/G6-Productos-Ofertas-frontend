@@ -100,7 +100,7 @@ export function BrandFormPage() {
       ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await logoFile.arrayBuffer()))]
           .map((value) => value.toString(16).padStart(2, "0"))
           .join("")
-      : "sin-logo";
+      : "existing-logo";
     return JSON.stringify({
       id: id ?? "create",
       nombre: nombre.trim(),
@@ -433,7 +433,7 @@ export function BrandFormPage() {
                       ? "La carga de logos está temporalmente deshabilitada en modo API. Puedes crear o editar la marca sin imagen."
                       : "PNG, JPEG o WebP. Máximo 5 MB. Si no adjuntas imagen, la marca se guardará sin logo."
                   }
-                  disabled={mode === "api"}
+                  disabled={guardando || mode === "api"}
                   onChange={(file) => {
                     setIsDirty(true);
                     setLogoFile(file);
