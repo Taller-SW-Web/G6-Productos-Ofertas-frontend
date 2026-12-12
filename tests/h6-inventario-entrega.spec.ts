@@ -327,11 +327,19 @@ test("restauración de filtros valida opciones vigentes, descarta obsoletos y li
 
   await expect(page).not.toHaveURL(/category=|brand=|locationId=|status=/);
   await expect(page).toHaveURL(/search=Medias/);
+  await expect(page.getByLabel("Indicadores de inventario")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Listado de alertas operativas" })).not.toHaveAttribute("aria-busy", "true");
 
-  await page.getByRole("combobox", { name: "Filtrar por categoría" }).click();
+  const categorySelect = page.getByRole("combobox", { name: "Filtrar por categoría" });
+  await expect(categorySelect).toBeEnabled();
+  await categorySelect.click();
   await page.getByRole("option", { name: "Calzado", exact: true }).click();
-  await page.getByRole("combobox", { name: "Filtrar por ubicación" }).click();
+  await expect(page).toHaveURL(/category=CALZADO/);
+  const locationSelect = page.getByRole("combobox", { name: "Filtrar por ubicación" });
+  await expect(locationSelect).toBeEnabled();
+  await locationSelect.click();
   await page.getByRole("option", { name: "Almacén Central Lima", exact: true }).click();
+  await expect(page).toHaveURL(/locationId=/);
   await page.getByRole("button", { name: "Limpiar", exact: true }).click();
 
   await expect(page).toHaveURL(/\/inventario\/dashboard$/);

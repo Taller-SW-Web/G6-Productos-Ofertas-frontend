@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export async function findInventoryAlert(page: Page, title: string | RegExp, group: "críticas" | "de stock bajo") {
   const region = page.getByRole("region", { name: "Listado de alertas operativas" });
+  await expect(region).not.toHaveAttribute("aria-busy", "true");
   const card = '[role="alert"], [role="status"]';
   const matches = { has: page.getByText(title, { exact: typeof title === "string" }) };
   const direct = region.locator(card).filter(matches);
