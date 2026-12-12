@@ -45,7 +45,7 @@ const PAISES = [
 const BRAND_FIELD_ORDER = ["nombre", "logoFile"] as const;
 const BRAND_FIELD_LABELS: Record<string, string> = {
   nombre: "Nombre de la marca",
-  logoFile: "Logo de la marca",
+  logoFile: "Logo (opcional)",
 };
 
 type FaseCarga =
@@ -169,9 +169,7 @@ export function BrandFormPage() {
       nextFieldErrors.nombre = "Ingresa el nombre de la marca.";
     }
     if (mode === "api") {
-      if (!esEdicion && !logoFile) {
-        nextFieldErrors.logoFile = "Selecciona el logo obligatorio para crear una marca.";
-      } else if (
+      if (
         logoFile &&
         !["image/png", "image/jpeg", "image/webp"].includes(logoFile.type)
       ) {
@@ -425,23 +423,33 @@ export function BrandFormPage() {
                 <FileInput
                   data-field="logoFile"
                   name="logoFile"
-                  label="Logo (PNG, JPEG o WebP; máximo 5 MB)"
-                  placeholder="Selecciona un archivo"
+                  label={esEdicion ? "Reemplazar logo (opcional)" : "Logo (opcional)"}
+                  placeholder="Seleccionar imagen"
                   accept="image/png,image/jpeg,image/webp"
                   value={logoFile}
                   error={fieldErrors.logoFile}
+                  description={
+                    mode === "api"
+                      ? "La carga de logos está temporalmente deshabilitada en modo API. Puedes crear o editar la marca sin imagen."
+                      : "PNG, JPEG o WebP. Máximo 5 MB. Si no adjuntas imagen, la marca se guardará sin logo."
+                  }
+                  disabled={guardando || mode === "api"}
                   onChange={(file) => {
-                    setLogoFile(file);
                     setIsDirty(true);
-                    setFieldErrors((prev) => {
-                      const next = { ...prev };
+                    setLogoFile(file);
+                    setFieldErrors((current) => {
+                      const next = { ...current };
                       delete next.logoFile;
                       return next;
                     });
                   }}
-                  disabled={guardando}
                   clearable
                 />
+                {mode === "api" ? (
+                  <Text size="sm" c="dimmed" role="status">
+                    Subida de logo deshabilitada temporalmente en producción. La marca puede guardarse sin imagen.
+                  </Text>
+                ) : null}
                 <Group justify="flex-end" gap="sm">
                   <Button
                     type="button"

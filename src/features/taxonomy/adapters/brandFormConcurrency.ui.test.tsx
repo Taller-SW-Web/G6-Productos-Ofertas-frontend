@@ -166,6 +166,24 @@ it("bloquea la navegación durante el hash y mantiene deshabilitado el descarte"
   await waitFor(() => expect(api.crear).toHaveBeenCalledTimes(1));
 });
 
+it("crea una marca sin adjuntar imagen", async () => {
+  const user = userEvent.setup();
+  renderPage();
+  await user.type(screen.getByLabelText(/Nombre/), "Marca sin logo");
+  await user.click(screen.getByRole("button", { name: "Crear marca" }));
+
+  await waitFor(() => expect(api.crear).toHaveBeenCalledTimes(1));
+  expect(api.crear).toHaveBeenCalledWith(
+    expect.objectContaining({
+      nombre: "Marca sin logo",
+      logoFile: null,
+      descripcion: null,
+      paisOrigenIso: null,
+    }),
+    expect.any(AbortSignal),
+  );
+});
+
 it("no ejecuta la mutación si el formulario se desmonta durante el hash", async () => {
   const view = render(
     <MantineProvider>
