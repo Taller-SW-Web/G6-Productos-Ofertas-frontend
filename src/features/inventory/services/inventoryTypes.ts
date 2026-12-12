@@ -5,7 +5,7 @@ export interface RegisterInitialStock {
   product_id: string;
   sku: string;
   quantity: number;
-  reference: string;
+  source_ref: string;
 }
 
 export type TransferStatus =

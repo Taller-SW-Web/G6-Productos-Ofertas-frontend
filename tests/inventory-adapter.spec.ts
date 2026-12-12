@@ -1,7 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { findInventoryAlert } from "./support/inventoryAlerts";
 
-test("Control de stock valida el borrador y reintenta la misma entrada inicial", async ({ page }) => {
+test("Control de stock recupera la misma entrada inicial tras recargar", async ({ page }) => {
+  const sku = "ALT-RUN-41-BLU";
+  const movementId = "1e5d1f42-d40b-4ee1-9b89-c6a5bd3a095c";
+  const fixture = "/tests/harness/inventory-adapter.html?stock-initial=1&path=";
   const attempts: { key: string; body: Record<string, unknown> }[] = [];
   await page.route("**/api/v1/inventario/administracion/stock-inicial", async route => {
     const request = route.request();
@@ -12,13 +15,14 @@ test("Control de stock valida el borrador y reintenta la misma entrada inicial",
     attempts.push({ key: key!, body });
     if (attempts.length === 1) return route.abort();
     await route.fulfill({ json: {
-      operation_id: key, sku: body.sku, location_id: "9129b578-631e-1735-8427-b683fb524380",
+      operation_id: key, movement_id: movementId, source_ref: body.source_ref,
+      sku: body.sku, location_id: "9129b578-631e-1735-8427-b683fb524380",
       on_hand: 10, available: 10, reserved: 0, blocked: 0, stock_version: 1,
     } });
   });
 
-  await page.goto("/tests/harness/inventory-adapter.html?path=/inventario&stock-initial=1");
-  await page.getByRole("textbox", { name: "Buscar por SKU exacto" }).fill("ALT-RUN-41-BLU");
+  await page.goto(fixture + "/inventario");
+  await page.getByRole("textbox", { name: "Buscar por SKU exacto" }).fill(sku);
   await page.getByRole("button", { name: "Consultar SKU borrador en Catálogo" }).click();
   await expect(page.getByText("Producto de entrada. SKU preparado en Inventario.")).toBeVisible();
   const confirm = page.getByRole("button", { name: "Confirmar stock inicial" });
@@ -30,18 +34,26 @@ test("Control de stock valida el borrador y reintenta la misma entrada inicial",
   await reference.fill("Guía de entrada 001");
   await confirm.click();
   await expect(page.getByText("No se confirmó el stock inicial.", { exact: false })).toBeVisible();
+  const stockUrl = new URL(page.url());
+  await page.goto(fixture + encodeURIComponent(stockUrl.pathname + stockUrl.search));
+  await expect(quantity).toHaveValue("10");
+  await expect(reference).toHaveValue("Guía de entrada 001");
+  await expect(page.getByText("Producto de entrada. SKU preparado en Inventario.")).toHaveCount(0);
   await expect(quantity).toBeDisabled();
   await expect(reference).toBeDisabled();
   await page.getByRole("button", { name: "Repetir el mismo intento" }).click();
   await expect(page.getByText("Stock inicial registrado en ALM-LURIN.", { exact: true })).toBeVisible();
+  await expect(page.getByText(`Movimiento ${movementId}`, { exact: true })).toBeVisible();
   await expect(confirm).toHaveCount(0);
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
   const confirmedAttempt = attempts[1]!;
   expect(confirmedAttempt.body).toEqual({
     operation_id: confirmedAttempt.key, product_id: "346db615-17e7-428b-8478-d69951e374d9",
-    sku: "ALT-RUN-41-BLU", quantity: 10, reference: "Guía de entrada 001",
+    sku, quantity: 10, source_ref: "Guía de entrada 001",
   });
+  await page.goto(fixture + encodeURIComponent(stockUrl.pathname + stockUrl.search));
+  await expect(page.getByRole("button", { name: "Repetir el mismo intento" })).toHaveCount(0);
 });
 
 async function setAuditFlag(

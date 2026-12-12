@@ -24,7 +24,7 @@ import type {
 export interface InventoryRepository {
   getStockItems(filters?: StockFiltersQuery, signal?: AbortSignal): Promise<StockItem[]>;
   getStockPage?(filters: StockFiltersQuery, page: number, size: number, signal?: AbortSignal): Promise<StockPage>;
-  registerInitialStock?(input: RegisterInitialStock): Promise<void>;
+  registerInitialStock?(input: RegisterInitialStock): Promise<string>;
 
   getStockDetail(
     sku: string,

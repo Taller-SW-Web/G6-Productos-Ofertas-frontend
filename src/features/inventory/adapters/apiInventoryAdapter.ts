@@ -427,6 +427,8 @@ export function createHttpInventoryRepository(
         "TRASLADO_NO_ENCONTRADO",
         "El traslado ya no está disponible.",
       );
+    if (writeKind === "stock-initial" && status === 404 && code === "SKU_NO_ENCONTRADO")
+      throw new InventoryError("SKU_NO_ENCONTRADO", "El SKU no existe para el producto indicado.");
     if (status === 409) {
       if (writeKind === "stock-initial") {
         if (code === "STOCK_INICIAL_YA_REGISTRADO")
@@ -445,6 +447,10 @@ export function createHttpInventoryRepository(
     }
     if (status === 422) {
       if (writeKind === "stock-initial") {
+        if (code === "PRODUCTO_NO_BORRADOR")
+          throw new InventoryError(code, "El producto ya no está en borrador.");
+        if (code === "SKU_NO_PREPARADO")
+          throw new InventoryError(code, "El SKU aún no está preparado en Inventario.");
         throw new InventoryError(
           "VALIDACION",
           code === "UBICACION_NO_ENCONTRADA"
@@ -1072,7 +1078,7 @@ export function createHttpInventoryRepository(
       return decorateStock(output, signal);
     },
 
-    async registerInitialStock(input: RegisterInitialStock): Promise<void> {
+    async registerInitialStock(input: RegisterInitialStock): Promise<string> {
       const body = await json(
         "/api/v1/inventario/administracion/stock-inicial",
         {
@@ -1086,12 +1092,16 @@ export function createHttpInventoryRepository(
       const result = body as Partial<Record<string, unknown>>;
       if (
         result.operation_id !== input.operation_id || result.sku !== input.sku ||
+        result.source_ref !== input.source_ref ||
+        typeof result.movement_id !== "string" ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.movement_id) ||
         typeof result.location_id !== "string" || !result.location_id ||
         result.on_hand !== input.quantity || result.available !== input.quantity ||
         result.reserved !== 0 || result.blocked !== 0 || result.stock_version !== 1
       ) {
         throw new InventoryError("RESULTADO_INCIERTO", uncertainWriteMessage("stock-initial"));
       }
+      return result.movement_id;
     },
 
     async getStockDetail(sku: string, locationId: string): Promise<StockItem | null> {

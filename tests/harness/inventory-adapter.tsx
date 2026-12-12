@@ -11,6 +11,8 @@ import "../../src/theme/global.css";
 import { theme, cssVariablesResolver } from "../../src/theme/theme";
 import { DataModeContext } from "../../src/app/config/DataModeContext";
 import { AdminApiContext } from "../../src/app/config/AdminApiContext";
+import { AuthSessionContext } from "../../src/app/config/AuthSessionContext";
+import { createCatalogFixtureSession } from "./catalogSession";
 import { CatalogServicesContext } from "../../src/features/catalog/services/CatalogServicesContext";
 import { createCatalogServices } from "../../src/features/catalog/services/catalogServices";
 import { createUnavailableApiCatalogRepository } from "../../src/features/catalog/adapters/unavailableApiCatalogRepository";
@@ -47,6 +49,7 @@ repository.audit.failLocations = params.get("fail-locations") === "1";
 const paginatedStock = params.get("stock-pagination") === "1";
 const apiAdmin = params.get("api-admin") === "1";
 const stockInitial = params.has("stock-initial");
+const session = stockInitial ? createCatalogFixtureSession() : null;
 const catalog = stockInitial ? createCatalogServices("api", {
   apiCatalog: () => {
     const product: ProductDetailView = {
@@ -133,7 +136,9 @@ createRoot(document.getElementById("root")!).render(
     <DataModeContext.Provider value={paginatedStock || apiAdmin || stockInitial ? "api" : "mock"}>
       <AdminApiContext.Provider value={paginatedStock || apiAdmin || stockInitial}>
         <CatalogServicesContext.Provider value={catalog}>
-          <App />
+          <AuthSessionContext.Provider value={session}>
+            <App />
+          </AuthSessionContext.Provider>
         </CatalogServicesContext.Provider>
       </AdminApiContext.Provider>
     </DataModeContext.Provider>
