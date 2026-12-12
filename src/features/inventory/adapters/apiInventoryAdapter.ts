@@ -4,6 +4,8 @@ import {
 } from "../services/inventoryErrors";
 import type { InventoryRepository } from "../services/inventoryRepository";
 import type {
+  AdjustManualStockRequest,
+  AdjustManualStockResult,
   DashboardFiltersQuery,
   InventoryAlert,
   InventoryKpiSummary,
@@ -81,7 +83,7 @@ export interface InventoryHttpTransport {
   request(path: string, request: InventoryHttpRequest): Promise<Response>;
 }
 
-export interface InventoryCatalogSku { sku: string; productName: string; categoryId: string; categoryName: string; brandId: string; brandName: string; }
+export interface InventoryCatalogSku { sku: string; productId?: string; productName: string; categoryId: string; categoryName: string; brandId: string; brandName: string; }
 
 export interface HttpInventoryRepositoryDependencies {
   transport: InventoryHttpTransport;
@@ -179,9 +181,10 @@ function toPhysicalStockItem(value: unknown): StockItem {
   const updatedAt = stockText(dto.actualizadoEn);
   if (!Number.isFinite(Date.parse(updatedAt)))
     throw new InventoryError("RESPUESTA_INCOMPATIBLE", "Inventario devolvió una fecha de saldo inválida.");
+  const locationCode = typeof location.codigo === "string" && location.codigo.trim() ? location.codigo.trim() : null;
   return {
     sku, skuActive: dto.skuActivo, productName: sku, categoryName: "No disponible", brandName: "No disponible",
-    locationId: stockText(location.locationId), locationName: stockText(location.nombre),
+    locationId: stockText(location.locationId), locationCode, locationName: stockText(location.nombre),
     onHand: stockInt(dto.onHand), reserved: stockInt(dto.reserved), blocked: stockInt(dto.blocked),
     available: stockInt(dto.available), threshold: stockInt(dto.umbralEfectivo),
     status: dto.estado, stockVersion: stockInt(dto.stockVersion), updatedAt,
@@ -357,8 +360,10 @@ export function createHttpInventoryRepository(
     }
   }
 
-  type WriteKind = "reception" | "threshold" | "stock-initial";
+  type WriteKind = "reception" | "threshold" | "stock-initial" | "stock-adjustment";
   function uncertainWriteMessage(writeKind: WriteKind): string {
+    if (writeKind === "stock-adjustment")
+      return "No se confirmó la actualización de stock. Puedes recargar el saldo o reintentar la misma operación.";
     if (writeKind === "stock-initial")
       return "No se confirmó el stock inicial. Puedes consultar el saldo o repetir el mismo intento.";
     return writeKind === "threshold"
@@ -429,7 +434,14 @@ export function createHttpInventoryRepository(
       );
     if (writeKind === "stock-initial" && status === 404 && code === "SKU_NO_ENCONTRADO")
       throw new InventoryError("SKU_NO_ENCONTRADO", "El SKU no existe para el producto indicado.");
+    if (writeKind === "stock-adjustment" && status === 404 && code === "SKU_NO_ENCONTRADO")
+      throw new InventoryError("SKU_NO_ENCONTRADO", "No se encontró el SKU, el producto asociado o el saldo en ALM-LURIN.");
     if (status === 409) {
+      if (writeKind === "stock-adjustment") {
+        if (code === "VERSION_STALE")
+          throw new InventoryError("VERSION_STALE", "El saldo cambió desde la última lectura. Recarga el saldo y vuelve a confirmar.");
+        throw new InventoryError("IDEMPOTENCY_CONFLICT", "La clave de idempotencia del ajuste ya se usó con otro actor o datos distintos.");
+      }
       if (writeKind === "stock-initial") {
         if (code === "STOCK_INICIAL_YA_REGISTRADO")
           throw new InventoryError("STOCK_INICIAL_YA_REGISTRADO", "Este saldo ya tiene existencias o movimientos.");
@@ -446,6 +458,17 @@ export function createHttpInventoryRepository(
       );
     }
     if (status === 422) {
+      if (writeKind === "stock-adjustment") {
+        if (code === "TARGET_BELOW_COMMITTED_UNITS")
+          throw new InventoryError(code, "El nuevo stock físico no puede ser menor que reservado + bloqueado.");
+        if (code === "UBICACION_NO_ENCONTRADA")
+          throw new InventoryError(code, "La ubicación ALM-LURIN no existe o está inactiva.");
+        if (code === "SKU_NO_ELEGIBLE_AJUSTE")
+          throw new InventoryError(code, "Este SKU no es elegible para ajuste manual en su estado actual.");
+        if (code === "AJUSTE_SIN_CAMBIOS")
+          throw new InventoryError(code, "El nuevo stock físico es igual al saldo físico actual.");
+        throw new InventoryError("VALIDACION", "Inventario rechazó el ajuste de stock. Revisa los datos ingresados.");
+      }
       if (writeKind === "stock-initial") {
         if (code === "PRODUCTO_NO_BORRADOR")
           throw new InventoryError(code, "El producto ya no está en borrador.");
@@ -753,7 +776,7 @@ export function createHttpInventoryRepository(
       if (currentUserScope() !== owner) throw new InventoryError("NO_AUTENTICADO", "La sesión cambió durante la consulta de Catálogo.");
       return items.map(item => {
         const commercial = metadata.get(item.sku);
-        return commercial ? { ...item, productName: commercial.productName, categoryName: commercial.categoryName, brandName: commercial.brandName } :
+        return commercial ? { ...item, productId: commercial.productId ?? item.productId ?? null, productName: commercial.productName, categoryName: commercial.categoryName, brandName: commercial.brandName } :
           { ...item, categoryName: "Referencia no encontrada en Catálogo", brandName: "Sin referencia comercial" };
       });
     } catch (error) {
@@ -1071,7 +1094,7 @@ export function createHttpInventoryRepository(
         return output.flatMap(item => {
           const metadata = catalog.get(item.sku);
           return metadata && (!category || category === metadata.categoryId) && (!brand || brand === metadata.brandId)
-            ? [{ ...item, productName: metadata.productName, categoryName: metadata.categoryName, brandName: metadata.brandName }]
+            ? [{ ...item, productId: metadata.productId ?? item.productId ?? null, productName: metadata.productName, categoryName: metadata.categoryName, brandName: metadata.brandName }]
             : [];
         });
       }
@@ -1102,6 +1125,48 @@ export function createHttpInventoryRepository(
         throw new InventoryError("RESULTADO_INCIERTO", uncertainWriteMessage("stock-initial"));
       }
       return result.movement_id;
+    },
+
+    async adjustManualStock(input: AdjustManualStockRequest): Promise<AdjustManualStockResult> {
+      const body = await json(
+        "/api/v1/inventario/administracion/ajustes-stock",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": input.operation_id, "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        },
+        true,
+        "stock-adjustment",
+      );
+      const result = body as Partial<Record<string, unknown>>;
+      const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+      if (
+        result.operation_id !== input.operation_id ||
+        result.sku !== input.sku ||
+        result.source_ref !== input.source_ref ||
+        typeof result.movement_id !== "string" || !uuidPattern.test(result.movement_id) ||
+        typeof result.location_id !== "string" || !uuidPattern.test(result.location_id) ||
+        result.on_hand !== input.target_on_hand ||
+        typeof result.reserved !== "number" || !Number.isSafeInteger(result.reserved) || result.reserved < 0 ||
+        typeof result.blocked !== "number" || !Number.isSafeInteger(result.blocked) || result.blocked < 0 ||
+        typeof result.available !== "number" || !Number.isSafeInteger(result.available) ||
+        result.available !== input.target_on_hand - result.reserved - result.blocked ||
+        typeof result.stock_version !== "number" || !Number.isSafeInteger(result.stock_version) || result.stock_version < 1
+      ) {
+        throw new InventoryError("RESULTADO_INCIERTO", uncertainWriteMessage("stock-adjustment"));
+      }
+      return {
+        operation_id: result.operation_id,
+        movement_id: result.movement_id,
+        sku: result.sku,
+        location_id: result.location_id,
+        source_ref: result.source_ref,
+        on_hand: result.on_hand,
+        reserved: result.reserved,
+        blocked: result.blocked,
+        available: result.available,
+        stock_version: result.stock_version,
+      };
     },
 
     async getStockDetail(sku: string, locationId: string): Promise<StockItem | null> {

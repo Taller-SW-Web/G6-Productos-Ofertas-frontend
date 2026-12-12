@@ -79,7 +79,7 @@ export function createInventoryCatalogResolver(services: CatalogServices, owner:
       const product = row.productId ? products.get(row.productId) : null;
       if (!product) return [];
       return [{
-        sku: row.sku, productName: row.nombre ?? product.name,
+        sku: row.sku, productId: product.id, productName: row.nombre ?? product.name,
         categoryId: product.categoryId, categoryName: categoryNames.get(product.categoryId) ?? "Categoría no disponible",
         brandId: product.brandId, brandName: brandNames.get(product.brandId) ?? "Marca no disponible",
       }];

@@ -1,4 +1,6 @@
 import type {
+  AdjustManualStockRequest,
+  AdjustManualStockResult,
   DashboardFiltersQuery,
   InventoryAlert,
   InventoryBrandOption,
@@ -25,6 +27,7 @@ export interface InventoryRepository {
   getStockItems(filters?: StockFiltersQuery, signal?: AbortSignal): Promise<StockItem[]>;
   getStockPage?(filters: StockFiltersQuery, page: number, size: number, signal?: AbortSignal): Promise<StockPage>;
   registerInitialStock?(input: RegisterInitialStock): Promise<string>;
+  adjustManualStock?(input: AdjustManualStockRequest): Promise<AdjustManualStockResult>;
 
   getStockDetail(
     sku: string,

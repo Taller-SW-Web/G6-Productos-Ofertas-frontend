@@ -8,6 +8,28 @@ export interface RegisterInitialStock {
   source_ref: string;
 }
 
+export interface AdjustManualStockRequest {
+  operation_id: string;
+  product_id: string;
+  sku: string;
+  expected_stock_version: number;
+  target_on_hand: number;
+  source_ref: string;
+}
+
+export interface AdjustManualStockResult {
+  operation_id: string;
+  movement_id: string;
+  sku: string;
+  location_id: string;
+  source_ref: string;
+  on_hand: number;
+  reserved: number;
+  blocked: number;
+  available: number;
+  stock_version: number;
+}
+
 export type TransferStatus =
   | "EN_TRANSITO"
   | "RECIBIDO_PARCIAL"
@@ -31,10 +53,12 @@ export function isTerminalTransferStatus(status: TransferStatus): boolean {
 export interface StockItem {
   sku: string;
   skuActive?: boolean | null;
+  productId?: string | null;
   productName: string;
   categoryName: string;
   brandName: string;
   locationId: string;
+  locationCode?: string | null;
   locationName: string;
   onHand: number;
   reserved: number;

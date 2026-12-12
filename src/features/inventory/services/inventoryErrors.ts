@@ -11,6 +11,11 @@ export type InventoryErrorCode =
   | "PRODUCTO_NO_BORRADOR"
   | "SKU_NO_PREPARADO"
   | "SKU_NO_ENCONTRADO"
+  | "VERSION_STALE"
+  | "TARGET_BELOW_COMMITTED_UNITS"
+  | "UBICACION_NO_ENCONTRADA"
+  | "SKU_NO_ELEGIBLE_AJUSTE"
+  | "AJUSTE_SIN_CAMBIOS"
   // Estado operativo local usado por el mock persistente (master).
   | "OPERATIVO"
   // Protocolo HTTP del provider (OpenAPI: TOKEN_INVALIDO/SCOPE_INSUFICIENTE/
