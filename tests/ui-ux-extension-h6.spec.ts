@@ -675,6 +675,7 @@ test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
     // Abrir submenú y navegar a "Gestión de productos" mediante teclado
     await page.keyboard.press("Enter");
     await expect(catalogMenu).toBeVisible();
+    await expect.poll(() => catalogMenu.evaluate(menu => menu.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await expect(
@@ -760,6 +761,7 @@ test.describe("Extensión UI/UX H6 — UIUX-01 a UIUX-06", () => {
     await page.keyboard.press("Enter");
     const invMenu = page.getByRole("menu", { name: "Submenú de Inventario" });
     await expect(invMenu).toBeVisible();
+    await expect.poll(() => invMenu.evaluate(menu => menu.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await expect(
