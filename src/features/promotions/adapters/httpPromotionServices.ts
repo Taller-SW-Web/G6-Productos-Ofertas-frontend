@@ -283,6 +283,17 @@ function page<T>(v: unknown, map: (v: unknown) => T) {
   return { items: array(r.items).map(map), total, page: current };
 }
 
+export function campaignWriteTimeoutMs(draft: CampaignDraft): number {
+  const productChecks = new Set(draft.productIds).size;
+  const skuChecks = new Set(draft.skus).size;
+  const rounds = Math.max(
+    Math.ceil(productChecks / 12),
+    Math.ceil(skuChecks / 12),
+  );
+  if (rounds <= 2) return 7500;
+  return Math.min(35000, 7500 + (rounds - 2) * 1500);
+}
+
 export function createHttpPromotionServices(
   options: PromotionHttpOptions,
 ): PromotionServices & { dispose(): void } {
@@ -550,6 +561,7 @@ export function createHttpPromotionServices(
       const digest = id ? "" : [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(body))))].map(value => value.toString(16).padStart(2, "0")).join("");
       const baseline = id ? campaignSnapshots.get(id) : undefined;
       return write(id ? `campaign:${id}` : `campaign:create:${digest}`, async () => {
+        const writeTimeoutMs = campaignWriteTimeoutMs(d);
         if (id) {
           const previous = campaignSnapshots.get(id);
           if (!previous) throw new HttpFailure(409);
@@ -559,11 +571,14 @@ export function createHttpPromotionServices(
               s,
               "PATCH",
               changes(body, campaignDto(previous)),
+              writeTimeoutMs,
             ),
             id,
           );
         }
-        return mapCampaign(await request("/promociones", s, "POST", body));
+        return mapCampaign(
+          await request("/promociones", s, "POST", body, writeTimeoutMs),
+        );
       }, false, { entity: "campaign", operation: id ? "update" : "create", ...(id ? { resourceId: id } : {}), payload: body, changedFields: id && baseline ? Object.keys(changes(body, campaignDto(baseline))) : Object.keys(body), baseline, expectedState: d }, id ? async saved => {
         const observed = mapCampaign(await request("/promociones/" + encodeURIComponent(id), s));
         return observed.id === saved.resourceId && JSON.stringify(observed.configuration) === JSON.stringify(saved.expectedState) ? observed : null;

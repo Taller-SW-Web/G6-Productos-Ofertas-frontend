@@ -10,6 +10,11 @@ import {
 } from "../../../components/shared";
 import { CampaignScope } from "../components/CampaignScope";
 import { PromotionDataNotice } from "../components/PromotionDataNotice";
+import {
+  activeProductIdsOf,
+  applyAllActiveProducts,
+  areAllActiveProductsSelected,
+} from "../services/campaignScopeSelection";
 import type { CampaignEditorContext } from "./CampaignEditorLayout";
 export function CampaignScopePage() {
   const { form, products, catalogError, catalogLoading, root, suffix, retryCatalog } =
@@ -21,6 +26,11 @@ export function CampaignScopePage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string>();
   const navigate = useNavigate();
+  const activeProductIds = activeProductIdsOf(products);
+  const allActiveProductsSelected = areAllActiveProductsSelected(
+    selection.productIds,
+    products,
+  );
   const toggle = (
     type: "productIds" | "skus",
     value: string,
@@ -56,6 +66,32 @@ export function CampaignScopePage() {
           value={search}
           onChange={setSearch}
         />
+        <Group gap="sm" wrap="wrap">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={
+              catalogLoading ||
+              !!catalogError ||
+              activeProductIds.length === 0 ||
+              allActiveProductsSelected
+            }
+            onClick={() => {
+              setError(undefined);
+              setSelection((current) =>
+                applyAllActiveProducts(current, products),
+              );
+            }}
+          >
+            Aplicar a todos los productos
+          </Button>
+          {!catalogLoading && !catalogError && allActiveProductsSelected && (
+            <Text size="sm">
+              Todos los productos activos seleccionados (
+              {activeProductIds.length}).
+            </Text>
+          )}
+        </Group>
         {catalogLoading && <Text role="status">Consultando catálogo…</Text>}
         {catalogError && (
           <FeedbackAlert semantic="error" title="Catálogo no disponible" actions={<Button variant="outline" onClick={retryCatalog}>Volver a consultar Catálogo</Button>}>

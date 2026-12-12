@@ -21,14 +21,24 @@ import {
   channelChoices,
   type CampaignDraft,
 } from "../services/campaignRepository";
+import {
+  activeProductIdsOf,
+  applyAllActiveProducts,
+  areAllActiveProductsSelected,
+} from "../services/campaignScopeSelection";
 import type { CampaignEditorContext } from "./CampaignEditorLayout";
 export function CampaignFormPage() {
-  const { form, initial, root, suffix, products, catalogError } =
+  const { form, initial, root, suffix, products, catalogLoading, catalogError } =
     useOutletContext<CampaignEditorContext>();
   const navigate = useNavigate(),
     formRef = useRef<HTMLFormElement>(null),
     draft = form.draft;
   const disabled = form.submitting || form.unknown;
+  const activeProductIds = activeProductIdsOf(products);
+  const allActiveProductsSelected = areAllActiveProductsSelected(
+    draft.productIds,
+    products,
+  );
   const update = <K extends keyof CampaignDraft>(
     key: K,
     value: CampaignDraft[K],
@@ -260,15 +270,42 @@ export function CampaignFormPage() {
                 {form.errors.scope}
               </Text>
             )}
+            {!catalogLoading && !catalogError && allActiveProductsSelected && (
+              <Text size="sm">
+                Aplicado a todos los productos activos del catálogo (
+                {activeProductIds.length}).
+              </Text>
+            )}
             <div data-field="scope">
-              <Button
-                component={Link}
-                variant="outline"
-                disabled={disabled}
-                to={`${root}/alcance${suffix}`}
-              >
-                Seleccionar alcance
-              </Button>
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  component={Link}
+                  variant="outline"
+                  disabled={disabled}
+                  to={`${root}/alcance${suffix}`}
+                >
+                  Seleccionar alcance
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={catalogLoading}
+                  disabled={
+                    disabled ||
+                    !!catalogError ||
+                    activeProductIds.length === 0 ||
+                    allActiveProductsSelected
+                  }
+                  onClick={() =>
+                    form.update({
+                      ...draft,
+                      ...applyAllActiveProducts(draft, products),
+                    })
+                  }
+                >
+                  Aplicar a todos los productos
+                </Button>
+              </Group>
             </div>
           </SectionCard>
           <SectionCard title="Política de combinación">
