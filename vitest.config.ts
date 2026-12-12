@@ -8,6 +8,7 @@ export default defineConfig({
       "src/features/promotions/**/*.test.tsx",
       "src/features/auth/**/*.test.ts",
       "src/features/auth/**/*.spec.ts",
+      "src/features/bulk/**/*.test.ts",
       "src/features/catalog/hooks/*.spec.tsx",
       "src/features/catalog/components/*.test.tsx",
       "src/features/taxonomy/**/*.test.ts",

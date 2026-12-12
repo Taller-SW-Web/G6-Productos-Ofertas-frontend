@@ -414,17 +414,15 @@ test.describe("MK-016: Dashboard analítico y alertas de inventario (Issue #18)"
 
     await expect(page).toHaveURL(/category=CALZADO/);
     await expect(page.getByRole("table", { name: "Existencias detalladas filtrables en almacenes y tiendas" })).toHaveCount(0);
+    await expect(
+      page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
+    ).toHaveCount(0);
 
     // Las alertas incoherentes con el filtro desaparecen; la de Calzado permanece
     const discrepancy = await findInventoryAlert(page, /Discrepancia en recepción de traslado/, "críticas");
     await expect(discrepancy).toBeVisible();
     await expect(page.getByText("SKU Crítico Agotado")).toHaveCount(0);
     if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
-
-    // La distribución solo contiene la ubicación con SKUs de Calzado
-    await expect(
-      page.getByRole("row", { name: /Tienda Retail Miraflores/ }),
-    ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Limpiar" }).click();
     await expect(page).not.toHaveURL(/category=/);
