@@ -45,7 +45,7 @@ const PAISES = [
 const BRAND_FIELD_ORDER = ["nombre", "logoFile"] as const;
 const BRAND_FIELD_LABELS: Record<string, string> = {
   nombre: "Nombre de la marca",
-  logoFile: "Logo de la marca",
+  logoFile: "Logo (opcional)",
 };
 
 type FaseCarga =
@@ -100,7 +100,7 @@ export function BrandFormPage() {
       ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await logoFile.arrayBuffer()))]
           .map((value) => value.toString(16).padStart(2, "0"))
           .join("")
-      : "existing-logo";
+      : "sin-logo";
     return JSON.stringify({
       id: id ?? "create",
       nombre: nombre.trim(),
@@ -169,9 +169,7 @@ export function BrandFormPage() {
       nextFieldErrors.nombre = "Ingresa el nombre de la marca.";
     }
     if (mode === "api") {
-      if (!esEdicion && !logoFile) {
-        nextFieldErrors.logoFile = "Selecciona el logo obligatorio para crear una marca.";
-      } else if (
+      if (
         logoFile &&
         !["image/png", "image/jpeg", "image/webp"].includes(logoFile.type)
       ) {
